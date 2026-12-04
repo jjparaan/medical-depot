@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using MedicalDepot.Api.Auth;
 using MedicalDepot.Api.Catalog;
 using MedicalDepot.Api.Data;
+using MedicalDepot.Api.Inventory;
 using MedicalDepot.Api.Users;
 using Microsoft.EntityFrameworkCore;
 
@@ -34,6 +35,7 @@ app.MapGet("/api/health", () => Results.Ok(new { status = "ok" }));
 app.MapAuth();
 app.MapUsers();
 app.MapAdminCatalog();
+app.MapStock();
 
 app.Run();
 
