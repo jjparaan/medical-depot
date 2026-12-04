@@ -50,6 +50,8 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
                 ["Jwt:Audience"] = "medical-depot-tests",
                 ["Seed:OwnerEmail"] = OwnerEmail,
                 ["Seed:OwnerPassword"] = Password,
+                // The test host runs as Development, whose settings enable demo data; tests arrange their own data.
+                ["Seed:DemoData"] = "false",
                 ["RateLimiting:InquiriesPerMinute"] = "1000",
             });
         });

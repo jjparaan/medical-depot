@@ -45,6 +45,14 @@ using (var scope = app.Services.CreateScope())
     await IdentitySeeder.SeedAsync(scope.ServiceProvider, app.Configuration);
 }
 
+if (app.Configuration.GetValue<bool>("Seed:DemoData"))
+{
+    using var scope = app.Services.CreateScope();
+    await DemoDataSeeder.SeedAsync(
+        scope.ServiceProvider.GetRequiredService<AppDbContext>(),
+        scope.ServiceProvider.GetRequiredService<TimeProvider>());
+}
+
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
