@@ -1,0 +1,112 @@
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
+import type { FormEvent } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import { catalogApi } from '../../api/catalog'
+import type { ProductType } from '../../api/types'
+import { Pagination } from '../../components/Pagination'
+import { ProductCard } from '../../components/ProductCard'
+
+export function CatalogPage() {
+  const [params, setParams] = useSearchParams()
+  const q = params.get('q') ?? ''
+  const categoryId = params.get('category') ?? ''
+  const type = params.get('type') ?? ''
+  const page = Math.max(1, Number(params.get('page')) || 1)
+  const [search, setSearch] = useState(q)
+
+  const categories = useQuery({ queryKey: ['catalog', 'categories'], queryFn: catalogApi.categories })
+  const products = useQuery({
+    queryKey: ['catalog', 'products', q, categoryId, type, page],
+    queryFn: () => catalogApi.products({ q, categoryId, type: (type || undefined) as ProductType | undefined, page }),
+    placeholderData: keepPreviousData,
+  })
+
+  function update(changes: Record<string, string | null>) {
+    const next = new URLSearchParams(params)
+    for (const [key, value] of Object.entries(changes)) {
+      if (value) next.set(key, value)
+      else next.delete(key)
+    }
+    if (!('page' in changes)) next.delete('page') // any filter change returns to page 1
+    setParams(next)
+  }
+
+  function onSearch(event: FormEvent) {
+    event.preventDefault()
+    update({ q: search.trim() || null })
+  }
+
+  return (
+    <div className="stack">
+      <h1>Medicines &amp; medical equipment</h1>
+
+      <form role="search" className="row row--end" onSubmit={onSearch}>
+        <div className="field" style={{ flex: '1 1 14rem' }}>
+          <label htmlFor="catalog-search">Search products</label>
+          <input
+            id="catalog-search"
+            type="search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Name, generic name or brand"
+          />
+        </div>
+        <button type="submit" className="btn btn-primary">
+          Search
+        </button>
+      </form>
+
+      <div className="field">
+        <label htmlFor="catalog-type">Type</label>
+        <select id="catalog-type" value={type} onChange={(event) => update({ type: event.target.value || null })}>
+          <option value="">All types</option>
+          <option value="Pharmacy">Medicines</option>
+          <option value="MedicalEquipment">Medical equipment</option>
+        </select>
+      </div>
+
+      <div className="chips" role="group" aria-label="Categories">
+        <button type="button" className="chip" aria-pressed={!categoryId} onClick={() => update({ category: null })}>
+          All
+        </button>
+        {categories.data?.map((category) => (
+          <button
+            key={category.id}
+            type="button"
+            className="chip"
+            aria-pressed={categoryId === category.id}
+            onClick={() => update({ category: category.id })}
+          >
+            {category.name}
+          </button>
+        ))}
+      </div>
+
+      {products.isPending && <p role="status">Loading products…</p>}
+      {products.isError && (
+        <div role="alert" className="alert alert--error">
+          Could not load products. Please try again.
+        </div>
+      )}
+      {products.data && products.data.items.length === 0 && <p>No products found.</p>}
+      {products.data && products.data.items.length > 0 && (
+        <>
+          <ul className="grid" aria-label="Products">
+            {products.data.items.map((product) => (
+              <li key={product.id}>
+                <ProductCard product={product} />
+              </li>
+            ))}
+          </ul>
+          <Pagination
+            page={page}
+            pageSize={products.data.pageSize}
+            total={products.data.total}
+            onChange={(next) => update({ page: String(next) })}
+          />
+        </>
+      )}
+    </div>
+  )
+}
