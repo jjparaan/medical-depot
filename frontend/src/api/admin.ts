@@ -1,5 +1,5 @@
 import { api } from './client'
-import type { AdminProduct, Category, Paged, ProductInput } from './types'
+import type { AdminProduct, Category, Paged, ProductInput, StockMovement, StockMovementInput } from './types'
 
 export type AdminProductFilters = {
   search?: string
@@ -17,4 +17,8 @@ export const adminApi = {
   createProduct: (input: ProductInput) => api<AdminProduct>('/admin/products', { method: 'POST', body: input }),
   updateProduct: (id: string, input: ProductInput) =>
     api<AdminProduct>(`/admin/products/${id}`, { method: 'PUT', body: input }),
+
+  stockMovements: (productId: string) => api<StockMovement[]>(`/admin/products/${productId}/stock-movements`),
+  recordStock: (productId: string, input: StockMovementInput) =>
+    api<StockMovement>(`/admin/products/${productId}/stock-movements`, { method: 'POST', body: input }),
 }

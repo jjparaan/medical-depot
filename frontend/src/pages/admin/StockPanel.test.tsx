@@ -1,0 +1,148 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it } from 'vitest'
+import type { StockMovement } from '../../api/types'
+import { signedIn } from '../../test/auth'
+import { adminCategory, adminProduct } from '../../test/fixtures'
+import { jsonResponse, mockApi } from '../../test/mockApi'
+import { renderApp, renderRoute } from '../../test/render'
+import { StockPanel } from './StockPanel'
+
+const URL_PATH = '/api/admin/products/a1/stock-movements'
+
+const movement = (overrides: Partial<StockMovement> = {}): StockMovement => ({
+  id: 'm1',
+  quantityChange: 10,
+  reason: 'Received',
+  note: 'Opening stock',
+  createdBy: 'Sam Staff',
+  createdAt: '2026-02-01T09:00:00Z',
+  ...overrides,
+})
+
+function setup(history: StockMovement[] = [movement()], onPost?: () => unknown) {
+  return mockApi({
+    [`GET ${URL_PATH}`]: () => history,
+    [`POST ${URL_PATH}`]: onPost ?? (() => movement()),
+  })
+}
+
+const panel = (stock = 5, reorderLevel = 10) =>
+  renderRoute(<StockPanel product={adminProduct({ stockOnHand: stock, reorderLevel })} />)
+
+async function record(user: ReturnType<typeof userEvent.setup>, reason: string, quantity: string, note = '') {
+  await user.selectOptions(await screen.findByLabelText('Reason'), reason)
+  await user.type(screen.getByLabelText('Quantity'), quantity)
+  if (note) await user.type(screen.getByLabelText('Note'), note)
+  await user.click(screen.getByRole('button', { name: 'Record movement' }))
+}
+
+describe('StockPanel', () => {
+  it('shows stock on hand, a low-stock warning and the history', async () => {
+    setup([movement(), movement({ id: 'm2', quantityChange: -5, reason: 'Sold', note: null })])
+
+    panel(5, 10)
+
+    expect(await screen.findByText('Low stock')).toBeInTheDocument()
+    expect(screen.getByText(/On hand/)).toHaveTextContent('5')
+    const history = await screen.findByRole('list', { name: 'Stock history' })
+    const [received, sold] = within(history).getAllByRole('listitem')
+    expect(received).toHaveTextContent('+10')
+    expect(received).toHaveTextContent('Received')
+    expect(received).toHaveTextContent('Opening stock')
+    expect(received).toHaveTextContent('Sam Staff')
+    expect(sold).toHaveTextContent('-5')
+  })
+
+  it('records received stock as a positive change and clears the form', async () => {
+    const user = userEvent.setup()
+    const api = setup()
+    panel()
+
+    await record(user, 'Received', '10', 'Delivery')
+
+    await waitFor(() => expect(api.callsTo(`POST ${URL_PATH}`)).toHaveLength(1))
+    expect(api.callsTo(`POST ${URL_PATH}`)[0].body).toEqual({ quantityChange: 10, reason: 'Received', note: 'Delivery' })
+    await waitFor(() => expect(screen.getByLabelText('Quantity')).toHaveValue(null))
+  })
+
+  it.each<[string, number, number]>([
+    ['Sold', 3, -3],
+    ['Damaged', 2, -2],
+    ['Expired', 1, -1],
+    ['Returned', 4, 4],
+  ])('records %s as a signed quantity', async (reason, entered, sent) => {
+    const user = userEvent.setup()
+    const api = setup()
+    panel()
+
+    await record(user, reason, String(entered))
+
+    await waitFor(() => expect(api.callsTo(`POST ${URL_PATH}`)).toHaveLength(1))
+    expect(api.callsTo(`POST ${URL_PATH}`)[0].body).toEqual({ quantityChange: sent, reason, note: null })
+  })
+
+  it('asks for a direction only for adjustments', async () => {
+    const user = userEvent.setup()
+    const api = setup()
+    panel()
+
+    expect(screen.queryByLabelText('Direction')).not.toBeInTheDocument()
+    await user.selectOptions(await screen.findByLabelText('Reason'), 'Adjustment')
+    await user.selectOptions(screen.getByLabelText('Direction'), 'Decrease')
+    await user.type(screen.getByLabelText('Quantity'), '2')
+    await user.type(screen.getByLabelText('Note'), 'Recount')
+    await user.click(screen.getByRole('button', { name: 'Record movement' }))
+
+    await waitFor(() => expect(api.callsTo(`POST ${URL_PATH}`)).toHaveLength(1))
+    expect(api.callsTo(`POST ${URL_PATH}`)[0].body).toEqual({ quantityChange: -2, reason: 'Adjustment', note: 'Recount' })
+  })
+
+  it('requires a whole number of at least 1 before calling the API', async () => {
+    const user = userEvent.setup()
+    const api = setup()
+    panel()
+
+    await user.click(await screen.findByRole('button', { name: 'Record movement' }))
+
+    expect(screen.getByText('Enter a whole number of 1 or more.')).toBeInTheDocument()
+    expect(api.callsTo(`POST ${URL_PATH}`)).toHaveLength(0)
+  })
+
+  it('shows the server message when there is not enough stock', async () => {
+    const user = userEvent.setup()
+    setup([movement()], () =>
+      jsonResponse(400, { title: 'Invalid', errors: { quantityChange: ['Not enough stock. On hand: 2.'] } }),
+    )
+    panel(2, 1)
+
+    await record(user, 'Sold', '5')
+
+    expect(await screen.findByText('Not enough stock. On hand: 2.')).toBeInTheDocument()
+  })
+})
+
+describe('product page integration', () => {
+  it('shows the stock panel when editing a product but not when creating one', async () => {
+    mockApi({
+      ...signedIn('Staff'),
+      'GET /api/admin/categories': () => [adminCategory()],
+      'GET /api/admin/products/a1': () => adminProduct(),
+      [`GET ${URL_PATH}`]: () => [movement()],
+    })
+
+    renderApp('/admin/products/a1')
+
+    expect(await screen.findByRole('heading', { name: 'Stock' })).toBeInTheDocument()
+    expect(await screen.findByRole('list', { name: 'Stock history' })).toBeInTheDocument()
+  })
+
+  it('does not show the stock panel on the new-product page', async () => {
+    mockApi({ ...signedIn('Staff'), 'GET /api/admin/categories': () => [adminCategory()] })
+
+    renderApp('/admin/products/new')
+
+    expect(await screen.findByRole('heading', { name: 'New product' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Stock' })).not.toBeInTheDocument()
+  })
+})

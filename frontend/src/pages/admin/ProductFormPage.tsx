@@ -6,6 +6,7 @@ import { adminApi } from '../../api/admin'
 import { ApiError } from '../../api/client'
 import type { AdminProduct, ProductInput, ProductType } from '../../api/types'
 import { CheckField, Field, firstError } from '../../components/Field'
+import { StockPanel } from './StockPanel'
 
 interface FormValues {
   sku: string
@@ -86,7 +87,12 @@ export function ProductFormPage() {
     )
   }
 
-  return <ProductForm key={id ?? 'new'} product={product.data} />
+  return (
+    <div className="stack">
+      <ProductForm key={id ?? 'new'} product={product.data} />
+      {product.data && <StockPanel product={product.data} />}
+    </div>
+  )
 }
 
 function ProductForm({ product }: { product?: AdminProduct }) {
