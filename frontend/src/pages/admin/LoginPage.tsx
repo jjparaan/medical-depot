@@ -1,0 +1,59 @@
+import { useState } from 'react'
+import type { FormEvent } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { ApiError } from '../../api/client'
+import { useAuth } from '../../auth/AuthContext'
+import { Field } from '../../components/Field'
+
+export function LoginPage() {
+  const { login } = useAuth()
+  const navigate = useNavigate()
+  const location = useLocation()
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const from = (location.state as { from?: string } | null)?.from
+
+  async function onSubmit(event: FormEvent) {
+    event.preventDefault()
+    setError(null)
+    setBusy(true)
+    try {
+      await login(email.trim(), password)
+      navigate(from && from.startsWith('/admin') ? from : '/admin', { replace: true })
+    } catch (caught) {
+      if (caught instanceof ApiError && caught.status === 401) setError('Invalid email or password.')
+      else if (caught instanceof ApiError && caught.status === 400) setError('Enter your email and password.')
+      else setError('Could not sign in. Please try again.')
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form className="stack card" style={{ maxWidth: '26rem', margin: '1rem auto' }} onSubmit={onSubmit} noValidate>
+      <h1>Sign in</h1>
+      <p className="muted">For staff, the owner and investors.</p>
+      {error && (
+        <div role="alert" className="alert alert--error">
+          {error}
+        </div>
+      )}
+      <Field id="email" label="Email">
+        <input id="email" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} />
+      </Field>
+      <Field id="password" label="Password">
+        <input
+          id="password"
+          type="password"
+          autoComplete="current-password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+        />
+      </Field>
+      <button type="submit" className="btn btn-primary btn-block" disabled={busy}>
+        Sign in
+      </button>
+    </form>
+  )
+}

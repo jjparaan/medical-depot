@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useState } from 'react'
 import type { ReactNode } from 'react'
+import { AuthProvider } from './auth/AuthContext'
 import { InquiryCartProvider } from './inquiry/InquiryCartContext'
 
 function createQueryClient() {
@@ -19,7 +20,9 @@ export function AppProviders({ children }: { children: ReactNode }) {
   const [queryClient] = useState(createQueryClient)
   return (
     <QueryClientProvider client={queryClient}>
-      <InquiryCartProvider>{children}</InquiryCartProvider>
+      <AuthProvider>
+        <InquiryCartProvider>{children}</InquiryCartProvider>
+      </AuthProvider>
     </QueryClientProvider>
   )
 }
