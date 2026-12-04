@@ -36,6 +36,7 @@ app.MapAuth();
 app.MapUsers();
 app.MapAdminCatalog();
 app.MapStock();
+app.MapPublicCatalog();
 
 app.Run();
 
