@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { jsonResponse, mockApi } from '../../test/mockApi'
@@ -82,6 +82,43 @@ describe('InquiryPage', () => {
     expect(screen.getByText('Please enter your name.')).toBeInTheDocument()
     expect(screen.getByText('Please enter a phone number we can reach you on.')).toBeInTheDocument()
     expect(api.calls).toHaveLength(0)
+  })
+
+  it('links field errors to their inputs for assistive technology', async () => {
+    const user = userEvent.setup()
+    seedCart(line())
+    mockApi({})
+    renderApp('/inquiry')
+
+    expect(await screen.findByLabelText('Your name')).toBeValid()
+    await user.click(screen.getByRole('button', { name: 'Send inquiry' }))
+
+    const name = screen.getByLabelText('Your name')
+    const phone = screen.getByLabelText('Phone number')
+    expect(name).toBeInvalid()
+    expect(name).toHaveAccessibleDescription('Please enter your name.')
+    expect(phone).toBeInvalid()
+    expect(phone).toHaveAccessibleDescription('Please enter a phone number we can reach you on.')
+    expect(screen.getByLabelText('Email (optional)')).toBeValid()
+  })
+
+  it('shows a server field error on the matching input', async () => {
+    const user = userEvent.setup()
+    seedCart(line())
+    mockApi({
+      'POST /api/inquiries': () =>
+        jsonResponse(400, { title: 'Invalid', errors: { phone: ['Phone is invalid'] } }),
+    })
+    renderApp('/inquiry')
+
+    await fillContact(user)
+    await user.click(screen.getByRole('button', { name: 'Send inquiry' }))
+
+    const phone = screen.getByLabelText('Phone number')
+    await waitFor(() => expect(phone).toBeInvalid())
+    expect(phone).toHaveAccessibleDescription('Phone is invalid')
+    expect(screen.getByLabelText('Your name')).toBeValid()
+    expect(screen.getByText('Paracetamol 500mg Tablet')).toBeInTheDocument()
   })
 
   it('shows server validation errors and keeps the list', async () => {

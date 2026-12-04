@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react'
+import { cloneElement, isValidElement } from 'react'
+import type { ReactElement, ReactNode } from 'react'
 
 export const firstError = (errors: Record<string, string[]>, key: string): string | undefined => errors[key]?.[0]
 
@@ -9,12 +10,21 @@ interface FieldProps {
   children: ReactNode
 }
 
-/** A label, a control (pass the input as children, with the same id) and an optional error message. */
+/**
+ * A label, a control (pass the input as children, with the same id) and an optional error message.
+ * When there is an error the control gets aria-invalid and aria-describedby pointing at the message
+ * (plain text linked by description, not role="alert", so several field errors do not each interrupt).
+ */
 export function Field({ id, label, error, children }: FieldProps) {
   return (
     <div className="field">
       <label htmlFor={id}>{label}</label>
-      {children}
+      {error && isValidElement(children)
+        ? cloneElement(children as ReactElement<Record<string, unknown>>, {
+            'aria-invalid': true,
+            'aria-describedby': `${id}-error`,
+          })
+        : children}
       {error && (
         <span id={`${id}-error`} className="field-error">
           {error}

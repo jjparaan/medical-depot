@@ -23,10 +23,46 @@ interface CartApi {
 const STORAGE_KEY = 'md.inquiry-cart'
 const clamp = (quantity: number) => Math.min(999, Math.max(1, Math.floor(quantity) || 1))
 
+/** Returns a clean cart line, or null when the stored value is not a valid line. */
+function parseLine(value: unknown): CartLine | null {
+  if (typeof value !== 'object' || value === null) return null
+  const l = value as Record<string, unknown>
+  if (
+    typeof l.productId !== 'string' ||
+    typeof l.slug !== 'string' ||
+    typeof l.name !== 'string' ||
+    typeof l.price !== 'number' ||
+    !Number.isFinite(l.price) ||
+    typeof l.isPrescriptionOnly !== 'boolean' ||
+    typeof l.quantity !== 'number'
+  ) {
+    return null
+  }
+  return {
+    productId: l.productId,
+    slug: l.slug,
+    name: l.name,
+    price: l.price,
+    isPrescriptionOnly: l.isPrescriptionOnly,
+    quantity: clamp(l.quantity),
+  }
+}
+
+/** localStorage is untrusted input: validate every line, clamp quantities and drop duplicate products. */
 function load(): CartLine[] {
   try {
     const parsed: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]')
-    return Array.isArray(parsed) ? (parsed as CartLine[]) : []
+    if (!Array.isArray(parsed)) return []
+    const seen = new Set<string>()
+    const result: CartLine[] = []
+    for (const item of parsed) {
+      const line = parseLine(item)
+      if (line && !seen.has(line.productId)) {
+        seen.add(line.productId)
+        result.push(line)
+      }
+    }
+    return result
   } catch {
     return []
   }
