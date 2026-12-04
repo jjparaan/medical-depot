@@ -1,6 +1,11 @@
+using System.Net.Http.Headers;
+using MedicalDepot.Api.Auth;
+using MedicalDepot.Api.Data;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
 namespace MedicalDepot.Api.Tests;
@@ -11,6 +16,9 @@ namespace MedicalDepot.Api.Tests;
 /// </summary>
 public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
+    public const string OwnerEmail = "owner@test.local";
+    public const string Password = "Passw0rd!test";
+
     private readonly string _adminConnectionString =
         Environment.GetEnvironmentVariable("MD_TEST_PG")
         ?? "Host=localhost;Port=5432;Username=postgres;Password=postgres";
@@ -37,8 +45,61 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             {
                 ["ConnectionStrings:Default"] = TestConnectionString,
                 ["Database:MigrateOnStartup"] = "true",
+                ["Jwt:Key"] = "test-only-signing-key-0123456789-abcdefghij",
+                ["Jwt:Issuer"] = "medical-depot-tests",
+                ["Jwt:Audience"] = "medical-depot-tests",
+                ["Seed:OwnerEmail"] = OwnerEmail,
+                ["Seed:OwnerPassword"] = Password,
+                ["RateLimiting:InquiriesPerMinute"] = "1000",
             });
         });
+    }
+
+    /// <summary>Runs <paramref name="action"/> with a scoped <see cref="AppDbContext"/> (for arranging test data).</summary>
+    public async Task<T> WithDbAsync<T>(Func<AppDbContext, Task<T>> action)
+    {
+        _ = Server; // ensure the host has started
+        using var scope = Services.CreateScope();
+        return await action(scope.ServiceProvider.GetRequiredService<AppDbContext>());
+    }
+
+    public Task WithDbAsync(Func<AppDbContext, Task> action) =>
+        WithDbAsync<int>(async db =>
+        {
+            await action(db);
+            return 0;
+        });
+
+    /// <summary>Creates a user with the given role directly in the database and returns its email.</summary>
+    public async Task<string> CreateUserAsync(string role)
+    {
+        _ = Server;
+        using var scope = Services.CreateScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
+        var email = $"{role.ToLowerInvariant()}-{Guid.NewGuid():N}@test.local";
+        var user = new AppUser { UserName = email, Email = email, FullName = $"Test {role}" };
+        var created = await users.CreateAsync(user, Password);
+        if (!created.Succeeded)
+            throw new InvalidOperationException(string.Join("; ", created.Errors.Select(e => e.Description)));
+        await users.AddToRoleAsync(user, role);
+        return email;
+    }
+
+    /// <summary>
+    /// Returns a client. With no role it is anonymous; otherwise it is logged in (via the real login endpoint)
+    /// as the seeded owner, or as a freshly created Staff/Investor user.
+    /// </summary>
+    public async Task<HttpClient> ClientAsync(string? role = null)
+    {
+        var client = CreateClient();
+        if (role is null) return client;
+
+        var email = role == Roles.Owner ? OwnerEmail : await CreateUserAsync(role);
+        var response = await client.PostJsonAsync("/api/auth/login", new { email, password = Password });
+        response.EnsureSuccessStatusCode();
+        var login = await response.ReadAsAsync<LoginResponse>();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", login.AccessToken);
+        return client;
     }
 
     async Task IAsyncLifetime.DisposeAsync()
