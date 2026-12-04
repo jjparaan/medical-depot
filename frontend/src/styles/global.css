@@ -93,3 +93,5 @@ ul { margin: 0; padding: 0; list-style: none; }
 .alert--error { background: var(--color-danger-bg); color: var(--color-danger); }
 .alert--info { background: var(--color-warning-bg); color: var(--color-warning-text); }
 .alert--success { background: var(--color-success-bg); color: var(--color-success-text); }
+
+.stat-value { font-size: 1.5rem; font-weight: 700; }

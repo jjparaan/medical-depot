@@ -1,0 +1,68 @@
+import { useQuery } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
+import { adminApi } from '../../api/admin'
+import { useAuth } from '../../auth/AuthContext'
+import { formatMoney } from '../../lib/format'
+
+function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
+  return (
+    <section aria-label={label} className="card">
+      <div className="muted">{label}</div>
+      <div className="stat-value">{value}</div>
+      {hint && <div className="muted">{hint}</div>}
+    </section>
+  )
+}
+
+export function DashboardPage() {
+  const { hasRole } = useAuth()
+  const summary = useQuery({ queryKey: ['admin', 'dashboard'], queryFn: adminApi.dashboard })
+
+  if (summary.isPending) return <p role="status">Loading dashboard…</p>
+  if (summary.isError) {
+    return (
+      <div role="alert" className="alert alert--error">
+        Could not load the dashboard. Please try again.
+      </div>
+    )
+  }
+
+  const data = summary.data
+  // Investors may see the dashboard but cannot open product pages, so only the owner gets links.
+  const canOpenProducts = hasRole('Owner')
+
+  return (
+    <div className="stack">
+      <h1>Dashboard</h1>
+
+      <div className="grid grid--stats">
+        <Stat label="Products" value={String(data.totalProducts)} hint={`${data.publishedProducts} published`} />
+        <Stat label="Units on hand" value={String(data.unitsOnHand)} />
+        <Stat label="Inventory value (cost)" value={formatMoney(data.inventoryCostValue)} />
+        <Stat label="Inventory value (retail)" value={formatMoney(data.inventoryRetailValue)} />
+        <Stat label="Low stock" value={String(data.lowStockCount)} />
+        <Stat label="Out of stock" value={String(data.outOfStockCount)} />
+        <Stat label="Open inquiries" value={String(data.openInquiries)} />
+      </div>
+
+      <h2>Low stock items</h2>
+      {data.lowStock.length === 0 ? (
+        <p>Nothing needs restocking.</p>
+      ) : (
+        <ul className="stack" aria-label="Low stock items">
+          {data.lowStock.map((item) => (
+            <li key={item.productId} className="card row row--between">
+              <span>
+                {canOpenProducts ? <Link to={`/admin/products/${item.productId}`}>{item.name}</Link> : item.name}{' '}
+                <span className="muted">({item.sku})</span>
+              </span>
+              <span className="badge badge--bad">
+                {item.stockOnHand} on hand · reorder at {item.reorderLevel}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}

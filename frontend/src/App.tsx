@@ -4,6 +4,7 @@ import { AdminLayout } from './components/AdminLayout'
 import { PublicLayout } from './components/PublicLayout'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { AdminHome } from './pages/admin/AdminHome'
+import { DashboardPage } from './pages/admin/DashboardPage'
 import { InquiriesPage } from './pages/admin/InquiriesPage'
 import { LoginPage } from './pages/admin/LoginPage'
 import { ProductFormPage } from './pages/admin/ProductFormPage'
@@ -32,7 +33,10 @@ export function App() {
             <Route path="products/:id" element={<ProductFormPage />} />
             <Route path="inquiries" element={<InquiriesPage />} />
           </Route>
-          {/* Dashboard, inquiries and users routes are added by Tasks 17-19. */}
+          <Route element={<ProtectedRoute roles={['Owner', 'Investor']} />}>
+            <Route path="dashboard" element={<DashboardPage />} />
+          </Route>
+          {/* The users route is added by Task 19. */}
         </Route>
       </Route>
     </Routes>

@@ -1,5 +1,5 @@
 import { api } from './client'
-import type { AdminProduct, Category, Inquiry, InquiryStatus, Paged, ProductInput, StockMovement, StockMovementInput } from './types'
+import type { AdminProduct, Category, DashboardSummary, Inquiry, InquiryStatus, Paged, ProductInput, StockMovement, StockMovementInput } from './types'
 
 export type AdminProductFilters = {
   search?: string
@@ -11,6 +11,8 @@ export type AdminProductFilters = {
 export type InquiryFilters = { status?: InquiryStatus; page?: number }
 
 export const adminApi = {
+  dashboard: () => api<DashboardSummary>('/admin/dashboard/summary'),
+
   categories: () => api<Category[]>('/admin/categories'),
   createCategory: (name: string) => api<Category>('/admin/categories', { method: 'POST', body: { name } }),
 
