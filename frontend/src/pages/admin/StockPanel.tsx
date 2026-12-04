@@ -17,6 +17,11 @@ const reasons: { value: StockReason; sign: 1 | -1 | 0 }[] = [
   { value: 'Adjustment', sign: 0 },
 ]
 
+/** Error keys the panel renders next to a field; any other server error becomes a form-level alert. */
+const fieldKeys = ['quantityChange', 'reason', 'note']
+
+const MAX_QUANTITY = 2147483647
+
 export function StockPanel({ product }: { product: AdminProduct }) {
   const queryClient = useQueryClient()
   const [reason, setReason] = useState<StockReason>('Received')
@@ -38,12 +43,19 @@ export function StockPanel({ product }: { product: AdminProduct }) {
       setErrors({})
       await queryClient.invalidateQueries({ queryKey: ['admin'] })
     },
-    onError: (error) =>
-      setErrors(
-        error instanceof ApiError && error.status === 400
-          ? error.errors
-          : { form: ['Could not record the movement. Please try again.'] },
-      ),
+    onError: (error) => {
+      if (error instanceof ApiError && error.status === 400) {
+        const rendered = fieldKeys.filter((key) => error.errors[key]?.length)
+        if (rendered.length > 0) {
+          setErrors(error.errors)
+          return
+        }
+        const detail = Object.values(error.errors).flat()[0] ?? error.message
+        setErrors({ form: [detail || 'Could not record the movement.'] })
+        return
+      }
+      setErrors({ form: ['Could not record the movement.'] })
+    },
   })
 
   const fixedSign = reasons.find((r) => r.value === reason)!.sign
@@ -52,8 +64,8 @@ export function StockPanel({ product }: { product: AdminProduct }) {
   function onSubmit(event: FormEvent) {
     event.preventDefault()
     const amount = Number(quantity)
-    if (!Number.isInteger(amount) || amount < 1) {
-      setErrors({ quantityChange: ['Enter a whole number of 1 or more.'] })
+    if (!Number.isSafeInteger(amount) || amount < 1 || amount > MAX_QUANTITY) {
+      setErrors({ quantityChange: [`Enter a whole number between 1 and ${MAX_QUANTITY}.`] })
       return
     }
     const sign = fixedSign !== 0 ? fixedSign : direction === 'increase' ? 1 : -1

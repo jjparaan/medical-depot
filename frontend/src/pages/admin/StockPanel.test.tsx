@@ -105,7 +105,7 @@ describe('StockPanel', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Record movement' }))
 
-    expect(screen.getByText('Enter a whole number of 1 or more.')).toBeInTheDocument()
+    expect(screen.getByText('Enter a whole number between 1 and 2147483647.')).toBeInTheDocument()
     expect(api.callsTo(`POST ${URL_PATH}`)).toHaveLength(0)
   })
 
@@ -119,6 +119,71 @@ describe('StockPanel', () => {
     await record(user, 'Sold', '5')
 
     expect(await screen.findByText('Not enough stock. On hand: 2.')).toBeInTheDocument()
+  })
+
+  it('rejects quantities beyond the int32 range without calling the API', async () => {
+    const user = userEvent.setup()
+    const api = setup()
+    panel()
+
+    await record(user, 'Received', '3000000000')
+
+    expect(screen.getByText('Enter a whole number between 1 and 2147483647.')).toBeInTheDocument()
+    expect(api.callsTo(`POST ${URL_PATH}`)).toHaveLength(0)
+  })
+
+  it('accepts the largest allowed quantity', async () => {
+    const user = userEvent.setup()
+    const api = setup()
+    panel()
+
+    await record(user, 'Sold', '2147483647')
+
+    await waitFor(() => expect(api.callsTo(`POST ${URL_PATH}`)).toHaveLength(1))
+    expect(api.callsTo(`POST ${URL_PATH}`)[0].body).toEqual({ quantityChange: -2147483647, reason: 'Sold', note: null })
+  })
+
+  it('shows an alert when the server rejects with an error key the panel does not render', async () => {
+    const user = userEvent.setup()
+    setup([movement()], () => jsonResponse(400, { title: 'Invalid', errors: { '$.quantityChange': ['bad'] } }))
+    panel()
+
+    await record(user, 'Received', '5')
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('bad')
+  })
+
+  it('shows an alert when the server rejects with no field errors', async () => {
+    const user = userEvent.setup()
+    setup([movement()], () => jsonResponse(400, { title: 'Bad request' }))
+    panel()
+
+    await record(user, 'Received', '5')
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Bad request')
+  })
+
+  it('shows an alert when the request fails outright', async () => {
+    const user = userEvent.setup()
+    setup([movement()], () => jsonResponse(500, {}))
+    panel()
+
+    await record(user, 'Received', '5')
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not record the movement.')
+  })
+
+  it('shows a recognised field error on the field without the generic alert', async () => {
+    const user = userEvent.setup()
+    setup([movement()], () =>
+      jsonResponse(400, { title: 'Invalid', errors: { quantityChange: ['Not enough stock. On hand: 3'] } }),
+    )
+    panel(3, 1)
+
+    await record(user, 'Sold', '5')
+
+    expect(await screen.findByText('Not enough stock. On hand: 3')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 })
 
