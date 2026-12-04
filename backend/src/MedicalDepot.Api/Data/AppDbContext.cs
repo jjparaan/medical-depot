@@ -1,3 +1,5 @@
+using MedicalDepot.Api.Catalog;
+using MedicalDepot.Api.Inventory;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
@@ -5,9 +7,48 @@ namespace MedicalDepot.Api.Data;
 
 public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbContext<AppUser>(options)
 {
+    public DbSet<Category> Categories => Set<Category>();
+    public DbSet<Product> Products => Set<Product>();
+    public DbSet<StockMovement> StockMovements => Set<StockMovement>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
         builder.Entity<AppUser>().Property(u => u.FullName).HasMaxLength(200);
+
+        builder.Entity<Category>(e =>
+        {
+            e.Property(c => c.Name).HasMaxLength(100).IsRequired();
+            e.Property(c => c.Slug).HasMaxLength(120).IsRequired();
+            e.HasIndex(c => c.Name).IsUnique();
+            e.HasIndex(c => c.Slug).IsUnique();
+        });
+
+        builder.Entity<Product>(e =>
+        {
+            e.Property(p => p.Sku).HasMaxLength(50).IsRequired();
+            e.Property(p => p.Name).HasMaxLength(200).IsRequired();
+            e.Property(p => p.Slug).HasMaxLength(260).IsRequired();
+            e.Property(p => p.GenericName).HasMaxLength(200);
+            e.Property(p => p.Manufacturer).HasMaxLength(200);
+            e.Property(p => p.Description).HasMaxLength(4000);
+            e.Property(p => p.ImageUrl).HasMaxLength(500);
+            e.Property(p => p.ProductType).HasConversion<string>().HasMaxLength(30);
+            e.Property(p => p.Price).HasPrecision(12, 2);
+            e.Property(p => p.CostPrice).HasPrecision(12, 2);
+            e.HasIndex(p => p.Sku).IsUnique();
+            e.HasIndex(p => p.Slug).IsUnique();
+            e.HasIndex(p => p.CategoryId);
+            e.HasOne(p => p.Category).WithMany().HasForeignKey(p => p.CategoryId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<StockMovement>(e =>
+        {
+            e.Property(m => m.Reason).HasConversion<string>().HasMaxLength(20);
+            e.Property(m => m.Note).HasMaxLength(500);
+            e.Property(m => m.CreatedBy).HasMaxLength(200).IsRequired();
+            e.HasIndex(m => m.ProductId);
+            e.HasOne(m => m.Product).WithMany().HasForeignKey(m => m.ProductId).OnDelete(DeleteBehavior.Restrict);
+        });
     }
 }
