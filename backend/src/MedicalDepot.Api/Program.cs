@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using MedicalDepot.Api.Auth;
 using MedicalDepot.Api.Catalog;
+using MedicalDepot.Api.Dashboard;
 using MedicalDepot.Api.Data;
 using MedicalDepot.Api.Inquiries;
 using MedicalDepot.Api.Inventory;
@@ -55,6 +56,7 @@ app.MapAdminCatalog();
 app.MapStock();
 app.MapPublicCatalog();
 app.MapInquiries();
+app.MapDashboard();
 
 app.Run();
 
