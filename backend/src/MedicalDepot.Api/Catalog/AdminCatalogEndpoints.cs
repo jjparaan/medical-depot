@@ -2,6 +2,7 @@ using MedicalDepot.Api.Auth;
 using MedicalDepot.Api.Common;
 using MedicalDepot.Api.Data;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace MedicalDepot.Api.Catalog;
 
@@ -83,7 +84,14 @@ public static class AdminCatalogEndpoints
 
         var category = new Category { Name = name, Slug = slug };
         db.Categories.Add(category);
-        await db.SaveChangesAsync();
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (IsUniqueViolation(ex))
+        {
+            return errors.Add("name", "A category with this name already exists.").ToResult();
+        }
         return Results.Created($"/api/admin/categories/{category.Id}", new CategoryDto(category.Id, category.Name, category.Slug));
     }
 
@@ -126,8 +134,18 @@ public static class AdminCatalogEndpoints
         var product = new Product { CreatedAt = now, UpdatedAt = now };
         Apply(product, request);
         product.Slug = Slugger.From($"{product.Name} {product.Sku}");
+        if (await db.Products.AnyAsync(p => p.Slug == product.Slug))
+            return errors.Add("sku", "SKU is too similar to an existing product's SKU.").ToResult();
+
         db.Products.Add(product);
-        await db.SaveChangesAsync();
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (IsUniqueViolation(ex))
+        {
+            return errors.Add("sku", "SKU already exists.").ToResult();
+        }
 
         return Results.Created($"/api/admin/products/{product.Id}", await LoadAsync(db, product.Id));
     }
@@ -142,12 +160,23 @@ public static class AdminCatalogEndpoints
 
         Apply(product, request); // the slug is deliberately left untouched so public links keep working
         product.UpdatedAt = clock.GetUtcNow();
-        await db.SaveChangesAsync();
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (IsUniqueViolation(ex))
+        {
+            return errors.Add("sku", "SKU already exists.").ToResult();
+        }
 
         return Results.Ok(await LoadAsync(db, id));
     }
 
     // ---- helpers ----
+
+    /// <summary>True when the failure is a PostgreSQL unique-index violation (23505), e.g. lost a race against a concurrent insert.</summary>
+    private static bool IsUniqueViolation(DbUpdateException ex) =>
+        ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation };
 
     private static IQueryable<AdminProductDto> ProjectAdmin(AppDbContext db, IQueryable<Product> query) =>
         query.Select(p => new AdminProductDto(

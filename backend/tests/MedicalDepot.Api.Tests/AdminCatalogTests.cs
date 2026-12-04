@@ -149,6 +149,48 @@ public class AdminCatalogTests(ApiFactory factory) : IClassFixture<ApiFactory>
         await AssertInvalidAsync(response, "sku");
     }
 
+    [Fact]
+    public async Task Create_product_rejects_sku_that_collides_on_slug()
+    {
+        var staff = await factory.ClientAsync(Roles.Staff);
+        var category = await TestData.CreateCategoryAsync(staff);
+        var token = Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
+        await TestData.CreateProductAsync(staff, TestData.Product(category.Id, $"AB-{token}"));
+
+        var response = await staff.PostJsonAsync("/api/admin/products", TestData.Product(category.Id, $"AB {token}"));
+
+        await AssertInvalidAsync(response, "sku");
+    }
+
+    [Fact]
+    public async Task Concurrent_product_creates_with_the_same_sku_never_return_500()
+    {
+        var staff = await factory.ClientAsync(Roles.Staff);
+        var category = await TestData.CreateCategoryAsync(staff);
+        var sku = TestData.NewSku();
+
+        var responses = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ =>
+            staff.PostJsonAsync("/api/admin/products", TestData.Product(category.Id, sku))));
+
+        Assert.DoesNotContain(responses, r => r.StatusCode == HttpStatusCode.InternalServerError);
+        Assert.Equal(1, responses.Count(r => r.StatusCode == HttpStatusCode.Created));
+        Assert.Equal(1, responses.Count(r => r.StatusCode == HttpStatusCode.BadRequest));
+    }
+
+    [Fact]
+    public async Task Concurrent_category_creates_with_the_same_name_never_return_500()
+    {
+        var staff = await factory.ClientAsync(Roles.Staff);
+        var name = $"Racing {Guid.NewGuid():N}";
+
+        var responses = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ =>
+            staff.PostJsonAsync("/api/admin/categories", new CategoryRequest(name))));
+
+        Assert.DoesNotContain(responses, r => r.StatusCode == HttpStatusCode.InternalServerError);
+        Assert.Equal(1, responses.Count(r => r.StatusCode == HttpStatusCode.Created));
+        Assert.Equal(1, responses.Count(r => r.StatusCode == HttpStatusCode.BadRequest));
+    }
+
     // ---- products: read / update ----
 
     [Fact]
