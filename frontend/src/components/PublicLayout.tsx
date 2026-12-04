@@ -1,6 +1,8 @@
 import { Link, NavLink, Outlet } from 'react-router-dom'
+import { useInquiryCart } from '../inquiry/InquiryCartContext'
 
 export function PublicLayout() {
+  const { count } = useInquiryCart()
   return (
     <>
       <header className="site-header">
@@ -12,7 +14,10 @@ export function PublicLayout() {
             <NavLink to="/" end>
               Products
             </NavLink>
-            <NavLink to="/inquiry">Inquiry list</NavLink>
+            <NavLink to="/inquiry">
+              Inquiry list
+              {count > 0 && <span className="badge">{count}</span>}
+            </NavLink>
             <NavLink to="/admin">Staff</NavLink>
           </nav>
         </div>
