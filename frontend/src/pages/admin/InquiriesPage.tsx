@@ -30,6 +30,14 @@ const badgeClass: Record<InquiryStatus, string> = {
   Closed: 'badge badge--good',
 }
 
+// Customer-supplied values are untrusted: never let them add URI parameters (mailto: ?bcc=, tel: ;ext= ...).
+const mailtoHref = (email: string) => `mailto:${encodeURIComponent(email).replace(/%40/g, '@')}`
+
+function PhoneContact({ phone }: { phone: string }) {
+  const dialable = phone.replace(/[^\d+]/g, '')
+  return dialable ? <a href={`tel:${dialable}`}>{phone}</a> : <span>{phone}</span>
+}
+
 export function InquiriesPage() {
   const queryClient = useQueryClient()
   const [status, setStatus] = useState<InquiryStatus | ''>('New')
@@ -90,8 +98,8 @@ export function InquiriesPage() {
                 </div>
                 <span className="muted">{formatDateTime(inquiry.createdAt)}</span>
                 <span className="row">
-                  <a href={`tel:${inquiry.phone.replace(/\s+/g, '')}`}>{inquiry.phone}</a>
-                  {inquiry.email && <a href={`mailto:${inquiry.email}`}>{inquiry.email}</a>}
+                  <PhoneContact phone={inquiry.phone} />
+                  {inquiry.email && <a href={mailtoHref(inquiry.email)}>{inquiry.email}</a>}
                 </span>
                 {inquiry.message && <p>{inquiry.message}</p>}
                 <ul aria-label={`Items for ${inquiry.customerName}`}>

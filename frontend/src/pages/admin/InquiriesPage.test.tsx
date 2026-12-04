@@ -46,6 +46,44 @@ describe('InquiriesPage', () => {
     expect(within(list).getByText('Rx')).toBeInTheDocument()
   })
 
+  it('neutralises hostile email values in the mailto link', async () => {
+    mockApi({
+      ...signedIn('Staff'),
+      [INQUIRIES]: () => paged([inquiry({ email: 'a@b.c?cc=evil@x.com&subject=Hi' })]),
+    })
+
+    renderApp('/admin/inquiries')
+
+    const list = await screen.findByRole('list', { name: 'Inquiries' })
+    const link = within(list).getByRole('link', { name: 'a@b.c?cc=evil@x.com&subject=Hi' })
+    expect(link).toHaveAttribute('href', 'mailto:a@b.c%3Fcc%3Devil@x.com%26subject%3DHi')
+  })
+
+  it('keeps only digits and plus in the tel link but shows the original phone text', async () => {
+    mockApi({
+      ...signedIn('Staff'),
+      [INQUIRIES]: () => paged([inquiry({ phone: '+63 (917);ext=1,2#' })]),
+    })
+
+    renderApp('/admin/inquiries')
+
+    const list = await screen.findByRole('list', { name: 'Inquiries' })
+    expect(within(list).getByRole('link', { name: '+63 (917);ext=1,2#' })).toHaveAttribute('href', 'tel:+6391712')
+  })
+
+  it('shows the phone as plain text when nothing dialable remains', async () => {
+    mockApi({
+      ...signedIn('Staff'),
+      [INQUIRIES]: () => paged([inquiry({ phone: 'abc' })]),
+    })
+
+    renderApp('/admin/inquiries')
+
+    const list = await screen.findByRole('list', { name: 'Inquiries' })
+    expect(within(list).getByText('abc')).toBeInTheDocument()
+    expect(within(list).queryByRole('link', { name: 'abc' })).not.toBeInTheDocument()
+  })
+
   it('filters by status', async () => {
     const user = userEvent.setup()
     const api = mockApi({ ...signedIn('Staff'), [INQUIRIES]: () => paged([inquiry()]) })
