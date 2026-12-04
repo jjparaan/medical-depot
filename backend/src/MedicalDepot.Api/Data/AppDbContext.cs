@@ -1,4 +1,5 @@
 using MedicalDepot.Api.Catalog;
+using MedicalDepot.Api.Inquiries;
 using MedicalDepot.Api.Inventory;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
@@ -10,6 +11,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<Product> Products => Set<Product>();
     public DbSet<StockMovement> StockMovements => Set<StockMovement>();
+    public DbSet<Inquiry> Inquiries => Set<Inquiry>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -49,6 +51,23 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             e.Property(m => m.CreatedBy).HasMaxLength(200).IsRequired();
             e.HasIndex(m => m.ProductId);
             e.HasOne(m => m.Product).WithMany().HasForeignKey(m => m.ProductId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<Inquiry>(e =>
+        {
+            e.Property(i => i.CustomerName).HasMaxLength(120).IsRequired();
+            e.Property(i => i.Phone).HasMaxLength(40).IsRequired();
+            e.Property(i => i.Email).HasMaxLength(200);
+            e.Property(i => i.Message).HasMaxLength(1000);
+            e.Property(i => i.Status).HasConversion<string>().HasMaxLength(20);
+            e.HasIndex(i => new { i.Status, i.CreatedAt });
+            e.HasMany(i => i.Items).WithOne().HasForeignKey(i => i.InquiryId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<InquiryItem>(e =>
+        {
+            e.Property(i => i.ProductName).HasMaxLength(200).IsRequired();
+            e.HasOne<Product>().WithMany().HasForeignKey(i => i.ProductId).OnDelete(DeleteBehavior.Restrict);
         });
     }
 }

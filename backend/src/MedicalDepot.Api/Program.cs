@@ -1,9 +1,12 @@
 using System.Text.Json.Serialization;
+using System.Threading.RateLimiting;
 using MedicalDepot.Api.Auth;
 using MedicalDepot.Api.Catalog;
 using MedicalDepot.Api.Data;
+using MedicalDepot.Api.Inquiries;
 using MedicalDepot.Api.Inventory;
 using MedicalDepot.Api.Users;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -14,6 +17,19 @@ builder.Services.AddDbContext<AppDbContext>((sp, options) =>
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddMedicalDepotAuth();
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy(InquiryEndpoints.RateLimitPolicy, context =>
+    {
+        // Read per request so the limit can be changed through configuration (and overridden in tests).
+        var permitLimit = context.RequestServices.GetRequiredService<IConfiguration>()
+            .GetValue("RateLimiting:InquiriesPerMinute", 10);
+        return RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = permitLimit, Window = TimeSpan.FromMinutes(1) });
+    });
+});
 
 var app = builder.Build();
 
@@ -28,6 +44,7 @@ using (var scope = app.Services.CreateScope())
     await IdentitySeeder.SeedAsync(scope.ServiceProvider, app.Configuration);
 }
 
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
@@ -37,6 +54,7 @@ app.MapUsers();
 app.MapAdminCatalog();
 app.MapStock();
 app.MapPublicCatalog();
+app.MapInquiries();
 
 app.Run();
 

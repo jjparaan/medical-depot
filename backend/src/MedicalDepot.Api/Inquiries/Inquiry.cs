@@ -1,0 +1,31 @@
+namespace MedicalDepot.Api.Inquiries;
+
+public enum InquiryStatus
+{
+    New = 1,
+    Contacted = 2,
+    Closed = 3,
+}
+
+public class Inquiry
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string CustomerName { get; set; } = "";
+    public string Phone { get; set; } = "";
+    public string? Email { get; set; }
+    public string? Message { get; set; }
+    public InquiryStatus Status { get; set; } = InquiryStatus.New;
+    public DateTimeOffset CreatedAt { get; set; }
+    public List<InquiryItem> Items { get; set; } = [];
+}
+
+/// <summary>A line on an inquiry. Name and prescription flag are snapshots so history survives product edits.</summary>
+public class InquiryItem
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid InquiryId { get; set; }
+    public Guid ProductId { get; set; }
+    public string ProductName { get; set; } = "";
+    public int Quantity { get; set; }
+    public bool IsPrescriptionOnly { get; set; }
+}
