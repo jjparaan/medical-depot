@@ -1,0 +1,273 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
+import type { FormEvent } from 'react'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { adminApi } from '../../api/admin'
+import { ApiError } from '../../api/client'
+import type { AdminProduct, ProductInput, ProductType } from '../../api/types'
+import { CheckField, Field, firstError } from '../../components/Field'
+
+interface FormValues {
+  sku: string
+  name: string
+  genericName: string
+  manufacturer: string
+  description: string
+  categoryId: string
+  productType: ProductType
+  price: string
+  costPrice: string
+  reorderLevel: string
+  imageUrl: string
+  isPrescriptionOnly: boolean
+  isPublished: boolean
+}
+
+const emptyValues: FormValues = {
+  sku: '',
+  name: '',
+  genericName: '',
+  manufacturer: '',
+  description: '',
+  categoryId: '',
+  productType: 'Pharmacy',
+  price: '',
+  costPrice: '',
+  reorderLevel: '0',
+  imageUrl: '',
+  isPrescriptionOnly: false,
+  isPublished: false,
+}
+
+const fromProduct = (p: AdminProduct): FormValues => ({
+  sku: p.sku,
+  name: p.name,
+  genericName: p.genericName ?? '',
+  manufacturer: p.manufacturer ?? '',
+  description: p.description ?? '',
+  categoryId: p.categoryId,
+  productType: p.productType,
+  price: String(p.price),
+  costPrice: String(p.costPrice),
+  reorderLevel: String(p.reorderLevel),
+  imageUrl: p.imageUrl ?? '',
+  isPrescriptionOnly: p.isPrescriptionOnly,
+  isPublished: p.isPublished,
+})
+
+const blankToNull = (text: string) => text.trim() || null
+
+const toInput = (v: FormValues): ProductInput => ({
+  sku: v.sku.trim(),
+  name: v.name.trim(),
+  genericName: blankToNull(v.genericName),
+  manufacturer: blankToNull(v.manufacturer),
+  description: blankToNull(v.description),
+  categoryId: v.categoryId,
+  productType: v.productType,
+  price: Number(v.price || 0),
+  costPrice: Number(v.costPrice || 0),
+  isPrescriptionOnly: v.productType === 'Pharmacy' && v.isPrescriptionOnly,
+  isPublished: v.isPublished,
+  imageUrl: blankToNull(v.imageUrl),
+  reorderLevel: Math.trunc(Number(v.reorderLevel || 0)),
+})
+
+export function ProductFormPage() {
+  const { id } = useParams()
+  const product = useQuery({ queryKey: ['admin', 'product', id], queryFn: () => adminApi.product(id!), enabled: !!id })
+
+  if (id && product.isPending) return <p role="status">Loading product…</p>
+  if (id && product.isError) {
+    return (
+      <div role="alert" className="alert alert--error">
+        Could not load this product. <Link to="/admin/products">Back to products</Link>
+      </div>
+    )
+  }
+
+  return <ProductForm key={id ?? 'new'} product={product.data} />
+}
+
+function ProductForm({ product }: { product?: AdminProduct }) {
+  const navigate = useNavigate()
+  const location = useLocation()
+  const queryClient = useQueryClient()
+  const flash = (location.state as { flash?: string } | null)?.flash
+
+  const [values, setValues] = useState<FormValues>(product ? fromProduct(product) : emptyValues)
+  const [errors, setErrors] = useState<Record<string, string[]>>({})
+  const [saved, setSaved] = useState(false)
+  const [newCategory, setNewCategory] = useState('')
+  const [categoryError, setCategoryError] = useState<string | null>(null)
+
+  const categories = useQuery({ queryKey: ['admin', 'categories'], queryFn: adminApi.categories })
+
+  const set = <K extends keyof FormValues>(key: K, value: FormValues[K]) =>
+    setValues((current) => ({ ...current, [key]: value }))
+
+  const save = useMutation({
+    mutationFn: (input: ProductInput) =>
+      product ? adminApi.updateProduct(product.id, input) : adminApi.createProduct(input),
+    onSuccess: async (result) => {
+      await queryClient.invalidateQueries({ queryKey: ['admin'] })
+      await queryClient.invalidateQueries({ queryKey: ['catalog'] })
+      if (product) setSaved(true)
+      else navigate(`/admin/products/${result.id}`, { replace: true, state: { flash: 'Product created.' } })
+    },
+    onError: (error) => {
+      if (error instanceof ApiError && error.status === 400) setErrors(error.errors)
+      else setErrors({ form: ['Could not save the product. Please try again.'] })
+    },
+  })
+
+  const addCategory = useMutation({
+    mutationFn: adminApi.createCategory,
+    onSuccess: async (category) => {
+      await queryClient.invalidateQueries({ queryKey: ['admin', 'categories'] })
+      set('categoryId', category.id)
+      setNewCategory('')
+      setCategoryError(null)
+    },
+    onError: (error) =>
+      setCategoryError(
+        error instanceof ApiError ? (firstError(error.errors, 'name') ?? error.message) : 'Could not add the category.',
+      ),
+  })
+
+  function onSubmit(event: FormEvent) {
+    event.preventDefault()
+    setSaved(false)
+    const local: Record<string, string[]> = {}
+    for (const key of ['price', 'costPrice', 'reorderLevel'] as const) {
+      const text = values[key].trim()
+      if (text !== '' && !Number.isFinite(Number(text))) local[key] = ['Enter a valid number.']
+    }
+    setErrors(local)
+    if (Object.keys(local).length === 0) save.mutate(toInput(values))
+  }
+
+  const error = (key: string) => firstError(errors, key)
+
+  return (
+    <form className="stack" onSubmit={onSubmit} noValidate>
+      <h1>{product ? 'Edit product' : 'New product'}</h1>
+      {flash && <div role="status" className="alert alert--success">{flash}</div>}
+      {saved && <div role="status" className="alert alert--success">Saved.</div>}
+      {error('form') && <div role="alert" className="alert alert--error">{error('form')}</div>}
+
+      <div className="form-grid form-grid--2">
+        <Field id="sku" label="SKU" error={error('sku')}>
+          <input id="sku" value={values.sku} onChange={(e) => set('sku', e.target.value)} />
+        </Field>
+        <Field id="name" label="Name" error={error('name')}>
+          <input id="name" value={values.name} onChange={(e) => set('name', e.target.value)} />
+        </Field>
+        <Field id="genericName" label="Generic name" error={error('genericName')}>
+          <input id="genericName" value={values.genericName} onChange={(e) => set('genericName', e.target.value)} />
+        </Field>
+        <Field id="manufacturer" label="Manufacturer" error={error('manufacturer')}>
+          <input id="manufacturer" value={values.manufacturer} onChange={(e) => set('manufacturer', e.target.value)} />
+        </Field>
+      </div>
+
+      <div className="form-grid form-grid--2">
+        <Field id="categoryId" label="Category" error={error('categoryId')}>
+          <select id="categoryId" value={values.categoryId} onChange={(e) => set('categoryId', e.target.value)}>
+            <option value="">Select a category</option>
+            {categories.data?.map((category) => (
+              <option key={category.id} value={category.id}>
+                {category.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field id="productType" label="Product type" error={error('productType')}>
+          <select
+            id="productType"
+            value={values.productType}
+            onChange={(e) => {
+              const productType = e.target.value as ProductType
+              setValues((current) => ({
+                ...current,
+                productType,
+                isPrescriptionOnly: productType === 'Pharmacy' ? current.isPrescriptionOnly : false,
+              }))
+            }}
+          >
+            <option value="Pharmacy">Medicine (pharmacy)</option>
+            <option value="MedicalEquipment">Medical equipment</option>
+          </select>
+        </Field>
+      </div>
+
+      <div className="row row--end">
+        <Field id="newCategory" label="New category" error={categoryError ?? undefined}>
+          <input
+            id="newCategory"
+            value={newCategory}
+            onChange={(e) => setNewCategory(e.target.value)}
+            onKeyDown={(e) => {
+              // Enter here must add the category, not submit the whole product form.
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                if (newCategory.trim()) addCategory.mutate(newCategory.trim())
+              }
+            }}
+          />
+        </Field>
+        <button
+          type="button"
+          className="btn"
+          disabled={addCategory.isPending || newCategory.trim() === ''}
+          onClick={() => addCategory.mutate(newCategory.trim())}
+        >
+          Add category
+        </button>
+      </div>
+
+      <div className="form-grid form-grid--2">
+        <Field id="price" label="Retail price (PHP)" error={error('price')}>
+          <input id="price" type="number" step="0.01" min="0" inputMode="decimal" value={values.price} onChange={(e) => set('price', e.target.value)} />
+        </Field>
+        <Field id="costPrice" label="Cost price (PHP)" error={error('costPrice')}>
+          <input id="costPrice" type="number" step="0.01" min="0" inputMode="decimal" value={values.costPrice} onChange={(e) => set('costPrice', e.target.value)} />
+        </Field>
+        <Field id="reorderLevel" label="Reorder level" error={error('reorderLevel')}>
+          <input id="reorderLevel" type="number" step="1" min="0" inputMode="numeric" value={values.reorderLevel} onChange={(e) => set('reorderLevel', e.target.value)} />
+        </Field>
+        <Field id="imageUrl" label="Image URL" error={error('imageUrl')}>
+          <input id="imageUrl" type="url" inputMode="url" value={values.imageUrl} onChange={(e) => set('imageUrl', e.target.value)} />
+        </Field>
+      </div>
+
+      <Field id="description" label="Description" error={error('description')}>
+        <textarea id="description" value={values.description} onChange={(e) => set('description', e.target.value)} />
+      </Field>
+
+      <CheckField
+        id="isPrescriptionOnly"
+        label="Prescription only"
+        checked={values.isPrescriptionOnly}
+        disabled={values.productType !== 'Pharmacy'}
+        onChange={(checked) => set('isPrescriptionOnly', checked)}
+      />
+      {error('isPrescriptionOnly') && <span className="field-error">{error('isPrescriptionOnly')}</span>}
+      <CheckField
+        id="isPublished"
+        label="Published (visible in the shop)"
+        checked={values.isPublished}
+        onChange={(checked) => set('isPublished', checked)}
+      />
+
+      <div className="row">
+        <button type="submit" className="btn btn-primary" disabled={save.isPending}>
+          Save product
+        </button>
+        <Link to="/admin/products" className="btn">
+          Back to products
+        </Link>
+      </div>
+    </form>
+  )
+}

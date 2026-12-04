@@ -1,0 +1,92 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it } from 'vitest'
+import { adminCategory, adminProduct, paged } from '../../test/fixtures'
+import { signedIn } from '../../test/auth'
+import { mockApi } from '../../test/mockApi'
+import { renderApp } from '../../test/render'
+
+const PRODUCTS = 'GET /api/admin/products'
+
+function setup(products = paged([adminProduct()])) {
+  return mockApi({
+    ...signedIn('Staff'),
+    'GET /api/admin/categories': () => [adminCategory(), adminCategory({ id: 'c2', name: 'First Aid', slug: 'first-aid' })],
+    [PRODUCTS]: () => products,
+  })
+}
+
+const lastParams = (api: ReturnType<typeof mockApi>) => {
+  const calls = api.callsTo(PRODUCTS)
+  return calls[calls.length - 1].url.searchParams
+}
+
+describe('ProductsPage', () => {
+  it('lists products with SKU, price, stock and visibility', async () => {
+    setup(
+      paged([
+        adminProduct(),
+        adminProduct({ id: 'a2', sku: 'IBU200', name: 'Ibuprofen 200mg', stockOnHand: 10, reorderLevel: 50, isPublished: false, isPrescriptionOnly: true }),
+      ]),
+    )
+
+    renderApp('/admin/products')
+
+    const list = await screen.findByRole('list', { name: 'Products' })
+    const [healthy, low] = within(list).getAllByRole('listitem')
+    expect(within(healthy).getByRole('link', { name: 'Paracetamol 500mg Tablet' })).toHaveAttribute('href', '/admin/products/a1')
+    expect(within(healthy).getByText(/PCM500/)).toBeInTheDocument()
+    expect(within(healthy).getByText('120 in stock')).toBeInTheDocument()
+    expect(within(low).getByText('Low stock: 10')).toBeInTheDocument()
+    expect(within(low).getByText('Hidden')).toBeInTheDocument()
+    expect(within(low).getByText('Rx')).toBeInTheDocument()
+  })
+
+  it('links to the new product form', async () => {
+    setup()
+    renderApp('/admin/products')
+
+    expect(await screen.findByRole('link', { name: 'New product' })).toHaveAttribute('href', '/admin/products/new')
+  })
+
+  it('searches, filters by category and by low stock', async () => {
+    const user = userEvent.setup()
+    const api = setup()
+    renderApp('/admin/products')
+    await screen.findByRole('list', { name: 'Products' })
+
+    await user.type(screen.getByLabelText('Search products'), 'pcm')
+    await user.click(screen.getByRole('button', { name: 'Search' }))
+    await waitFor(() => expect(lastParams(api).get('search')).toBe('pcm'))
+
+    await user.selectOptions(screen.getByLabelText('Category'), 'c2')
+    await waitFor(() => expect(lastParams(api).get('categoryId')).toBe('c2'))
+
+    await user.click(screen.getByLabelText('Low stock only'))
+    await waitFor(() => expect(lastParams(api).get('lowStockOnly')).toBe('true'))
+  })
+
+  it('pages through results and shows an empty state', async () => {
+    const user = userEvent.setup()
+    const api = setup(paged([adminProduct()], { total: 45, pageSize: 20 }))
+    renderApp('/admin/products')
+
+    expect(await screen.findByText('Page 1 of 3')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    await waitFor(() => expect(lastParams(api).get('page')).toBe('2'))
+  })
+
+  it('shows an empty state when nothing matches', async () => {
+    setup(paged([]))
+    renderApp('/admin/products')
+
+    expect(await screen.findByText('No products found.')).toBeInTheDocument()
+  })
+
+  it('is not available to investors', async () => {
+    mockApi({ ...signedIn('Investor') })
+    renderApp('/admin/products')
+
+    expect(await screen.findByRole('heading', { name: 'Access denied' })).toBeInTheDocument()
+  })
+})
