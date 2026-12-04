@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text;
 using MedicalDepot.Api.Auth;
 using MedicalDepot.Api.Catalog;
 using MedicalDepot.Api.Common;
@@ -118,6 +119,21 @@ public class InquiryTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var response = await factory.CreateClient().PostJsonAsync("/api/inquiries", Valid((product.Id, quantity)));
 
         await AssertInvalidAsync(response, "items");
+    }
+
+    [Fact]
+    public async Task Null_item_elements_are_rejected_instead_of_crashing()
+    {
+        var (_, product) = await ArrangeAsync();
+        var client = factory.CreateClient();
+
+        var onlyNull = new StringContent("""{"customerName":"A","phone":"0917","items":[null]}""", Encoding.UTF8, "application/json");
+        await AssertInvalidAsync(await client.PostAsync("/api/inquiries", onlyNull), "items");
+
+        var mixed = new StringContent(
+            $$"""{"customerName":"A","phone":"0917","items":[{"productId":"{{product.Id}}","quantity":1},null]}""",
+            Encoding.UTF8, "application/json");
+        await AssertInvalidAsync(await client.PostAsync("/api/inquiries", mixed), "items");
     }
 
     [Fact]

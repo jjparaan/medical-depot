@@ -61,6 +61,7 @@ public static class InquiryEndpoints
         var rawItems = request.Items ?? [];
         if (rawItems.Count == 0) errors.Add("items", "Add at least one product.");
         else if (rawItems.Count > 50) errors.Add("items", "An inquiry can include at most 50 products.");
+        else if (rawItems.Any(i => i is null)) errors.Add("items", "Each item must be a product with a quantity.");
         else if (rawItems.Any(i => i.Quantity is < 1 or > 999)) errors.Add("items", "Quantity must be between 1 and 999 for each product.");
 
         if (errors.Any) return errors.ToResult();
