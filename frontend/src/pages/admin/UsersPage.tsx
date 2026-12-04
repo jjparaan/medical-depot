@@ -7,6 +7,16 @@ import type { CreateUserInput } from '../../api/types'
 import { Field, firstError } from '../../components/Field'
 
 const emptyForm: CreateUserInput = { email: '', fullName: '', password: '', role: 'Staff' }
+const fieldKeys = ['email', 'fullName', 'password', 'role']
+const fallbackMessage = 'Could not add the user.'
+
+/** Field errors the form can render, or a form-level message so a failure is never silent. */
+function toErrors(error: unknown): Record<string, string[]> {
+  if (!(error instanceof ApiError)) return { form: [fallbackMessage] }
+  if (error.status === 400 && fieldKeys.some((key) => firstError(error.errors, key))) return error.errors
+  const serverMessage = Object.values(error.errors).flat()[0]
+  return { form: [serverMessage || error.message || fallbackMessage] }
+}
 
 export function UsersPage() {
   const queryClient = useQueryClient()
@@ -26,17 +36,14 @@ export function UsersPage() {
     },
     onError: (error) => {
       setAdded(false)
-      setErrors(
-        error instanceof ApiError && error.status === 400
-          ? error.errors
-          : { form: ['Could not add the user. Please try again.'] },
-      )
+      setErrors(toErrors(error))
     },
   })
 
   function onSubmit(event: FormEvent) {
     event.preventDefault()
     setAdded(false)
+    setErrors({})
     create.mutate({ ...form, email: form.email.trim(), fullName: form.fullName.trim() })
   }
 
