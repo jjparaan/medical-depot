@@ -1,5 +1,5 @@
 import { api } from './client'
-import type { AdminProduct, Category, DashboardSummary, Inquiry, InquiryStatus, Paged, ProductInput, StockMovement, StockMovementInput } from './types'
+import type { AdminProduct, Category, CreateUserInput, DashboardSummary, Inquiry, InquiryStatus, Paged, ProductInput, StockMovement, StockMovementInput, UserSummary } from './types'
 
 export type AdminProductFilters = {
   search?: string
@@ -29,4 +29,7 @@ export const adminApi = {
   inquiries: (filters: InquiryFilters) => api<Paged<Inquiry>>('/admin/inquiries', { query: filters }),
   updateInquiryStatus: (id: string, status: InquiryStatus) =>
     api<Inquiry>(`/admin/inquiries/${id}/status`, { method: 'PUT', body: { status } }),
+
+  users: () => api<UserSummary[]>('/admin/users'),
+  createUser: (input: CreateUserInput) => api<UserSummary>('/admin/users', { method: 'POST', body: input }),
 }

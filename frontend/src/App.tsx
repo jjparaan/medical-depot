@@ -9,6 +9,7 @@ import { InquiriesPage } from './pages/admin/InquiriesPage'
 import { LoginPage } from './pages/admin/LoginPage'
 import { ProductFormPage } from './pages/admin/ProductFormPage'
 import { ProductsPage } from './pages/admin/ProductsPage'
+import { UsersPage } from './pages/admin/UsersPage'
 import { CatalogPage } from './pages/public/CatalogPage'
 import { InquiryPage } from './pages/public/InquiryPage'
 import { ProductDetailPage } from './pages/public/ProductDetailPage'
@@ -36,7 +37,9 @@ export function App() {
           <Route element={<ProtectedRoute roles={['Owner', 'Investor']} />}>
             <Route path="dashboard" element={<DashboardPage />} />
           </Route>
-          {/* The users route is added by Task 19. */}
+          <Route element={<ProtectedRoute roles={['Owner']} />}>
+            <Route path="users" element={<UsersPage />} />
+          </Route>
         </Route>
       </Route>
     </Routes>

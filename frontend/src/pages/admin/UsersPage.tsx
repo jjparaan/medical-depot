@@ -1,0 +1,110 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
+import type { FormEvent } from 'react'
+import { adminApi } from '../../api/admin'
+import { ApiError } from '../../api/client'
+import type { CreateUserInput } from '../../api/types'
+import { Field, firstError } from '../../components/Field'
+
+const emptyForm: CreateUserInput = { email: '', fullName: '', password: '', role: 'Staff' }
+
+export function UsersPage() {
+  const queryClient = useQueryClient()
+  const [form, setForm] = useState<CreateUserInput>(emptyForm)
+  const [errors, setErrors] = useState<Record<string, string[]>>({})
+  const [added, setAdded] = useState(false)
+
+  const users = useQuery({ queryKey: ['admin', 'users'], queryFn: adminApi.users })
+
+  const create = useMutation({
+    mutationFn: adminApi.createUser,
+    onSuccess: async () => {
+      setForm(emptyForm)
+      setErrors({})
+      setAdded(true)
+      await queryClient.invalidateQueries({ queryKey: ['admin', 'users'] })
+    },
+    onError: (error) => {
+      setAdded(false)
+      setErrors(
+        error instanceof ApiError && error.status === 400
+          ? error.errors
+          : { form: ['Could not add the user. Please try again.'] },
+      )
+    },
+  })
+
+  function onSubmit(event: FormEvent) {
+    event.preventDefault()
+    setAdded(false)
+    create.mutate({ ...form, email: form.email.trim(), fullName: form.fullName.trim() })
+  }
+
+  const set = (key: keyof CreateUserInput) => (event: { target: { value: string } }) =>
+    setForm((current) => ({ ...current, [key]: event.target.value }))
+
+  return (
+    <div className="stack">
+      <h1>Users</h1>
+
+      {users.isPending && <p role="status">Loading users…</p>}
+      {users.isError && (
+        <div role="alert" className="alert alert--error">
+          Could not load users. Please try again.
+        </div>
+      )}
+      {users.data && (
+        <ul className="stack" aria-label="Users">
+          {users.data.map((user) => (
+            <li key={user.id} className="card row row--between">
+              <span>
+                <strong>{user.fullName}</strong> <span className="muted">{user.email}</span>
+              </span>
+              <span className="row">
+                {user.roles.map((role) => (
+                  <span key={role} className="badge">
+                    {role}
+                  </span>
+                ))}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <form className="card stack" onSubmit={onSubmit} noValidate>
+        <h2>Add a user</h2>
+        {added && (
+          <div role="status" className="alert alert--success">
+            User added.
+          </div>
+        )}
+        {firstError(errors, 'form') && (
+          <div role="alert" className="alert alert--error">
+            {firstError(errors, 'form')}
+          </div>
+        )}
+        <div className="form-grid form-grid--2">
+          <Field id="fullName" label="Full name" error={firstError(errors, 'fullName')}>
+            <input id="fullName" autoComplete="off" value={form.fullName} onChange={set('fullName')} />
+          </Field>
+          <Field id="userEmail" label="Email" error={firstError(errors, 'email')}>
+            <input id="userEmail" type="email" autoComplete="off" value={form.email} onChange={set('email')} />
+          </Field>
+          <Field id="userPassword" label="Password" error={firstError(errors, 'password')}>
+            <input id="userPassword" type="password" autoComplete="new-password" value={form.password} onChange={set('password')} />
+          </Field>
+          <Field id="userRole" label="Role" error={firstError(errors, 'role')}>
+            <select id="userRole" value={form.role} onChange={set('role')}>
+              <option value="Staff">Staff</option>
+              <option value="Investor">Investor</option>
+            </select>
+          </Field>
+        </div>
+        <button type="submit" className="btn btn-primary" disabled={create.isPending}>
+          Add user
+        </button>
+      </form>
+    </div>
+  )
+}
