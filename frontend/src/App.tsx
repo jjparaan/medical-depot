@@ -4,6 +4,7 @@ import { AdminLayout } from './components/AdminLayout'
 import { PublicLayout } from './components/PublicLayout'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { AdminHome } from './pages/admin/AdminHome'
+import { InquiriesPage } from './pages/admin/InquiriesPage'
 import { LoginPage } from './pages/admin/LoginPage'
 import { ProductFormPage } from './pages/admin/ProductFormPage'
 import { ProductsPage } from './pages/admin/ProductsPage'
@@ -29,6 +30,7 @@ export function App() {
             <Route path="products" element={<ProductsPage />} />
             <Route path="products/new" element={<ProductFormPage />} />
             <Route path="products/:id" element={<ProductFormPage />} />
+            <Route path="inquiries" element={<InquiriesPage />} />
           </Route>
           {/* Dashboard, inquiries and users routes are added by Tasks 17-19. */}
         </Route>

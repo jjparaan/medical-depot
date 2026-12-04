@@ -1,5 +1,5 @@
 import { api } from './client'
-import type { AdminProduct, Category, Paged, ProductInput, StockMovement, StockMovementInput } from './types'
+import type { AdminProduct, Category, Inquiry, InquiryStatus, Paged, ProductInput, StockMovement, StockMovementInput } from './types'
 
 export type AdminProductFilters = {
   search?: string
@@ -7,6 +7,8 @@ export type AdminProductFilters = {
   lowStockOnly?: boolean
   page?: number
 }
+
+export type InquiryFilters = { status?: InquiryStatus; page?: number }
 
 export const adminApi = {
   categories: () => api<Category[]>('/admin/categories'),
@@ -21,4 +23,8 @@ export const adminApi = {
   stockMovements: (productId: string) => api<StockMovement[]>(`/admin/products/${productId}/stock-movements`),
   recordStock: (productId: string, input: StockMovementInput) =>
     api<StockMovement>(`/admin/products/${productId}/stock-movements`, { method: 'POST', body: input }),
+
+  inquiries: (filters: InquiryFilters) => api<Paged<Inquiry>>('/admin/inquiries', { query: filters }),
+  updateInquiryStatus: (id: string, status: InquiryStatus) =>
+    api<Inquiry>(`/admin/inquiries/${id}/status`, { method: 'PUT', body: { status } }),
 }
