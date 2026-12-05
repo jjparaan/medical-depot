@@ -16,7 +16,7 @@ public record ProductRequest(
     string? GenericName,
     string? Manufacturer,
     string? Description,
-    Guid CategoryId,
+    Guid? CategoryId,
     ProductType ProductType,
     decimal Price,
     decimal CostPrice,
@@ -133,21 +133,37 @@ public static class AdminCatalogEndpoints
         var now = clock.GetUtcNow();
         var product = new Product { CreatedAt = now, UpdatedAt = now };
         Apply(product, request);
-        product.Slug = Slugger.From($"{product.Name} {product.Sku}");
-        if (await db.Products.AnyAsync(p => p.Slug == product.Slug))
-            return errors.Add("sku", "SKU is too similar to an existing product's SKU.").ToResult();
 
-        db.Products.Add(product);
-        try
+        // The slug is built from the name only (the SKU must never be public). A concurrent insert can still
+        // win the same slug between the lookup and the save, so retry with a fresh lookup a few times.
+        for (var attempt = 0; attempt < 3; attempt++)
         {
-            await db.SaveChangesAsync();
+            product.Slug = await NextSlugAsync(db, product.Name);
+            db.Products.Add(product);
+            try
+            {
+                await db.SaveChangesAsync();
+                return Results.Created($"/api/admin/products/{product.Id}", await LoadAsync(db, product.Id));
+            }
+            catch (DbUpdateException ex) when (IsUniqueViolation(ex))
+            {
+                db.Entry(product).State = EntityState.Detached;
+                if (await db.Products.AnyAsync(p => p.Sku == product.Sku))
+                    return errors.Add("sku", "SKU already exists.").ToResult();
+            }
         }
-        catch (DbUpdateException ex) when (IsUniqueViolation(ex))
-        {
-            return errors.Add("sku", "SKU already exists.").ToResult();
-        }
+        return errors.Add("name", "Could not create the product. Please try again.").ToResult();
+    }
 
-        return Results.Created($"/api/admin/products/{product.Id}", await LoadAsync(db, product.Id));
+    private static async Task<string> NextSlugAsync(AppDbContext db, string name)
+    {
+        var baseSlug = Slugger.From(name);
+        if (baseSlug.Length == 0) baseSlug = "product";
+        var taken = await db.Products.AsNoTracking()
+            .Where(p => p.Slug == baseSlug || p.Slug.StartsWith(baseSlug + "-"))
+            .Select(p => p.Slug)
+            .ToListAsync();
+        return Slugger.Unique(name, taken.ToHashSet());
     }
 
     private static async Task<IResult> UpdateProduct(Guid id, ProductRequest request, AppDbContext db, TimeProvider clock)
@@ -196,7 +212,7 @@ public static class AdminCatalogEndpoints
         product.GenericName = NullIfBlank(request.GenericName);
         product.Manufacturer = NullIfBlank(request.Manufacturer);
         product.Description = NullIfBlank(request.Description);
-        product.CategoryId = request.CategoryId;
+        product.CategoryId = request.CategoryId!.Value;
         product.ProductType = request.ProductType;
         product.Price = Math.Round(request.Price, 2);
         product.CostPrice = Math.Round(request.CostPrice, 2);
@@ -240,13 +256,16 @@ public static class AdminCatalogEndpoints
 
         if (!string.IsNullOrWhiteSpace(request.ImageUrl))
         {
+            // https only: plain http images cause mixed-content warnings and let third-party hosts track public visitors.
             var valid = Uri.TryCreate(request.ImageUrl.Trim(), UriKind.Absolute, out var uri)
-                && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
-            if (!valid) errors.Add("imageUrl", "Image URL must be a valid http(s) URL.");
+                && uri.Scheme == Uri.UriSchemeHttps;
+            if (!valid) errors.Add("imageUrl", "Image URL must be a valid https URL.");
             else if (request.ImageUrl.Length > 500) errors.Add("imageUrl", "Image URL must be 500 characters or fewer.");
         }
 
-        if (!await db.Categories.AnyAsync(c => c.Id == request.CategoryId))
+        if (request.CategoryId is not { } categoryId || categoryId == Guid.Empty)
+            errors.Add("categoryId", "Choose a category.");
+        else if (!await db.Categories.AnyAsync(c => c.Id == categoryId))
             errors.Add("categoryId", "Category does not exist.");
 
         return errors;

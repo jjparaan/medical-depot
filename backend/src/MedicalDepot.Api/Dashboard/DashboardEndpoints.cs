@@ -10,7 +10,7 @@ public record LowStockItem(Guid ProductId, string Sku, string Name, int StockOnH
 public record DashboardSummary(
     int TotalProducts,
     int PublishedProducts,
-    int UnitsOnHand,
+    long UnitsOnHand,
     decimal InventoryCostValue,
     decimal InventoryRetailValue,
     int LowStockCount,
@@ -43,7 +43,7 @@ public static class DashboardEndpoints
         return Results.Ok(new DashboardSummary(
             TotalProducts: rows.Count,
             PublishedProducts: rows.Count(r => r.IsPublished),
-            UnitsOnHand: rows.Sum(r => r.Stock),
+            UnitsOnHand: rows.Sum(r => (long)r.Stock),
             InventoryCostValue: rows.Sum(r => r.Stock * r.CostPrice),
             InventoryRetailValue: rows.Sum(r => r.Stock * r.Price),
             LowStockCount: low.Count,

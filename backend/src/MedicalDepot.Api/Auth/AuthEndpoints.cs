@@ -2,6 +2,7 @@ using System.Security.Claims;
 using MedicalDepot.Api.Common;
 using MedicalDepot.Api.Data;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace MedicalDepot.Api.Auth;
 
@@ -13,10 +14,15 @@ public record MeResponse(string Id, string Email, string FullName, string[] Role
 
 public static class AuthEndpoints
 {
+    public const string LoginRateLimitPolicy = "login";
+
+    // Verified against when the account is unknown or locked, so those responses take as long as a real password check.
+    private static string? _dummyHash;
+
     public static IEndpointRouteBuilder MapAuth(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/auth");
-        group.MapPost("/login", Login).AllowAnonymous();
+        group.MapPost("/login", Login).AllowAnonymous().RequireRateLimiting(LoginRateLimitPolicy);
         group.MapGet("/me", Me).RequireAuthorization();
         return app;
     }
@@ -29,7 +35,12 @@ public static class AuthEndpoints
         if (errors.Any) return errors.ToResult();
 
         var user = await users.FindByEmailAsync(request.Email.Trim());
-        if (user is null || await users.IsLockedOutAsync(user)) return InvalidCredentials();
+        if (user is null || await users.IsLockedOutAsync(user))
+        {
+            _dummyHash ??= users.PasswordHasher.HashPassword(new AppUser(), Guid.NewGuid().ToString("N"));
+            users.PasswordHasher.VerifyHashedPassword(new AppUser(), _dummyHash, request.Password);
+            return InvalidCredentials();
+        }
 
         if (!await users.CheckPasswordAsync(user, request.Password))
         {

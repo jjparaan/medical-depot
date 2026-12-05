@@ -35,19 +35,41 @@ public class PublicCatalogTests(ApiFactory factory) : IClassFixture<ApiFactory>
     public async Task Public_json_never_contains_cost_price_sku_or_stock_quantity()
     {
         var (staff, category) = await ArrangeAsync();
-        var product = await TestData.CreateProductAsync(staff, TestData.Product(category.Id));
-        await TestData.AddStockAsync(factory, product.Id, 42);
+        const string sku = "LEAK-7Q3X9";
+        var product = await TestData.CreateProductAsync(staff, TestData.Product(category.Id, sku) with
+        {
+            CostPrice = 3.25m,
+            Price = 5.50m,
+            ReorderLevel = 7,
+        });
+        await TestData.AddStockAsync(factory, product.Id, 918273);
         var client = factory.CreateClient();
 
-        var listJson = await (await client.GetAsync($"/api/catalog/products?categoryId={category.Id}")).Content.ReadAsStringAsync();
-        var detailJson = await (await client.GetAsync($"/api/catalog/products/{product.Slug}")).Content.ReadAsStringAsync();
+        var listResponse = await client.GetAsync($"/api/catalog/products?categoryId={category.Id}");
+        var detailResponse = await client.GetAsync($"/api/catalog/products/{product.Slug}");
+        Assert.Equal(HttpStatusCode.OK, listResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, detailResponse.StatusCode);
+        var listJson = await listResponse.Content.ReadAsStringAsync();
+        var detailJson = await detailResponse.Content.ReadAsStringAsync();
 
         foreach (var json in new[] { listJson, detailJson })
         {
+            // The product is really in the payload (so the checks below are not vacuous) and reports availability only as a flag.
+            Assert.Contains(product.Slug, json);
+            Assert.Contains("\"inStock\":true", json);
+            Assert.Contains("5.5", json);
+
+            // Key names...
             Assert.DoesNotContain("costPrice", json, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("stockOnHand", json, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("\"sku\"", json, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("quantity", json, StringComparison.OrdinalIgnoreCase);
+            // ...and values: the SKU (in any casing, including inside the slug), the cost, the exact stock and the reorder level.
+            Assert.DoesNotContain("LEAK", json, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("7Q3X9", json, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("3.25", json);
+            Assert.DoesNotContain("918273", json);
+            Assert.DoesNotContain("reorder", json, StringComparison.OrdinalIgnoreCase);
         }
     }
 
@@ -121,6 +143,15 @@ public class PublicCatalogTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal(48, capped.PageSize);
         Assert.Equal(3, second.Total);
         Assert.Single(second.Items);
+    }
+
+    [Fact]
+    public async Task An_absurdly_large_page_number_does_not_overflow_the_offset()
+    {
+        var response = await factory.CreateClient().GetAsync("/api/catalog/products?page=2147483647");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Empty((await response.ReadAsAsync<PagedResult<CatalogProductDto>>()).Items);
     }
 
     [Fact]

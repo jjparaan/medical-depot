@@ -79,12 +79,13 @@ public class AdminCatalogTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var category = await TestData.CreateCategoryAsync(staff);
 
         var response = await staff.PostJsonAsync("/api/admin/products",
-            TestData.Product(category.Id, "  abc-123 "));
+            TestData.Product(category.Id, "  zqx-123 ") with { Name = $"Slug Check {Guid.NewGuid():N}" });
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var product = await response.ReadAsAsync<AdminProductDto>();
-        Assert.Equal("ABC-123", product.Sku);
-        Assert.Equal("paracetamol-500mg-tablet-abc-123", product.Slug);
+        Assert.Equal("ZQX-123", product.Sku);
+        Assert.Equal(Slugger.From(product.Name), product.Slug);
+        Assert.DoesNotContain("zqx", product.Slug);
         Assert.Equal(category.Name, product.CategoryName);
         Assert.Equal(0, product.StockOnHand);
         Assert.Equal(3.25m, product.CostPrice);
@@ -150,16 +151,76 @@ public class AdminCatalogTests(ApiFactory factory) : IClassFixture<ApiFactory>
     }
 
     [Fact]
-    public async Task Create_product_rejects_sku_that_collides_on_slug()
+    public async Task Products_with_the_same_name_get_numbered_slugs_that_never_contain_the_sku()
     {
         var staff = await factory.ClientAsync(Roles.Staff);
         var category = await TestData.CreateCategoryAsync(staff);
-        var token = Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
-        await TestData.CreateProductAsync(staff, TestData.Product(category.Id, $"AB-{token}"));
+        var name = $"Twin Product {Guid.NewGuid():N}";
+        var skus = new[] { "SECRET-AAA", "SECRET-BBB", "SECRET-CCC" };
 
-        var response = await staff.PostJsonAsync("/api/admin/products", TestData.Product(category.Id, $"AB {token}"));
+        var created = new List<AdminProductDto>();
+        foreach (var sku in skus)
+            created.Add(await TestData.CreateProductAsync(staff, TestData.Product(category.Id, sku) with { Name = name }));
 
-        await AssertInvalidAsync(response, "sku");
+        var baseSlug = Slugger.From(name);
+        Assert.Equal(new[] { baseSlug, $"{baseSlug}-2", $"{baseSlug}-3" }, created.Select(p => p.Slug));
+        Assert.All(created, p => Assert.DoesNotContain("secret", p.Slug));
+    }
+
+    [Fact]
+    public async Task A_name_with_no_letters_or_digits_still_gets_a_slug()
+    {
+        var staff = await factory.ClientAsync(Roles.Staff);
+        var category = await TestData.CreateCategoryAsync(staff);
+
+        var product = await TestData.CreateProductAsync(staff, TestData.Product(category.Id) with { Name = "%%%" });
+
+        Assert.StartsWith("product", product.Slug);
+    }
+
+    [Fact]
+    public async Task Concurrent_creates_with_the_same_name_but_different_skus_all_succeed_with_distinct_slugs()
+    {
+        var staff = await factory.ClientAsync(Roles.Staff);
+        var category = await TestData.CreateCategoryAsync(staff);
+        var name = $"Racing Name {Guid.NewGuid():N}";
+
+        var responses = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ =>
+            staff.PostJsonAsync("/api/admin/products", TestData.Product(category.Id) with { Name = name })));
+
+        Assert.All(responses, r => Assert.Equal(HttpStatusCode.Created, r.StatusCode));
+        var slugs = await Task.WhenAll(responses.Select(async r => (await r.ReadAsAsync<AdminProductDto>()).Slug));
+        Assert.Equal(4, slugs.Distinct().Count());
+    }
+
+    [Theory]
+    [InlineData("\"\"")]
+    [InlineData("null")]
+    [InlineData("\"not-a-guid\"")]
+    [InlineData("123")]
+    public async Task Create_product_with_an_empty_or_invalid_category_id_returns_a_field_keyed_validation_error(string categoryIdJson)
+    {
+        var staff = await factory.ClientAsync(Roles.Staff);
+        var body = $$"""
+            {"sku":"{{TestData.NewSku()}}","name":"X","categoryId":{{categoryIdJson}},"productType":"Pharmacy",
+             "price":1,"costPrice":1,"isPrescriptionOnly":false,"isPublished":true,"reorderLevel":0}
+            """;
+
+        var response = await staff.PostAsync("/api/admin/products", new StringContent(body, System.Text.Encoding.UTF8, "application/json"));
+
+        await AssertInvalidAsync(response, "categoryId");
+    }
+
+    [Fact]
+    public async Task Create_product_rejects_a_plain_http_image_url()
+    {
+        var staff = await factory.ClientAsync(Roles.Staff);
+        var category = await TestData.CreateCategoryAsync(staff);
+
+        var response = await staff.PostJsonAsync("/api/admin/products",
+            TestData.Product(category.Id) with { ImageUrl = "http://example.com/a.png" });
+
+        await AssertInvalidAsync(response, "imageUrl");
     }
 
     [Fact]

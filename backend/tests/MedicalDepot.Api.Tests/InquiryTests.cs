@@ -189,17 +189,33 @@ public class InquiryTests(ApiFactory factory) : IClassFixture<ApiFactory>
     // ---- abuse protection ----
 
     [Fact]
-    public async Task Submissions_are_rate_limited_per_client()
+    public async Task Submissions_are_rate_limited_per_client_ip()
     {
         var (_, product) = await ArrangeAsync();
         using var limited = factory.WithWebHostBuilder(builder => builder.ConfigureAppConfiguration((_, config) =>
             config.AddInMemoryCollection(new Dictionary<string, string?> { ["RateLimiting:InquiriesPerMinute"] = "2" })));
-        var client = limited.CreateClient();
 
-        var statuses = new List<HttpStatusCode>();
-        for (var i = 0; i < 3; i++)
-            statuses.Add((await client.PostJsonAsync("/api/inquiries", Valid((product.Id, 1)))).StatusCode);
+        async Task<HttpStatusCode> SubmitAsync(string ip)
+        {
+            var client = limited.CreateClient();
+            client.DefaultRequestHeaders.Add(TestClientIpStartupFilter.Header, ip);
+            return (await client.PostJsonAsync("/api/inquiries", Valid((product.Id, 1)))).StatusCode;
+        }
 
-        Assert.Equal(new[] { HttpStatusCode.Created, HttpStatusCode.Created, HttpStatusCode.TooManyRequests }, statuses);
+        var first = new[] { await SubmitAsync("10.1.0.1"), await SubmitAsync("10.1.0.1"), await SubmitAsync("10.1.0.1") };
+        var otherClient = await SubmitAsync("10.1.0.2");
+
+        Assert.Equal(new[] { HttpStatusCode.Created, HttpStatusCode.Created, HttpStatusCode.TooManyRequests }, first);
+        Assert.Equal(HttpStatusCode.Created, otherClient);
+    }
+
+    [Fact]
+    public async Task A_non_guid_product_id_returns_a_field_keyed_validation_error()
+    {
+        var response = await factory.CreateClient().PostAsync("/api/inquiries", new StringContent(
+            """{"customerName":"A","phone":"1","items":[{"productId":"nope","quantity":1}]}""",
+            Encoding.UTF8, "application/json"));
+
+        await AssertInvalidAsync(response, "items");
     }
 }

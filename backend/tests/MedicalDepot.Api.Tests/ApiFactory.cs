@@ -1,6 +1,7 @@
 using System.Net.Http.Headers;
 using MedicalDepot.Api.Auth;
 using MedicalDepot.Api.Data;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -9,6 +10,26 @@ using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
 namespace MedicalDepot.Api.Tests;
+
+/// <summary>
+/// TestServer leaves <c>RemoteIpAddress</c> null, so every request would share one rate-limit partition.
+/// A request carrying <see cref="Header"/> gets that value as its client IP, letting tests exercise per-IP behaviour.
+/// </summary>
+public sealed class TestClientIpStartupFilter : IStartupFilter
+{
+    public const string Header = "X-Test-Client-Ip";
+
+    public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
+    {
+        app.Use((context, nextMiddleware) =>
+        {
+            if (context.Request.Headers.TryGetValue(Header, out var ip) && System.Net.IPAddress.TryParse(ip, out var address))
+                context.Connection.RemoteIpAddress = address;
+            return nextMiddleware();
+        });
+        next(app);
+    };
+}
 
 /// <summary>
 /// Boots the API against a brand-new PostgreSQL database that is dropped when the fixture is disposed.
@@ -53,8 +74,10 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
                 // The test host runs as Development, whose settings enable demo data; tests arrange their own data.
                 ["Seed:DemoData"] = "false",
                 ["RateLimiting:InquiriesPerMinute"] = "1000",
+                ["RateLimiting:LoginPerMinute"] = "1000",
             });
         });
+        builder.ConfigureServices(services => services.AddTransient<IStartupFilter, TestClientIpStartupFilter>());
     }
 
     /// <summary>Runs <paramref name="action"/> with a scoped <see cref="AppDbContext"/> (for arranging test data).</summary>

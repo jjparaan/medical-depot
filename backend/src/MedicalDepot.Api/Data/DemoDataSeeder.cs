@@ -27,7 +27,7 @@ public static class DemoDataSeeder
             {
                 Sku = sku,
                 Name = name,
-                Slug = Slugger.From($"{name} {sku}"),
+                Slug = Slugger.From(name), // names are unique in the demo set; the SKU never goes into a public URL
                 GenericName = generic,
                 Manufacturer = maker,
                 Description = description,
