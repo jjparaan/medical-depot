@@ -46,8 +46,19 @@ Set through environment variables (double underscore for nesting):
 | `Seed__OwnerEmail`, `Seed__OwnerPassword` | Creates the first owner on startup if missing |
 | `Database__MigrateOnStartup` | `true` to apply EF migrations at startup (otherwise run `dotnet ef database update`) |
 | `RateLimiting__InquiriesPerMinute` | Public inquiry submissions per client IP per minute (default 10) |
+| `RateLimiting__LoginPerMinute` | `POST /api/auth/login` attempts per client IP per minute (default 10); extra attempts get `429` |
+| `ForwardedHeaders__Enabled` | `true` to trust `X-Forwarded-For` / `X-Forwarded-Proto` from the reverse proxy (default `false`) |
 
-Notes: serve the built SPA (`frontend/dist`) and the API from the same origin (reverse proxy `/api` to the API) so no CORS configuration is needed. Behind a reverse proxy, enable forwarded headers so the rate limiter sees real client IPs. Never enable `Seed__DemoData` in production.
+Notes:
+
+- **Reverse proxy.** Serve the built SPA (`frontend/dist`) and the API from the same origin (proxy `/api` to the API) so no CORS configuration is needed. The proxy must also fall back to `index.html` for unknown non-`/api` paths, so deep links such as `/admin/products/{id}` work.
+- **TLS.** The API does not redirect to HTTPS or send HSTS. Terminate TLS at the proxy, redirect HTTP to HTTPS and send `Strict-Transport-Security` there: passwords and bearer tokens travel in every request.
+- **Client IPs and rate limiting.** The inquiry and login limiters are per client IP. Behind a proxy every request otherwise appears to come from the proxy, so all visitors would share one bucket. Set `ForwardedHeaders__Enabled=true` so the real address is read from `X-Forwarded-For`. This clears the trusted-proxy lists, so enable it **only** when the API is reachable exclusively through your proxy (otherwise a client could spoof its own address). Only the last address in `X-Forwarded-For` (the one your proxy added) is used.
+- **Login lockout.** An account locks for 5 minutes after 5 failed passwords. The login limiter slows repeated guessing (and repeated lock-outs) from one address; it cannot stop a distributed attacker.
+- **Product links.** A product's public URL slug is generated from its name only (`paracetamol-500mg`, then `paracetamol-500mg-2` for a duplicate name) and never changes, so the SKU, which is internal, never appears publicly. Image URLs must be `https`.
+- **Inquiry statuses** can be moved freely (New, Contacted, Closed, and back), so a closed inquiry can be reopened.
+- **After first boot** remove `Seed__OwnerPassword` from the environment: it is only used to create the first owner. (This phase has no screen for changing a password or disabling a user.)
+- Never enable `Seed__DemoData` in production.
 
 ## Layout
 
