@@ -1,11 +1,16 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import { useQueryClient } from '@tanstack/react-query'
+import type { QueryClient } from '@tanstack/react-query'
+import { useEffect } from 'react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import type { UserSummary } from '../../api/types'
 import { signedIn } from '../../test/auth'
 import { jsonResponse, mockApi } from '../../test/mockApi'
 import type { MockRequest } from '../../test/mockApi'
+import { AppProviders } from '../../AppProviders'
 import { renderApp } from '../../test/render'
+import { UsersPage } from './UsersPage'
 
 const USERS = 'GET /api/admin/users'
 
@@ -17,7 +22,39 @@ async function fillForm(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByLabelText('Password'), 'Str0ng!pass')
 }
 
+function CaptureClient({ onClient }: { onClient: (client: QueryClient) => void }) {
+  const client = useQueryClient()
+  useEffect(() => {
+    onClient(client)
+  }, [client, onClient])
+  return null
+}
+
 describe('UsersPage', () => {
+  it('does not keep the new password in react-query state after a successful create', async () => {
+    const user = userEvent.setup()
+    let client: QueryClient | undefined
+    mockApi({
+      [USERS]: () => [owner],
+      'POST /api/admin/users': () => ({ id: 'u9', email: 'sam@test.local', fullName: 'Sam Staff', roles: ['Staff'] }),
+    })
+    render(
+      <AppProviders>
+        <UsersPage />
+        <CaptureClient onClient={(c) => (client = c)} />
+      </AppProviders>,
+    )
+
+    await fillForm(user)
+    await user.click(screen.getByRole('button', { name: 'Add user' }))
+    expect(await screen.findByText('User added.')).toBeInTheDocument()
+
+    await waitFor(() => {
+      const remembered = client!.getMutationCache().getAll().map((m) => JSON.stringify(m.state.variables ?? null))
+      expect(remembered.join('')).not.toContain('Str0ng!pass')
+    })
+  })
+
   it('lists users with their roles', async () => {
     mockApi({ ...signedIn('Owner'), [USERS]: () => [owner, { ...owner, id: 'u1', email: 'inv@test.local', fullName: 'Ivy Investor', roles: ['Investor'] }] })
 

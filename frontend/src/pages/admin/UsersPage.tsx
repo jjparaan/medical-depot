@@ -28,7 +28,11 @@ export function UsersPage() {
 
   const create = useMutation({
     mutationFn: adminApi.createUser,
+    // The request (including the new user's password) must not linger in react-query state after it succeeds:
+    // gcTime 0 drops the mutation from the cache once nothing observes it, and reset() releases this observer.
+    gcTime: 0,
     onSuccess: async () => {
+      create.reset()
       setForm(emptyForm)
       setErrors({})
       setAdded(true)
