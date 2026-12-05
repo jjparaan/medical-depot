@@ -1,0 +1,253 @@
+# Medical Depot — Phase 1 Manual Test Plan
+
+Hand-run acceptance test for phase 1 (public catalogue, inquiry, staff tools, dashboard, users).
+Expected results come from the spec (`docs/superpowers/specs/2026-12-04-medical-depot-design.md`) and the current UI text.
+
+---
+
+## 0. Setup
+
+**Start fresh** so the numbers below match. Stop the API first, then:
+
+```powershell
+$env:PGPASSWORD = 'postgres'
+psql -U postgres -h localhost -c "DROP DATABASE IF EXISTS medical_depot WITH (FORCE)"
+```
+
+(No `psql` on PATH? Use `& "C:\Program Files\PostgreSQL\17\bin\psql.exe" ...`.)
+
+Run the app (two terminals):
+
+```powershell
+dotnet run --project backend/src/MedicalDepot.Api        # http://localhost:5080
+```
+```powershell
+cd frontend; npm run dev                                 # http://localhost:5173
+```
+
+Use **http://localhost:5173** for everything. Test on a **desktop window and a phone-sized view** (browser dev tools → 375 × 812, and once at 320 wide).
+
+### Accounts
+
+| Role | Email | Password | Notes |
+|---|---|---|---|
+| Owner | `owner@medicaldepot.local` | `Owner#12345` | Seeded (dev only) |
+| Staff | `staff@test.local` | `Staff#12345` | You create this in scenario S4 |
+| Investor | `investor@test.local` | `Invest#12345` | You create this in scenario S4 |
+
+### Demo data on a fresh database
+
+12 products, 5 categories (Pain Relief, Vitamins & Supplements, First Aid, Diagnostic Devices, Mobility Aids).
+
+| SKU (internal) | Product | Price ₱ | Cost ₱ | Stock | Reorder | Rx | Published |
+|---|---|---|---|---|---|---|---|
+| PCM500 | Paracetamol 500mg Tablet | 4.50 | 2.80 | 400 | 50 | – | ✔ |
+| IBU200 | Ibuprofen 200mg Tablet | 6.00 | 3.50 | 30 | 50 | – | ✔ (low) |
+| AMX500 | Amoxicillin 500mg Capsule | 12.00 | 7.50 | 120 | 40 | **Rx** | ✔ |
+| VITC500 | Vitamin C 500mg Tablet | 5.00 | 3.00 | **0** | 100 | – | ✔ (out) |
+| MULTI30 | Multivitamin Tablets (30s) | 350.00 | 240.00 | 25 | 10 | – | ✔ |
+| ALC500 | Isopropyl Alcohol 70% 500ml | 95.00 | 60.00 | 80 | 20 | – | ✔ |
+| BAND100 | Adhesive Bandages (100 pcs) | 120.00 | 75.00 | 12 | 15 | – | ✔ (low) |
+| BPM-D01 | Digital Blood Pressure Monitor | 1,850.00 | 1,300.00 | 14 | 5 | – | ✔ |
+| THERM-IR | Infrared Forehead Thermometer | 950.00 | 640.00 | 22 | 8 | – | ✔ |
+| OXI-F1 | Fingertip Pulse Oximeter | 1,200.00 | 800.00 | 3 | 5 | – | ✔ (low) |
+| WC-STD | Standard Wheelchair | 7,800.00 | 5,600.00 | 6 | 2 | – | ✔ |
+| CRUTCH-AL | Aluminum Crutches (pair) | 1,450.00 | 980.00 | 9 | 4 | – | **✘ hidden** |
+
+Demo inquiries: **Maria Santos** (New; blood-pressure monitor ×1, thermometer ×1) and **Juan Dela Cruz** (Contacted; Amoxicillin ×2).
+
+**Baseline dashboard (fresh DB):** Products 12 (11 published) · Units on hand 721 · Cost value ₱90,925.00 · Retail value ₱131,460.00 · Low stock 4 · Out of stock 1 · Open inquiries 2.
+Low-stock list order: Vitamin C, Ibuprofen, Adhesive Bandages, Pulse Oximeter.
+
+---
+
+## 1. End-to-end flow (the story to walk through, ~25 min)
+
+Do these in order. Each step points to the detailed test cases in section 2.
+
+| # | Who | Do this | Cases |
+|---|---|---|---|
+| S1 | Consumer (signed out) | Open the shop, search, filter, open a product, add 2 items to the inquiry list (include Amoxicillin for the Rx notice), submit the inquiry | C1–C9 |
+| S2 | Owner | Sign in. Dashboard shows the baseline plus your new inquiry (Open inquiries 3) | A1–A3, D1 |
+| S3 | Owner | Open Inquiries, find your inquiry, mark it Contacted, then Closed | I1–I3 |
+| S4 | Owner | Create the Staff and Investor users | U1–U4 |
+| S5 | Staff | Sign in as Staff. Create a product, receive stock, sell stock, try to oversell, hide the product | P1–P9, ST1–ST6 |
+| S6 | Investor | Sign in as Investor. See the dashboard (costs included), confirm nothing is editable and other pages are blocked | R1–R4 |
+| S7 | Consumer | Confirm the shop reflects staff changes (new product visible, hidden product gone, stock label correct, no leaks) | C10–C12, L1–L3 |
+| S8 | Anyone | Security and robustness checks | X1–X6 |
+| S9 | Phone view | Re-walk S1 and S5 at 375 px and 320 px | M1–M5 |
+
+---
+
+## 2. Test cases
+
+Mark each **P**ass / **F**ail and note anything odd. "Expect" is what must happen.
+
+### 2.1 Public catalogue (signed out) — S1
+
+| ID | Steps | Expect | Result |
+|---|---|---|---|
+| C1 | Open `/` | Heading "Medicines & medical equipment". 11 products listed (not Aluminum Crutches). Each card shows name, price (₱, two decimals) and "In stock" / "Out of stock" | |
+| C2 | Look at the cards for Vitamin C and Paracetamol | Vitamin C shows **Out of stock**; Paracetamol **In stock**. No stock numbers anywhere | |
+| C3 | Search `paracetamol` | Only Paracetamol 500mg Tablet. Clear the search → all 11 return | |
+| C4 | Search by generic name `ascorbic` | Vitamin C appears | |
+| C5 | Search `zzzz` | "No products found." and no error | |
+| C6 | Click a category chip (e.g. Diagnostic Devices) | Only its 3 products (BP monitor, thermometer, oximeter). Chip shows pressed state. Click it again or "all" → returns to 11 | |
+| C7 | Use the **Type** dropdown (All types, medicine, equipment) | List narrows correctly | |
+| C8 | Open **Amoxicillin** | Detail page with price, "In stock", and the prescription notice ("This medicine requires a valid prescription…") | |
+| C9 | On a product page click **Add to inquiry list**, add Amoxicillin ×1 and Digital Blood Pressure Monitor ×1, open `/inquiry` | List shows both with quantities, an estimated total (₱12.00 + ₱1,850.00 = ₱1,862.00), and a prescription reminder for Amoxicillin | |
+| C10 | Reload the browser on `/inquiry` | The list is still there (kept in the browser) | |
+
+### 2.2 Inquiry submission — S1
+
+| ID | Steps | Expect | Result |
+|---|---|---|---|
+| Q1 | On `/inquiry` click **Send inquiry** with empty name and phone | Inline errors on name and phone; focus/error text visible; nothing sent | |
+| Q2 | Enter name `Test Buyer`, phone `0917 000 1111`, email `not-an-email`, send | Email error shown (or server field error) | |
+| Q3 | Fix email (or leave blank), change a quantity to 3 and remove one line, send | "Inquiry sent" page, "Thank you. Our staff will contact you on 0917 000 1111…", prescription reminder if Amoxicillin is still in | |
+| Q4 | After success, open `/inquiry` | List is empty ("Your inquiry list is empty.") | |
+| Q5 | Try quantity `0`, `-1`, `1000` | Each is rejected or clamped (no crash, no negative) | |
+| Q6 | Submit 11 inquiries quickly (re-add an item each time) | The 11th shows "Too many requests. Please wait a minute and try again." Works again after ~1 minute | |
+
+### 2.3 Staff sign-in and access — S2, S5, S6
+
+| ID | Steps | Expect | Result |
+|---|---|---|---|
+| A1 | Open `/admin` while signed out | Redirected to the sign-in page | |
+| A2 | Sign in with a wrong password | "Invalid email or password." Same message for an unknown email | |
+| A3 | Sign in as Owner | Lands in the admin area; nav shows Dashboard, Products, Inquiries, Users, View shop, Sign out | |
+| A4 | Fail the Owner password 5 times, then use the right one | Account is locked (still refused) for about 5 minutes. **Wait or skip**, then it works again | |
+| A5 | Click **Sign out**, press browser Back | Cannot see admin data; sent to sign-in | |
+| A6 | Make 11 rapid wrong sign-ins (use a throw-away email so you don't lock Owner) | "Too many sign-in attempts. Please wait a minute and try again." | |
+
+### 2.4 Dashboard — S2
+
+| ID | Steps | Expect | Result |
+|---|---|---|---|
+| D1 | As Owner open Dashboard on a fresh DB | Matches the **baseline** above (add the inquiry from S1: Open inquiries 3) | |
+| D2 | Check the "Low stock items" list | Vitamin C, Ibuprofen, Adhesive Bandages, Pulse Oximeter, with stock vs reorder level | |
+| D3 | Later, after stock changes in S5, re-open Dashboard | Units on hand and the cost/retail values move by exactly the quantities × prices you changed | |
+
+### 2.5 Inquiries inbox — S3
+
+| ID | Steps | Expect | Result |
+|---|---|---|---|
+| I1 | Open Inquiries, filter **New** | Maria Santos and your new inquiry. Each shows the customer's phone/email (tappable), message, and line items with quantities and Rx marks | |
+| I2 | On your inquiry click **Mark contacted** | Status becomes Contacted; it leaves the New filter and appears under Contacted | |
+| I3 | Click **Close**, then **Reopen** | Closed → shows under Closed; Reopen puts it back to New. Dashboard "Open inquiries" drops by one while Closed | |
+| I4 | Click the phone number / email on a card | Opens a dial / mail action with the correct value | |
+
+### 2.6 Users (Owner only) — S4
+
+| ID | Steps | Expect | Result |
+|---|---|---|---|
+| U1 | Owner → Users | List shows at least the owner account with its role | |
+| U2 | Create user: Full name `Test Staff`, email `staff@test.local`, password `Staff#12345`, role **Staff** | Appears in the list; the form clears; password is not shown anywhere | |
+| U3 | Create `investor@test.local` / `Invest#12345`, role **Investor** | Appears in the list | |
+| U4 | Try the same email again, a weak password (`abc`), and an empty name | Clear field-level errors for each; nothing created | |
+
+### 2.7 Products (Staff or Owner) — S5
+
+Sign out, sign in as **Staff** (`staff@test.local`).
+
+| ID | Steps | Expect | Result |
+|---|---|---|---|
+| P1 | Staff nav | Shows Products and Inquiries only (no Dashboard, no Users) | |
+| P2 | Products list: search `oxi`; tick **Low stock only** | Search narrows; low-stock filter shows 4 products with red "Low stock: N" badges | |
+| P3 | **New product**, leave everything blank, save | Errors on SKU, name, category, price, cost price (each visible); nothing is saved. Category must say it is required | |
+| P4 | Enter price `abc` / negative / blank cost | Error text, no request; blank is **not** treated as 0 | |
+| P5 | Create: SKU `tst-001` (lowercase), Name `Test Glucometer`, category Diagnostic Devices, type Medical equipment, price `1500`, cost `900`, reorder `3`, **Published** ticked | Saved; you land on its edit page with "Product created." | |
+| P6 | Check its SKU in the list | Shown **upper-case** (`TST-001`) | |
+| P7 | Create a second product with the same SKU `TST-001` | Field error on SKU (unique), no crash | |
+| P8 | Create a product with the same name `Test Glucometer` and a new SKU `TST-002` | Allowed. (Its public link gets a `-2` suffix — check in L2.) | |
+| P9 | Create a **Medical equipment** product and tick **Prescription only** | Rejected: Rx is for medicines only | |
+| P10 | Create with a new category via the **New category** field | Category is created and selected; product saves | |
+| P11 | Edit Test Glucometer: change the price to `1600`, save | "Saved." shown; list shows ₱1,600.00 | |
+| P12 | Enter an image URL starting with `http://` | Rejected (must be `https`) | |
+
+### 2.8 Stock ledger (Staff or Owner) — S5
+
+Open **Test Glucometer** (stock starts at 0). Use the Stock panel.
+
+| ID | Steps | Expect | Result |
+|---|---|---|---|
+| ST1 | Reason **Received**, qty `10`, note `First delivery`, record | Stock on hand 10; history lists "+10 Received" with your name/date and the note | |
+| ST2 | Reason **Sold**, qty `4` | Stock 6; history "−4 Sold" (direction is automatic for Sold/Damaged/Expired, + for Received/Returned) | |
+| ST3 | Reason **Sold**, qty `7` (more than 6) | Refused with a clear message; stock stays 6 | |
+| ST4 | Reason **Adjustment**, direction Decrease, qty `1` | Stock 5. Then Increase `2` → 7 | |
+| ST5 | Qty `0`, `-3`, `1.5`, `99999999999` | Each rejected with a message; nothing recorded | |
+| ST6 | Look for any way to edit or delete a past movement | None exists (ledger is append-only) | |
+| ST7 | Open the Products list | Test Glucometer shows "7 in stock"; set reorder level to 10, save → badge turns "Low stock: 7" | |
+
+### 2.9 Investor (read-only) — S6
+
+Sign out, sign in as **Investor**.
+
+| ID | Steps | Expect | Result |
+|---|---|---|---|
+| R1 | Nav | Shows Dashboard only (no Products, Inquiries, Users) | |
+| R2 | Dashboard | Shows cost value **and** retail value (₱…); numbers reflect your S5 changes | |
+| R3 | Type `/admin/products`, `/admin/inquiries`, `/admin/users` in the address bar | Each shows "Access denied" (or equivalent) with no data | |
+| R4 | Sign out, sign in as Investor again after having visited `/admin/users` as Owner earlier in the same browser | Lands on the dashboard/admin home, **not** an Access-denied page | |
+
+### 2.10 Shop reflects the changes — S7
+
+| ID | Steps | Expect | Result |
+|---|---|---|---|
+| C11 | Signed out, open `/` | Test Glucometer is listed (in stock). Aluminum Crutches still absent | |
+| C12 | In admin, untick **Published** on Test Glucometer; reload the shop | It is gone from the list; its old URL shows "not found" | |
+
+### 2.11 Public data leak checks — S7 (must all pass)
+
+Open the browser dev tools → Network tab, then use the shop signed out.
+
+| ID | Steps | Expect | Result |
+|---|---|---|---|
+| L1 | Open `http://localhost:5173/api/catalog/products` | JSON has name, slug, price, `inStock`. **No** cost price, SKU or stock quantity fields or values anywhere | |
+| L2 | Open a product detail JSON, e.g. `/api/catalog/products/paracetamol-500mg-tablet` | Same: no cost, SKU or numbers of stock. The slug is name-based (no `pcm500`). Duplicate-name product's slug ends `-2` | |
+| L3 | Search the JSON text for `PCM500`, `2.8`, `400` | Not present (apart from coincidental price digits) | |
+| L4 | Open `/api/catalog/products/aluminum-crutches-pair` (the unpublished crutches) | 404 | |
+| L5 | Open `/api/admin/products` signed out | 401 Unauthorized | |
+
+### 2.12 Security and robustness — S8
+
+| ID | Steps | Expect | Result |
+|---|---|---|---|
+| X1 | As Staff, open `/admin/dashboard` and `/admin/users` | Access denied for both | |
+| X2 | Open `/admin/products/not-a-real-id` | A tidy "not found" / error state, no blank page | |
+| X3 | Open `/nonsense` | "Page not found" page with a way back | |
+| X4 | In dev tools, change the stored login token (Application → Local Storage) to garbage, reload `/admin` | Sent back to sign-in, no crash | |
+| X5 | Inquiry message with `<script>alert(1)</script>` as name and message; then view it in the inbox | Shown as plain text, no alert pops | |
+| X6 | Inquiry with phone `+63 917 abc; DROP` | Accepted or rejected sensibly; the tap-to-call link contains digits and `+` only | |
+
+### 2.13 Mobile (375 px and 320 px) — S9
+
+| ID | Steps | Expect | Result |
+|---|---|---|---|
+| M1 | Shop, product page, inquiry page, login | No horizontal scrolling; text readable | |
+| M2 | Tap targets: nav links, brand, category chips, checkboxes, table/card links | Comfortable to tap (≥ 44 px tall); nothing overlaps | |
+| M3 | Dashboard stat tiles with large values (after S5 the cost value is ₱90,925.00+) | Number stays inside its tile — no overflow at 320 px | |
+| M4 | Product form and stock panel | Fields stack, labels visible, error text visible | |
+| M5 | Keyboard only (Tab / Enter / Space) through login and the inquiry form | Every control reachable, visible focus, errors announced next to the field | |
+
+---
+
+## 3. Known limits (don't log as bugs)
+
+- Owner **cannot disable a user or change a password** in this phase.
+- No payments, online ordering, images upload, batches/expiry, reports export, or audit log (later phases).
+- Inquiry status can move freely (New ⇄ Contacted ⇄ Closed) by design.
+- If the API runs behind a proxy without `ForwardedHeaders__Enabled=true`, every visitor shares one rate-limit bucket (not relevant on localhost).
+- A locked account stays locked ~5 minutes; the login limiter slows but cannot stop a distributed lock-out.
+
+## 4. Sign-off
+
+| Area | Passed | Failed | Notes |
+|---|---|---|---|
+| Public shop (C, Q, L) | | | |
+| Staff tools (P, ST, I) | | | |
+| Auth, roles, users (A, U, R, X) | | | |
+| Dashboard (D) | | | |
+| Mobile (M) | | | |
+
+Tester: ________________  Date: ____________  Build: `git rev-parse --short HEAD`
