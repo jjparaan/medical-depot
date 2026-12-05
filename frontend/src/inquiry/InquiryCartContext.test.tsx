@@ -29,7 +29,7 @@ const renderCart = () =>
   )
 
 const goodLine = (overrides: Record<string, unknown> = {}) => ({
-  productId: 'p1',
+  productId: '00000000-0000-4000-8000-0000000000b1',
   slug: 'paracetamol',
   name: 'Paracetamol 500mg Tablet',
   price: 4.5,
@@ -43,12 +43,12 @@ const lines = () => JSON.parse(screen.getByLabelText('lines').textContent!) as R
 describe('InquiryCartContext hydration', () => {
   it.each([
     ['invalid JSON', '{not json'],
-    ['a non-array value', '{"productId":"p1"}'],
+    ['a non-array value', '{"productId":"00000000-0000-4000-8000-0000000000b1"}'],
     ['null entries', '[null]'],
     ['number entries', '[1]'],
     ['empty objects', '[{}]'],
     ['a missing price', JSON.stringify([goodLine({ price: undefined })])],
-    ['a non-finite price', '[{"productId":"p1","slug":"s","name":"n","price":null,"isPrescriptionOnly":false,"quantity":1}]'],
+    ['a non-finite price', '[{"productId":"00000000-0000-4000-8000-0000000000b1","slug":"s","name":"n","price":null,"isPrescriptionOnly":false,"quantity":1}]'],
     ['a non-boolean prescription flag', JSON.stringify([goodLine({ isPrescriptionOnly: 'no' })])],
     ['a string quantity', JSON.stringify([goodLine({ quantity: '5' })])],
   ])('starts with an empty cart for %s', (_name, stored) => {
@@ -66,7 +66,7 @@ describe('InquiryCartContext hydration', () => {
     renderCart()
 
     expect(lines()).toHaveLength(1)
-    expect(lines()[0]).toMatchObject({ productId: 'p1', quantity: 2 })
+    expect(lines()[0]).toMatchObject({ productId: '00000000-0000-4000-8000-0000000000b1', quantity: 2 })
   })
 
   it('clamps stored quantities to whole numbers between 1 and 999', () => {

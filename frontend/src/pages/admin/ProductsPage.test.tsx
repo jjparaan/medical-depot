@@ -11,7 +11,7 @@ const PRODUCTS = 'GET /api/admin/products'
 function setup(products = paged([adminProduct()])) {
   return mockApi({
     ...signedIn('Staff'),
-    'GET /api/admin/categories': () => [adminCategory(), adminCategory({ id: 'c2', name: 'First Aid', slug: 'first-aid' })],
+    'GET /api/admin/categories': () => [adminCategory(), adminCategory({ id: '00000000-0000-4000-8000-0000000000c2', name: 'First Aid', slug: 'first-aid' })],
     [PRODUCTS]: () => products,
   })
 }
@@ -26,7 +26,7 @@ describe('ProductsPage', () => {
     setup(
       paged([
         adminProduct(),
-        adminProduct({ id: 'a2', sku: 'IBU200', name: 'Ibuprofen 200mg', stockOnHand: 10, reorderLevel: 50, isPublished: false, isPrescriptionOnly: true }),
+        adminProduct({ id: '00000000-0000-4000-8000-0000000000a2', sku: 'IBU200', name: 'Ibuprofen 200mg', stockOnHand: 10, reorderLevel: 50, isPublished: false, isPrescriptionOnly: true }),
       ]),
     )
 
@@ -34,7 +34,7 @@ describe('ProductsPage', () => {
 
     const list = await screen.findByRole('list', { name: 'Products' })
     const [healthy, low] = within(list).getAllByRole('listitem')
-    expect(within(healthy).getByRole('link', { name: 'Paracetamol 500mg Tablet' })).toHaveAttribute('href', '/admin/products/a1')
+    expect(within(healthy).getByRole('link', { name: 'Paracetamol 500mg Tablet' })).toHaveAttribute('href', '/admin/products/00000000-0000-4000-8000-0000000000a1')
     expect(within(healthy).getByText(/PCM500/)).toBeInTheDocument()
     expect(within(healthy).getByText('120 in stock')).toBeInTheDocument()
     expect(within(low).getByText('Low stock: 10')).toBeInTheDocument()
@@ -59,8 +59,8 @@ describe('ProductsPage', () => {
     await user.click(screen.getByRole('button', { name: 'Search' }))
     await waitFor(() => expect(lastParams(api).get('search')).toBe('pcm'))
 
-    await user.selectOptions(screen.getByLabelText('Category'), 'c2')
-    await waitFor(() => expect(lastParams(api).get('categoryId')).toBe('c2'))
+    await user.selectOptions(screen.getByLabelText('Category'), '00000000-0000-4000-8000-0000000000c2')
+    await waitFor(() => expect(lastParams(api).get('categoryId')).toBe('00000000-0000-4000-8000-0000000000c2'))
 
     await user.click(screen.getByLabelText('Low stock only'))
     await waitFor(() => expect(lastParams(api).get('lowStockOnly')).toBe('true'))

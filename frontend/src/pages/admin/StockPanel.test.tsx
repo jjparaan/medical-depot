@@ -8,7 +8,7 @@ import { jsonResponse, mockApi } from '../../test/mockApi'
 import { renderApp, renderRoute } from '../../test/render'
 import { StockPanel } from './StockPanel'
 
-const URL_PATH = '/api/admin/products/a1/stock-movements'
+const URL_PATH = '/api/admin/products/00000000-0000-4000-8000-0000000000a1/stock-movements'
 
 const movement = (overrides: Partial<StockMovement> = {}): StockMovement => ({
   id: 'm1',
@@ -192,14 +192,44 @@ describe('product page integration', () => {
     mockApi({
       ...signedIn('Staff'),
       'GET /api/admin/categories': () => [adminCategory()],
-      'GET /api/admin/products/a1': () => adminProduct(),
+      'GET /api/admin/products/00000000-0000-4000-8000-0000000000a1': () => adminProduct(),
       [`GET ${URL_PATH}`]: () => [movement()],
     })
 
-    renderApp('/admin/products/a1')
+    renderApp('/admin/products/00000000-0000-4000-8000-0000000000a1')
 
     expect(await screen.findByRole('heading', { name: 'Stock' })).toBeInTheDocument()
     expect(await screen.findByRole('list', { name: 'Stock history' })).toBeInTheDocument()
+  })
+
+  it('refetches the history and the stock on hand after a movement is recorded', async () => {
+    const user = userEvent.setup()
+    let onHand = 5
+    const history = [movement({ id: 'm1', quantityChange: 5 })]
+    const api = mockApi({
+      ...signedIn('Staff'),
+      'GET /api/admin/categories': () => [adminCategory()],
+      'GET /api/admin/products/00000000-0000-4000-8000-0000000000a1': () => adminProduct({ stockOnHand: onHand }),
+      [`GET ${URL_PATH}`]: () => [...history],
+      [`POST ${URL_PATH}`]: () => {
+        onHand += 7
+        history.unshift(movement({ id: 'm2', quantityChange: 7, reason: 'Received', note: 'Delivery' }))
+        return history[0]
+      },
+    })
+    renderApp('/admin/products/00000000-0000-4000-8000-0000000000a1')
+
+    expect(await screen.findByText(/On hand/)).toHaveTextContent('5')
+    expect(api.callsTo(`GET ${URL_PATH}`)).toHaveLength(1)
+
+    await record(user, 'Received', '7', 'Delivery')
+
+    await waitFor(() => expect(screen.getByText(/On hand/)).toHaveTextContent('12'))
+    const list = await screen.findByRole('list', { name: 'Stock history' })
+    await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(2))
+    expect(within(list).getAllByRole('listitem')[0]).toHaveTextContent('+7')
+    expect(api.callsTo(`GET ${URL_PATH}`).length).toBeGreaterThanOrEqual(2)
+    expect(api.callsTo('GET /api/admin/products/00000000-0000-4000-8000-0000000000a1').length).toBeGreaterThanOrEqual(2)
   })
 
   it('does not show the stock panel on the new-product page', async () => {

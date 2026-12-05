@@ -6,6 +6,7 @@ import { adminApi } from '../../api/admin'
 import { ApiError } from '../../api/client'
 import type { AdminProduct, ProductInput, ProductType } from '../../api/types'
 import { CheckField, Field, firstError } from '../../components/Field'
+import { splitErrors } from '../../lib/formErrors'
 import { StockPanel } from './StockPanel'
 
 interface FormValues {
@@ -58,6 +59,31 @@ const fromProduct = (p: AdminProduct): FormValues => ({
 
 const blankToNull = (text: string) => text.trim() || null
 
+/** Keys the form renders next to a field; any other server error becomes a form-level alert. */
+const fieldKeys = [
+  'sku', 'name', 'genericName', 'manufacturer', 'description', 'categoryId', 'productType',
+  'price', 'costPrice', 'reorderLevel', 'imageUrl', 'isPrescriptionOnly',
+]
+
+/** Client-side checks that mirror the server's, so common mistakes get a message at the field without a round trip. */
+function validate(v: FormValues): Record<string, string[]> {
+  const errors: Record<string, string[]> = {}
+  if (v.categoryId === '') errors.categoryId = ['Choose a category.']
+
+  for (const [key, label] of [['price', 'a retail price'], ['costPrice', 'a cost price']] as const) {
+    const text = v[key].trim()
+    if (text === '') errors[key] = [`Enter ${label}.`]
+    else if (!Number.isFinite(Number(text))) errors[key] = ['Enter a valid number.']
+    else if (Number(text) < 0) errors[key] = ['Enter 0 or more.']
+  }
+
+  const reorder = v.reorderLevel.trim()
+  if (reorder === '' || !Number.isInteger(Number(reorder)) || Number(reorder) < 0) {
+    errors.reorderLevel = ['Enter a whole number, 0 or more.']
+  }
+  return errors
+}
+
 const toInput = (v: FormValues): ProductInput => ({
   sku: v.sku.trim(),
   name: v.name.trim(),
@@ -66,12 +92,12 @@ const toInput = (v: FormValues): ProductInput => ({
   description: blankToNull(v.description),
   categoryId: v.categoryId,
   productType: v.productType,
-  price: Number(v.price || 0),
-  costPrice: Number(v.costPrice || 0),
+  price: Number(v.price),
+  costPrice: Number(v.costPrice),
   isPrescriptionOnly: v.productType === 'Pharmacy' && v.isPrescriptionOnly,
   isPublished: v.isPublished,
   imageUrl: blankToNull(v.imageUrl),
-  reorderLevel: Math.trunc(Number(v.reorderLevel || 0)),
+  reorderLevel: Number(v.reorderLevel),
 })
 
 export function ProductFormPage() {
@@ -82,7 +108,9 @@ export function ProductFormPage() {
   if (id && product.isError) {
     return (
       <div role="alert" className="alert alert--error">
-        Could not load this product. <Link to="/admin/products">Back to products</Link>
+        Could not load this product. <Link to="/admin/products" className="tap-link">
+          Back to products
+        </Link>
       </div>
     )
   }
@@ -122,8 +150,8 @@ function ProductForm({ product }: { product?: AdminProduct }) {
       else navigate(`/admin/products/${result.id}`, { replace: true, state: { flash: 'Product created.' } })
     },
     onError: (error) => {
-      if (error instanceof ApiError && error.status === 400) setErrors(error.errors)
-      else setErrors({ form: ['Could not save the product. Please try again.'] })
+      const { fieldErrors, formMessage } = splitErrors(error, fieldKeys, 'Could not save the product. Please try again.')
+      setErrors(formMessage ? { ...fieldErrors, form: [formMessage] } : fieldErrors)
     },
   })
 
@@ -144,11 +172,7 @@ function ProductForm({ product }: { product?: AdminProduct }) {
   function onSubmit(event: FormEvent) {
     event.preventDefault()
     setSaved(false)
-    const local: Record<string, string[]> = {}
-    for (const key of ['price', 'costPrice', 'reorderLevel'] as const) {
-      const text = values[key].trim()
-      if (text !== '' && !Number.isFinite(Number(text))) local[key] = ['Enter a valid number.']
-    }
+    const local = validate(values)
     setErrors(local)
     if (Object.keys(local).length === 0) save.mutate(toInput(values))
   }

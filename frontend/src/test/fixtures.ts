@@ -2,13 +2,13 @@ import type { AdminProduct, CatalogCategory, CatalogProduct, Category, Paged } f
 
 export function catalogProduct(overrides: Partial<CatalogProduct> = {}): CatalogProduct {
   return {
-    id: 'p1',
-    slug: 'paracetamol-500mg-tablet-pcm500',
+    id: '00000000-0000-4000-8000-0000000000b1',
+    slug: 'paracetamol-500mg-tablet',
     name: 'Paracetamol 500mg Tablet',
     genericName: 'Paracetamol',
     manufacturer: 'Generic Pharma',
     description: 'Relieves mild pain and fever.',
-    categoryId: 'c1',
+    categoryId: '00000000-0000-4000-8000-0000000000c1',
     categoryName: 'Pain Relief',
     productType: 'Pharmacy',
     price: 4.5,
@@ -20,7 +20,7 @@ export function catalogProduct(overrides: Partial<CatalogProduct> = {}): Catalog
 }
 
 export function catalogCategory(overrides: Partial<CatalogCategory> = {}): CatalogCategory {
-  return { id: 'c1', name: 'Pain Relief', slug: 'pain-relief', productCount: 3, ...overrides }
+  return { id: '00000000-0000-4000-8000-0000000000c1', name: 'Pain Relief', slug: 'pain-relief', productCount: 3, ...overrides }
 }
 
 export function paged<T>(items: T[], overrides: Partial<Paged<T>> = {}): Paged<T> {
@@ -28,19 +28,19 @@ export function paged<T>(items: T[], overrides: Partial<Paged<T>> = {}): Paged<T
 }
 
 export function adminCategory(overrides: Partial<Category> = {}): Category {
-  return { id: 'c1', name: 'Pain Relief', slug: 'pain-relief', ...overrides }
+  return { id: '00000000-0000-4000-8000-0000000000c1', name: 'Pain Relief', slug: 'pain-relief', ...overrides }
 }
 
 export function adminProduct(overrides: Partial<AdminProduct> = {}): AdminProduct {
   return {
-    id: 'a1',
+    id: '00000000-0000-4000-8000-0000000000a1',
     sku: 'PCM500',
     name: 'Paracetamol 500mg Tablet',
-    slug: 'paracetamol-500mg-tablet-pcm500',
+    slug: 'paracetamol-500mg-tablet',
     genericName: 'Paracetamol',
     manufacturer: 'Generic Pharma',
     description: null,
-    categoryId: 'c1',
+    categoryId: '00000000-0000-4000-8000-0000000000c1',
     categoryName: 'Pain Relief',
     productType: 'Pharmacy',
     price: 4.5,

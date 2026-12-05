@@ -5,7 +5,7 @@ import { jsonResponse, mockApi } from '../../test/mockApi'
 import { renderApp } from '../../test/render'
 
 const line = (overrides: Record<string, unknown> = {}) => ({
-  productId: 'p1',
+  productId: '00000000-0000-4000-8000-0000000000b1',
   slug: 'paracetamol',
   name: 'Paracetamol 500mg Tablet',
   price: 4.5,
@@ -32,7 +32,7 @@ describe('InquiryPage', () => {
 
   it('lists items, adjusts quantities, removes lines and shows an estimated total', async () => {
     const user = userEvent.setup()
-    seedCart(line(), line({ productId: 'p2', name: 'Vitamin C 500mg', price: 5, quantity: 1 }))
+    seedCart(line(), line({ productId: '00000000-0000-4000-8000-0000000000b2', name: 'Vitamin C 500mg', price: 5, quantity: 1 }))
     renderApp('/inquiry')
 
     const total = await screen.findByRole('region', { name: 'Estimated total' })
@@ -48,7 +48,7 @@ describe('InquiryPage', () => {
 
   it('submits the inquiry, confirms it and empties the list', async () => {
     const user = userEvent.setup()
-    seedCart(line(), line({ productId: 'p2', name: 'Amoxicillin', quantity: 1, isPrescriptionOnly: true }))
+    seedCart(line(), line({ productId: '00000000-0000-4000-8000-0000000000b2', name: 'Amoxicillin', quantity: 1, isPrescriptionOnly: true }))
     const api = mockApi({ 'POST /api/inquiries': () => ({ id: 'i1', requiresPrescription: true }) })
     renderApp('/inquiry')
 
@@ -64,8 +64,8 @@ describe('InquiryPage', () => {
       email: null,
       message: null,
       items: [
-        { productId: 'p1', quantity: 2 },
-        { productId: 'p2', quantity: 1 },
+        { productId: '00000000-0000-4000-8000-0000000000b1', quantity: 2 },
+        { productId: '00000000-0000-4000-8000-0000000000b2', quantity: 1 },
       ],
     })
     expect(JSON.parse(localStorage.getItem('md.inquiry-cart') ?? '[]')).toEqual([])
@@ -148,5 +148,23 @@ describe('InquiryPage', () => {
 
     const alert = await screen.findByRole('alert')
     expect(within(alert).getByText(/too many requests/i)).toBeInTheDocument()
+  })
+
+  it.each([
+    ['an unmapped key', jsonResponse(400, { title: 'Invalid', errors: { request: ['The request is not valid.'] } }), 'The request is not valid.'],
+    ['an empty errors object', jsonResponse(400, { title: 'Bad Request', errors: {} }), /could not send your inquiry/i],
+    ['a body-less 400', new Response(null, { status: 400 }), /could not send your inquiry/i],
+    ['a server error', jsonResponse(500, {}), /could not send your inquiry/i],
+  ])('never fails silently on %s', async (_name, response, expected) => {
+    const user = userEvent.setup()
+    seedCart(line())
+    mockApi({ 'POST /api/inquiries': () => response })
+    renderApp('/inquiry')
+
+    await fillContact(user)
+    await user.click(screen.getByRole('button', { name: 'Send inquiry' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(expected)
+    expect(screen.getByText('Paracetamol 500mg Tablet')).toBeInTheDocument()
   })
 })

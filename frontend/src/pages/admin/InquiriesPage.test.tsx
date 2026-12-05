@@ -18,8 +18,8 @@ const inquiry = (overrides: Partial<Inquiry> = {}): Inquiry => ({
   status: 'New',
   createdAt: '2026-03-01T10:00:00Z',
   items: [
-    { productId: 'p1', productName: 'Digital BP Monitor', quantity: 1, isPrescriptionOnly: false },
-    { productId: 'p2', productName: 'Amoxicillin 500mg', quantity: 2, isPrescriptionOnly: true },
+    { productId: '00000000-0000-4000-8000-0000000000b1', productName: 'Digital BP Monitor', quantity: 1, isPrescriptionOnly: false },
+    { productId: '00000000-0000-4000-8000-0000000000b2', productName: 'Amoxicillin 500mg', quantity: 2, isPrescriptionOnly: true },
   ],
   ...overrides,
 })

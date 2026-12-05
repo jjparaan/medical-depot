@@ -12,8 +12,8 @@ function setup(extra: Record<string, (request: MockRequest) => unknown> = {}, ca
     ...signedIn('Staff'),
     'GET /api/admin/categories': () => categories,
     // Stock history is rendered on the edit page (Task 16); harmless before that.
-    'GET /api/admin/products/a1/stock-movements': () => [],
-    'GET /api/admin/products/new1/stock-movements': () => [],
+    'GET /api/admin/products/00000000-0000-4000-8000-0000000000a1/stock-movements': () => [],
+    'GET /api/admin/products/00000000-0000-4000-8000-0000000000e1/stock-movements': () => [],
     ...extra,
   })
 }
@@ -22,7 +22,7 @@ async function fillBasics(user: ReturnType<typeof userEvent.setup>) {
   await user.type(await screen.findByLabelText('SKU'), 'pcm500')
   await user.type(screen.getByLabelText('Name'), 'Paracetamol 500mg Tablet')
   await screen.findByRole('option', { name: 'Pain Relief' }) // categories load asynchronously
-  await user.selectOptions(screen.getByLabelText('Category'), 'c1')
+  await user.selectOptions(screen.getByLabelText('Category'), '00000000-0000-4000-8000-0000000000c1')
   await user.type(screen.getByLabelText('Retail price (PHP)'), '4.5')
   await user.type(screen.getByLabelText('Cost price (PHP)'), '2.8')
   await user.clear(screen.getByLabelText('Reorder level'))
@@ -31,10 +31,10 @@ async function fillBasics(user: ReturnType<typeof userEvent.setup>) {
 
 describe('ProductFormPage - new product', () => {
   it('creates a product (unpublished by default) and opens it for editing', async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const api = setup({
-      'POST /api/admin/products': () => adminProduct({ id: 'new1' }),
-      'GET /api/admin/products/new1': () => adminProduct({ id: 'new1' }),
+      'POST /api/admin/products': () => adminProduct({ id: '00000000-0000-4000-8000-0000000000e1' }),
+      'GET /api/admin/products/00000000-0000-4000-8000-0000000000e1': () => adminProduct({ id: '00000000-0000-4000-8000-0000000000e1' }),
     })
     renderApp('/admin/products/new')
 
@@ -48,7 +48,7 @@ describe('ProductFormPage - new product', () => {
       genericName: null,
       manufacturer: null,
       description: null,
-      categoryId: 'c1',
+      categoryId: '00000000-0000-4000-8000-0000000000c1',
       productType: 'Pharmacy',
       price: 4.5,
       costPrice: 2.8,
@@ -60,10 +60,10 @@ describe('ProductFormPage - new product', () => {
   })
 
   it('sends the prescription and published flags when ticked', async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const api = setup({
-      'POST /api/admin/products': () => adminProduct({ id: 'new1' }),
-      'GET /api/admin/products/new1': () => adminProduct({ id: 'new1' }),
+      'POST /api/admin/products': () => adminProduct({ id: '00000000-0000-4000-8000-0000000000e1' }),
+      'GET /api/admin/products/00000000-0000-4000-8000-0000000000e1': () => adminProduct({ id: '00000000-0000-4000-8000-0000000000e1' }),
     })
     renderApp('/admin/products/new')
 
@@ -77,7 +77,7 @@ describe('ProductFormPage - new product', () => {
   })
 
   it('shows server validation errors next to the field and stays on the page', async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     setup({
       'POST /api/admin/products': () =>
         jsonResponse(400, { title: 'Invalid', errors: { sku: ['SKU already exists.'] } }),
@@ -91,8 +91,97 @@ describe('ProductFormPage - new product', () => {
     expect(screen.getByRole('heading', { name: 'New product' })).toBeInTheDocument()
   })
 
+  it('requires a category before calling the API', async () => {
+    const user = userEvent.setup({ delay: null })
+    const api = setup()
+    renderApp('/admin/products/new')
+
+    await user.type(await screen.findByLabelText('SKU'), 'pcm500')
+    await user.type(screen.getByLabelText('Name'), 'Paracetamol')
+    await user.type(screen.getByLabelText('Retail price (PHP)'), '4.5')
+    await user.type(screen.getByLabelText('Cost price (PHP)'), '2.8')
+    await user.click(screen.getByRole('button', { name: 'Save product' }))
+
+    const category = screen.getByLabelText('Category')
+    expect(category).toBeInvalid()
+    expect(category).toHaveAccessibleDescription('Choose a category.')
+    expect(api.callsTo('POST /api/admin/products')).toHaveLength(0)
+  })
+
+  it('sends a GUID-shaped category id', async () => {
+    const user = userEvent.setup({ delay: null })
+    const api = setup({
+      'POST /api/admin/products': () => adminProduct({ id: '00000000-0000-4000-8000-0000000000e1' }),
+      'GET /api/admin/products/00000000-0000-4000-8000-0000000000e1': () => adminProduct({ id: '00000000-0000-4000-8000-0000000000e1' }),
+    })
+    renderApp('/admin/products/new')
+
+    await fillBasics(user)
+    await user.click(screen.getByRole('button', { name: 'Save product' }))
+
+    await waitFor(() => expect(api.callsTo('POST /api/admin/products')).toHaveLength(1))
+    expect((api.callsTo('POST /api/admin/products')[0].body as { categoryId: string }).categoryId).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+    )
+  })
+
+  it('does not turn a blank price or cost into 0', async () => {
+    const user = userEvent.setup({ delay: null })
+    const api = setup()
+    renderApp('/admin/products/new')
+
+    await user.type(await screen.findByLabelText('SKU'), 'pcm500')
+    await user.type(screen.getByLabelText('Name'), 'Paracetamol')
+    await screen.findByRole('option', { name: 'Pain Relief' })
+    await user.selectOptions(screen.getByLabelText('Category'), '00000000-0000-4000-8000-0000000000c1')
+    await user.click(screen.getByRole('button', { name: 'Save product' }))
+
+    expect(screen.getByLabelText('Retail price (PHP)')).toHaveAccessibleDescription('Enter a retail price.')
+    expect(screen.getByLabelText('Cost price (PHP)')).toHaveAccessibleDescription('Enter a cost price.')
+    expect(api.callsTo('POST /api/admin/products')).toHaveLength(0)
+
+    await user.type(screen.getByLabelText('Retail price (PHP)'), '0')
+    await user.type(screen.getByLabelText('Cost price (PHP)'), '-1')
+    await user.click(screen.getByRole('button', { name: 'Save product' }))
+
+    expect(screen.getByLabelText('Retail price (PHP)')).toBeValid() // an explicit 0 is a choice, not a blank
+    expect(screen.getByLabelText('Cost price (PHP)')).toHaveAccessibleDescription('Enter 0 or more.')
+    expect(api.callsTo('POST /api/admin/products')).toHaveLength(0)
+  })
+
+  it('shows a server category error at the Category field', async () => {
+    const user = userEvent.setup({ delay: null })
+    setup({
+      'POST /api/admin/products': () => jsonResponse(400, { title: 'Invalid', errors: { categoryId: ['Category does not exist.'] } }),
+    })
+    renderApp('/admin/products/new')
+
+    await fillBasics(user)
+    await user.click(screen.getByRole('button', { name: 'Save product' }))
+
+    await waitFor(() => expect(screen.getByLabelText('Category')).toHaveAccessibleDescription('Category does not exist.'))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['an unmapped key', jsonResponse(400, { title: 'Invalid', errors: { request: ['The request is not valid.'] } }), 'The request is not valid.'],
+    ['an empty errors object', jsonResponse(400, { title: 'Bad Request', errors: {} }), /could not save the product/i],
+    ['a body-less 400', new Response(null, { status: 400 }), /could not save the product/i],
+    ['a server error', jsonResponse(500, {}), /could not save the product/i],
+  ])('never fails silently on %s', async (_name, response, expected) => {
+    const user = userEvent.setup({ delay: null })
+    setup({ 'POST /api/admin/products': () => response })
+    renderApp('/admin/products/new')
+
+    await fillBasics(user)
+    await user.click(screen.getByRole('button', { name: 'Save product' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(expected)
+    expect(screen.getByRole('heading', { name: 'New product' })).toBeInTheDocument()
+  })
+
   it('only allows prescription-only for pharmacy products', async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     setup()
     renderApp('/admin/products/new')
 
@@ -106,12 +195,12 @@ describe('ProductFormPage - new product', () => {
   })
 
   it('adds a category inline and selects it', async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const categories = [adminCategory()]
     const api = setup(
       {
         'POST /api/admin/categories': (request) => {
-          const created = adminCategory({ id: 'c9', name: (request.body as { name: string }).name, slug: 'vitamins' })
+          const created = adminCategory({ id: '00000000-0000-4000-8000-0000000000c9', name: (request.body as { name: string }).name, slug: 'vitamins' })
           categories.push(created)
           return created
         },
@@ -123,19 +212,19 @@ describe('ProductFormPage - new product', () => {
     await user.type(await screen.findByLabelText('New category'), 'Vitamins')
     await user.click(screen.getByRole('button', { name: 'Add category' }))
 
-    await waitFor(() => expect(screen.getByLabelText('Category')).toHaveValue('c9'))
+    await waitFor(() => expect(screen.getByLabelText('Category')).toHaveValue('00000000-0000-4000-8000-0000000000c9'))
     expect(api.callsTo('POST /api/admin/categories')[0].body).toEqual({ name: 'Vitamins' })
   })
 })
 
 describe('ProductFormPage - edit product', () => {
   it('loads the product, saves changes with PUT and confirms', async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const api = setup({
-      'GET /api/admin/products/a1': () => adminProduct({ description: 'Pain relief' }),
-      'PUT /api/admin/products/a1': () => adminProduct({ name: 'Paracetamol Forte' }),
+      'GET /api/admin/products/00000000-0000-4000-8000-0000000000a1': () => adminProduct({ description: 'Pain relief' }),
+      'PUT /api/admin/products/00000000-0000-4000-8000-0000000000a1': () => adminProduct({ name: 'Paracetamol Forte' }),
     })
-    renderApp('/admin/products/a1')
+    renderApp('/admin/products/00000000-0000-4000-8000-0000000000a1')
 
     const name = await screen.findByLabelText('Name')
     expect(name).toHaveValue('Paracetamol 500mg Tablet')
@@ -148,7 +237,7 @@ describe('ProductFormPage - edit product', () => {
     await user.click(screen.getByRole('button', { name: 'Save product' }))
 
     expect(await screen.findByText('Saved.')).toBeInTheDocument()
-    expect(api.callsTo('PUT /api/admin/products/a1')[0].body).toMatchObject({
+    expect(api.callsTo('PUT /api/admin/products/00000000-0000-4000-8000-0000000000a1')[0].body).toMatchObject({
       name: 'Paracetamol Forte',
       sku: 'PCM500',
       description: 'Pain relief',

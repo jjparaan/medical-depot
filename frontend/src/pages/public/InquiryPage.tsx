@@ -7,7 +7,12 @@ import { inquiryApi } from '../../api/inquiries'
 import type { InquiryCreated } from '../../api/types'
 import { Field, firstError } from '../../components/Field'
 import { useInquiryCart } from '../../inquiry/InquiryCartContext'
+import { splitErrors } from '../../lib/formErrors'
 import { formatMoney } from '../../lib/format'
+
+/** Keys rendered next to a field; any other 400 key (items, request, ...) becomes a form-level alert. */
+const fieldKeys = ['customerName', 'phone', 'email', 'message']
+const fallbackMessage = 'We could not send your inquiry. Please check your details and try again.'
 
 export function InquiryPage() {
   const cart = useInquiryCart()
@@ -23,14 +28,13 @@ export function InquiryPage() {
       cart.clear()
     },
     onError: (error) => {
-      if (error instanceof ApiError && error.status === 400) {
-        setErrors(error.errors)
-        setFormError(error.errors.items?.[0] ?? null)
-      } else if (error instanceof ApiError && error.status === 429) {
+      if (error instanceof ApiError && error.status === 429) {
         setFormError('Too many requests. Please wait a minute and try again.')
-      } else {
-        setFormError('We could not send your inquiry. Please try again.')
+        return
       }
+      const { fieldErrors, formMessage } = splitErrors(error, fieldKeys, fallbackMessage)
+      setErrors(fieldErrors)
+      setFormError(formMessage)
     },
   })
 
@@ -97,7 +101,9 @@ export function InquiryPage() {
         {cart.lines.map((l) => (
           <li key={l.productId} className="card stack">
             <div className="row row--between">
-              <Link to={`/products/${l.slug}`}>{l.name}</Link>
+              <Link to={`/products/${l.slug}`} className="tap-link">
+                {l.name}
+              </Link>
               <span className="price">{formatMoney(l.price * l.quantity)}</span>
             </div>
             {l.isPrescriptionOnly && <span className="badge badge--rx">Prescription required</span>}

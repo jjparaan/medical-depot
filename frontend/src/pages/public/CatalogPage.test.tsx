@@ -22,7 +22,7 @@ describe('CatalogPage', () => {
       paged([
         catalogProduct(),
         catalogProduct({
-          id: 'p2',
+          id: '00000000-0000-4000-8000-0000000000b2',
           slug: 'amoxicillin',
           name: 'Amoxicillin 500mg Capsule',
           price: 12,
@@ -42,7 +42,7 @@ describe('CatalogPage', () => {
     expect(within(items[0]).getByText('In stock')).toBeInTheDocument()
     expect(within(items[1]).getByText('Prescription required')).toBeInTheDocument()
     expect(within(items[1]).getByText('Out of stock')).toBeInTheDocument()
-    expect(within(items[0]).getByRole('link')).toHaveAttribute('href', '/products/paracetamol-500mg-tablet-pcm500')
+    expect(within(items[0]).getByRole('link')).toHaveAttribute('href', '/products/paracetamol-500mg-tablet')
   })
 
   it('sends the search term to the API', async () => {
@@ -61,13 +61,13 @@ describe('CatalogPage', () => {
     const user = userEvent.setup()
     const api = setup(paged([catalogProduct()]), [
       catalogCategory(),
-      catalogCategory({ id: 'c2', name: 'First Aid', slug: 'first-aid' }),
+      catalogCategory({ id: '00000000-0000-4000-8000-0000000000c2', name: 'First Aid', slug: 'first-aid' }),
     ])
     renderApp('/')
 
     await user.click(await screen.findByRole('button', { name: 'First Aid' }))
 
-    await waitFor(() => expect(lastParams(api).get('categoryId')).toBe('c2'))
+    await waitFor(() => expect(lastParams(api).get('categoryId')).toBe('00000000-0000-4000-8000-0000000000c2'))
     expect(screen.getByRole('button', { name: 'First Aid' })).toHaveAttribute('aria-pressed', 'true')
   })
 
@@ -96,12 +96,12 @@ describe('CatalogPage', () => {
   it('reads filters from the URL', async () => {
     const api = setup()
 
-    renderApp('/?q=syrup&category=c9&type=Pharmacy&page=2')
+    renderApp('/?q=syrup&category=00000000-0000-4000-8000-0000000000c9&type=Pharmacy&page=2')
 
     await waitFor(() => expect(api.callsTo(PRODUCTS)).not.toHaveLength(0))
     const params = lastParams(api)
     expect(params.get('search')).toBe('syrup')
-    expect(params.get('categoryId')).toBe('c9')
+    expect(params.get('categoryId')).toBe('00000000-0000-4000-8000-0000000000c9')
     expect(params.get('type')).toBe('Pharmacy')
     expect(params.get('page')).toBe('2')
   })

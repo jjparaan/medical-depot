@@ -5,7 +5,7 @@ import { catalogProduct } from '../../test/fixtures'
 import { jsonResponse, mockApi } from '../../test/mockApi'
 import { renderApp } from '../../test/render'
 
-const SLUG = 'paracetamol-500mg-tablet-pcm500'
+const SLUG = 'paracetamol-500mg-tablet'
 const DETAIL = `GET /api/catalog/products/${SLUG}`
 
 describe('ProductDetailPage', () => {
@@ -50,7 +50,7 @@ describe('ProductDetailPage', () => {
 
     expect(await screen.findByText('Added to your inquiry list.')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /^Inquiry list/ })).toHaveTextContent('3')
-    expect(JSON.parse(localStorage.getItem('md.inquiry-cart')!)[0]).toMatchObject({ productId: 'p1', quantity: 3 })
+    expect(JSON.parse(localStorage.getItem('md.inquiry-cart')!)[0]).toMatchObject({ productId: '00000000-0000-4000-8000-0000000000b1', quantity: 3 })
   })
 
   it('shows "Product not found" for unknown products', async () => {
