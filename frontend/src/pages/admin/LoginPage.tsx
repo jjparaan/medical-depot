@@ -27,6 +27,7 @@ export function LoginPage() {
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 401) setError('Invalid email or password.')
       else if (caught instanceof ApiError && caught.status === 400) setError('Enter your email and password.')
+      else if (caught instanceof ApiError && caught.status === 429) setError('Too many sign-in attempts. Please wait a minute and try again.')
       else setError('Could not sign in. Please try again.')
       setBusy(false)
     }

@@ -66,6 +66,18 @@ describe('sign in', () => {
     expect(screen.queryByText(/access denied/i)).not.toBeInTheDocument()
   })
 
+  it('tells the visitor to wait when sign-in is rate limited', async () => {
+    const user = userEvent.setup()
+    mockApi({ 'POST /api/auth/login': () => jsonResponse(429, {}) })
+    renderApp('/admin/login')
+
+    await user.type(screen.getByLabelText('Email'), 'staff@test.local')
+    await user.type(screen.getByLabelText('Password'), 'whatever')
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/too many sign-in attempts/i)
+  })
+
   it('shows an error for wrong credentials and stores nothing', async () => {
     const user = userEvent.setup()
     mockApi({ 'POST /api/auth/login': () => jsonResponse(401, { title: 'Invalid email or password.' }) })
