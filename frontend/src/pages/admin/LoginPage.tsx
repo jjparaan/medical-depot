@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { ApiError } from '../../api/client'
+import { canOpenAdminPath } from '../../auth/access'
 import { useAuth } from '../../auth/AuthContext'
 import { Field } from '../../components/Field'
 
@@ -20,8 +21,9 @@ export function LoginPage() {
     setError(null)
     setBusy(true)
     try {
-      await login(email.trim(), password)
-      navigate(from && from.startsWith('/admin') ? from : '/admin', { replace: true })
+      const me = await login(email.trim(), password)
+      // Return to the page they were sent away from only if this account may open it; otherwise the admin home.
+      navigate(from && canOpenAdminPath(from, me.roles) ? from : '/admin', { replace: true })
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 401) setError('Invalid email or password.')
       else if (caught instanceof ApiError && caught.status === 400) setError('Enter your email and password.')

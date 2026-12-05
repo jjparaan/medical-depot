@@ -1,4 +1,5 @@
 import { Route, Routes } from 'react-router-dom'
+import { financialRoles, ownerRoles, staffRoles } from './auth/access'
 import { ProtectedRoute } from './auth/ProtectedRoute'
 import { AdminLayout } from './components/AdminLayout'
 import { PublicLayout } from './components/PublicLayout'
@@ -28,16 +29,16 @@ export function App() {
       <Route path="admin" element={<ProtectedRoute />}>
         <Route element={<AdminLayout />}>
           <Route index element={<AdminHome />} />
-          <Route element={<ProtectedRoute roles={['Owner', 'Staff']} />}>
+          <Route element={<ProtectedRoute roles={staffRoles} />}>
             <Route path="products" element={<ProductsPage />} />
             <Route path="products/new" element={<ProductFormPage />} />
             <Route path="products/:id" element={<ProductFormPage />} />
             <Route path="inquiries" element={<InquiriesPage />} />
           </Route>
-          <Route element={<ProtectedRoute roles={['Owner', 'Investor']} />}>
+          <Route element={<ProtectedRoute roles={financialRoles} />}>
             <Route path="dashboard" element={<DashboardPage />} />
           </Route>
-          <Route element={<ProtectedRoute roles={['Owner']} />}>
+          <Route element={<ProtectedRoute roles={ownerRoles} />}>
             <Route path="users" element={<UsersPage />} />
           </Route>
         </Route>

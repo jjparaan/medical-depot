@@ -32,6 +32,40 @@ describe('sign in', () => {
     expect(api.calls[0].body).toEqual({ email: 'staff@test.local', password: 'Passw0rd!x' })
   })
 
+  async function signInAfterBeingSentAwayFrom(path: string, role: 'Owner' | 'Staff' | 'Investor') {
+    const user = userEvent.setup()
+    mockApi({
+      'POST /api/auth/login': () => ({
+        accessToken: 'jwt-123',
+        expiresAt: '2030-01-01T00:00:00Z',
+        id: 'u1',
+        email: `${role.toLowerCase()}@test.local`,
+        fullName: `Test ${role}`,
+        roles: [role],
+      }),
+      'GET /api/admin/users': () => [],
+      'GET /api/admin/products': () => ({ items: [], total: 0, page: 1, pageSize: 20 }),
+      'GET /api/admin/categories': () => [],
+    })
+    renderApp(path) // anonymous, so the protected route redirects to the login page and remembers the target
+    await user.type(await screen.findByLabelText('Email'), `${role.toLowerCase()}@test.local`)
+    await user.type(screen.getByLabelText('Password'), 'Passw0rd!x')
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+  }
+
+  it('returns to the page the visitor was sent away from when their role may open it', async () => {
+    await signInAfterBeingSentAwayFrom('/admin/users', 'Owner')
+
+    expect(await screen.findByRole('heading', { name: 'Users' })).toBeInTheDocument()
+  })
+
+  it('falls back to the admin home when their role may not open the page they were sent away from', async () => {
+    await signInAfterBeingSentAwayFrom('/admin/users', 'Investor')
+
+    expect(await screen.findByText('Welcome, Test Investor')).toBeInTheDocument()
+    expect(screen.queryByText(/access denied/i)).not.toBeInTheDocument()
+  })
+
   it('shows an error for wrong credentials and stores nothing', async () => {
     const user = userEvent.setup()
     mockApi({ 'POST /api/auth/login': () => jsonResponse(401, { title: 'Invalid email or password.' }) })
