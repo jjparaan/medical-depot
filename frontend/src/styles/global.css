@@ -33,7 +33,7 @@ ul { margin: 0; padding: 0; list-style: none; }
 .page { padding-top: 1rem; padding-bottom: 2rem; min-height: 70vh; }
 .site-header { background: var(--color-primary); color: #fff; }
 .site-header__inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.25rem 1rem; padding-top: 0.5rem; padding-bottom: 0.5rem; }
-.brand { color: #fff; font-weight: 700; font-size: 1.15rem; text-decoration: none; }
+.brand { display: inline-flex; align-items: center; min-height: 44px; color: #fff; font-weight: 700; font-size: 1.15rem; text-decoration: none; }
 .site-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; }
 .site-nav a, .site-nav button { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 44px; padding: 0.5rem 0.75rem; border: 0; border-radius: 8px; background: transparent; color: #fff; font: inherit; text-decoration: none; cursor: pointer; }
 .site-nav a:hover, .site-nav a.active, .site-nav button:hover { background: rgba(255, 255, 255, 0.18); }
@@ -84,8 +84,9 @@ ul { margin: 0; padding: 0; list-style: none; }
 .field label { font-weight: 600; }
 .field input, .field select, .field textarea { width: 100%; min-height: 44px; padding: 0.5rem 0.75rem; border: 1px solid var(--color-border); border-radius: 8px; background: #fff; font: inherit; }
 .field textarea { min-height: 96px; }
-.field--check { flex-direction: row; align-items: center; gap: 0.5rem; }
-.field--check input { width: 1.25rem; min-height: 1.25rem; }
+.field--check { flex-direction: row; align-items: center; gap: 0.5rem; min-height: 44px; }
+.field--check input { flex: none; width: 1.5rem; min-height: 1.5rem; }
+.field--check label { display: flex; flex: 1; align-items: center; min-height: 44px; }
 .field-error { color: var(--color-danger); font-size: 0.875rem; }
 .form-grid { display: grid; gap: 0.75rem; }
 @media (min-width: 640px) { .form-grid--2 { grid-template-columns: 1fr 1fr; } }
@@ -94,4 +95,9 @@ ul { margin: 0; padding: 0; list-style: none; }
 .alert--info { background: var(--color-warning-bg); color: var(--color-warning-text); }
 .alert--success { background: var(--color-success-bg); color: var(--color-success-text); }
 
-.stat-value { font-size: 1.5rem; font-weight: 700; }
+.stat-value { font-size: clamp(1.15rem, 6vw, 1.5rem); font-weight: 700; overflow-wrap: anywhere; }
+/* One column on very narrow phones so large money amounts fit their card (320-375px). */
+@media (max-width: 420px) { .grid--stats { grid-template-columns: minmax(0, 1fr); } }
+
+/* Touch targets: links inside cards, rows and lists must be at least 44px tall (spec section 4). */
+.tap-link { display: inline-flex; align-items: center; min-height: 44px; max-width: 100%; overflow-wrap: anywhere; }

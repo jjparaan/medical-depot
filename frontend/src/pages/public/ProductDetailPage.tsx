@@ -43,7 +43,9 @@ export function ProductDetailPage() {
 
   return (
     <div className="stack">
-      <Link to="/">← All products</Link>
+      <Link to="/" className="tap-link">
+        ← All products
+      </Link>
       <h1>{product.name}</h1>
       <div className="product-card__image" style={{ maxWidth: '20rem' }}>
         {product.imageUrl ? <img src={product.imageUrl} alt="" /> : <span aria-hidden="true">No image</span>}
@@ -95,7 +97,9 @@ export function ProductDetailPage() {
       <p aria-live="polite">
         {added && (
           <>
-            Added to your inquiry list. <Link to="/inquiry">View list</Link>
+            Added to your inquiry list. <Link to="/inquiry" className="tap-link">
+              View list
+            </Link>
           </>
         )}
       </p>

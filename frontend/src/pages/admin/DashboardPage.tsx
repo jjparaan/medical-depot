@@ -53,7 +53,7 @@ export function DashboardPage() {
           {data.lowStock.map((item) => (
             <li key={item.productId} className="card row row--between">
               <span>
-                {canOpenProducts ? <Link to={`/admin/products/${item.productId}`}>{item.name}</Link> : item.name}{' '}
+                {canOpenProducts ? <Link to={`/admin/products/${item.productId}`} className="tap-link">{item.name}</Link> : item.name}{' '}
                 <span className="muted">({item.sku})</span>
               </span>
               <span className="badge badge--bad">

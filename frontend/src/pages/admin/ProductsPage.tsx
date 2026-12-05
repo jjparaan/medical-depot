@@ -97,7 +97,7 @@ export function ProductsPage() {
               return (
                 <li key={product.id} className="card stack">
                   <div className="row row--between">
-                    <Link to={`/admin/products/${product.id}`}>
+                    <Link to={`/admin/products/${product.id}`} className="tap-link">
                       <strong>{product.name}</strong>
                     </Link>
                     <span className="price">{formatMoney(product.price)}</span>

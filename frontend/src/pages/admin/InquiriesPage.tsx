@@ -35,7 +35,7 @@ const mailtoHref = (email: string) => `mailto:${encodeURIComponent(email).replac
 
 function PhoneContact({ phone }: { phone: string }) {
   const dialable = phone.replace(/[^\d+]/g, '')
-  return dialable ? <a href={`tel:${dialable}`}>{phone}</a> : <span>{phone}</span>
+  return dialable ? <a href={`tel:${dialable}`} className="tap-link">{phone}</a> : <span>{phone}</span>
 }
 
 export function InquiriesPage() {
@@ -99,7 +99,7 @@ export function InquiriesPage() {
                 <span className="muted">{formatDateTime(inquiry.createdAt)}</span>
                 <span className="row">
                   <PhoneContact phone={inquiry.phone} />
-                  {inquiry.email && <a href={mailtoHref(inquiry.email)}>{inquiry.email}</a>}
+                  {inquiry.email && <a href={mailtoHref(inquiry.email)} className="tap-link">{inquiry.email}</a>}
                 </span>
                 {inquiry.message && <p>{inquiry.message}</p>}
                 <ul aria-label={`Items for ${inquiry.customerName}`}>
