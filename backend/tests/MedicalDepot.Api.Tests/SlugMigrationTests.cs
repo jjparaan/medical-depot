@@ -1,4 +1,3 @@
-using MedicalDepot.Domain.Catalog;
 using MedicalDepot.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;

@@ -4,7 +4,6 @@ using MedicalDepot.Application.Common;
 using MedicalDepot.Domain.Auth;
 using MedicalDepot.Domain.Catalog;
 using MedicalDepot.Domain.Common;
-using MedicalDepot.Domain.Inventory;
 using Inventory = MedicalDepot.Domain.Inventory;
 
 namespace MedicalDepot.Api.Tests;

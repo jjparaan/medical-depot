@@ -1,12 +1,10 @@
 using System.Net;
-using MedicalDepot.Api.Endpoints;
 using MedicalDepot.Application.Catalog;
 using MedicalDepot.Application.Common;
 using MedicalDepot.Application.Dashboard;
 using MedicalDepot.Application.Inquiries;
 using MedicalDepot.Application.Inventory;
 using MedicalDepot.Domain.Auth;
-using MedicalDepot.Domain.Catalog;
 using MedicalDepot.Domain.Inquiries;
 using MedicalDepot.Domain.Inventory;
 using MedicalDepot.Domain.Settings;

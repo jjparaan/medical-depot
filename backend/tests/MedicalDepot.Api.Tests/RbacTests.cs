@@ -4,7 +4,6 @@ using MedicalDepot.Domain.Auth;
 using MedicalDepot.Infrastructure.Caching;
 using MedicalDepot.Infrastructure.Identity;
 using MedicalDepot.Infrastructure.Persistence;
-using MedicalDepot.Infrastructure.Persistence.Migrations;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;

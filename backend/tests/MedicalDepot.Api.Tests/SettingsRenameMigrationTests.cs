@@ -1,4 +1,3 @@
-using MedicalDepot.Domain.Catalog;
 using MedicalDepot.Domain.Inquiries;
 using MedicalDepot.Domain.Settings;
 using MedicalDepot.Infrastructure.Persistence;
