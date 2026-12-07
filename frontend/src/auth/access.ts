@@ -21,3 +21,10 @@ export function canOpenAdminPath(path: string, roles: Role[]): boolean {
   const rule = restricted.find((r) => isUnder(path, r.prefix))
   return !rule || rule.roles.some((role) => roles.includes(role))
 }
+
+/** Where a signed-in user lands: staff work in Products, the owner and investors start on the Dashboard. */
+export function defaultAdminPath(roles: Role[]): string {
+  if (roles.includes('Owner') || roles.includes('Investor')) return '/admin/dashboard'
+  if (roles.includes('Staff')) return '/admin/products'
+  return '/admin/login'
+}

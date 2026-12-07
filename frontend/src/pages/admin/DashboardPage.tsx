@@ -49,7 +49,7 @@ export function DashboardPage() {
       {data.lowStock.length === 0 ? (
         <p>Nothing needs restocking.</p>
       ) : (
-        <ul className="stack" aria-label="Low stock items">
+        <ul className="list-grid" aria-label="Low stock items">
           {data.lowStock.map((item) => (
             <li key={item.productId} className="card row row--between">
               <span>

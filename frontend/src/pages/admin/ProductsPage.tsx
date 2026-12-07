@@ -36,7 +36,7 @@ export function ProductsPage() {
         </Link>
       </div>
 
-      <form role="search" className="row row--end" onSubmit={onSearch}>
+      <form role="search" className="filters" onSubmit={onSearch}>
         <div className="field" style={{ flex: '1 1 14rem' }}>
           <label htmlFor="product-search">Search products</label>
           <input
@@ -52,8 +52,8 @@ export function ProductsPage() {
         </button>
       </form>
 
-      <div className="row row--end">
-        <div className="field">
+      <div className="filters">
+        <div className="field filters__select">
           <label htmlFor="product-category">Category</label>
           <select
             id="product-category"
@@ -91,7 +91,7 @@ export function ProductsPage() {
       {products.data && products.data.items.length === 0 && <p>No products found.</p>}
       {products.data && products.data.items.length > 0 && (
         <>
-          <ul className="stack" aria-label="Products">
+          <ul className="list-grid" aria-label="Products">
             {products.data.items.map((product) => {
               const low = product.stockOnHand <= product.reorderLevel
               return (

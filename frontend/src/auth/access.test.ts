@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canOpenAdminPath } from './access'
+import { canOpenAdminPath, defaultAdminPath } from './access'
 
 describe('canOpenAdminPath', () => {
   it.each([
@@ -17,5 +17,17 @@ describe('canOpenAdminPath', () => {
     ['/products/abc', ['Owner'], false],
   ] as const)('%s for %j -> %s', (path, roles, expected) => {
     expect(canOpenAdminPath(path, [...roles])).toBe(expected)
+  })
+})
+
+describe('defaultAdminPath', () => {
+  it.each([
+    [['Owner'], '/admin/dashboard'],
+    [['Investor'], '/admin/dashboard'],
+    [['Staff'], '/admin/products'],
+    [['Staff', 'Owner'], '/admin/dashboard'],
+    [[], '/admin/login'],
+  ] as const)('%j lands on %s', (roles, expected) => {
+    expect(defaultAdminPath([...roles])).toBe(expected)
   })
 })

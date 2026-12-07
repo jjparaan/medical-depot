@@ -18,7 +18,7 @@ export function PublicLayout() {
               Inquiry list
               {count > 0 && <span className="badge">{count}</span>}
             </NavLink>
-            <NavLink to="/admin">Staff</NavLink>
+            <NavLink to="/admin">Sign in</NavLink>
           </nav>
         </div>
       </header>

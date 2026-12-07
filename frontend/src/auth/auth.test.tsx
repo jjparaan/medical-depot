@@ -8,10 +8,28 @@ import { jsonResponse, mockApi } from '../test/mockApi'
 import { renderApp } from '../test/render'
 import { ProtectedRoute } from './ProtectedRoute'
 
+/** Empty-but-valid responses for the screens people land on, so a redirect to them does not hit an unmocked route. */
+const landingRoutes = {
+  'GET /api/admin/products': () => ({ items: [], total: 0, page: 1, pageSize: 20 }),
+  'GET /api/admin/categories': () => [],
+  'GET /api/admin/dashboard/summary': () => ({
+    totalProducts: 0,
+    publishedProducts: 0,
+    unitsOnHand: 0,
+    inventoryCostValue: 0,
+    inventoryRetailValue: 0,
+    lowStockCount: 0,
+    outOfStockCount: 0,
+    openInquiries: 0,
+    lowStock: [],
+  }),
+}
+
 describe('sign in', () => {
-  it('signs in, stores the token and lands on the admin home', async () => {
+  it('signs in, stores the token and lands staff on the products screen', async () => {
     const user = userEvent.setup()
     const api = mockApi({
+      ...landingRoutes,
       'POST /api/auth/login': () => ({
         accessToken: 'jwt-123',
         expiresAt: '2030-01-01T00:00:00Z',
@@ -27,7 +45,7 @@ describe('sign in', () => {
     await user.type(screen.getByLabelText('Password'), 'Passw0rd!x')
     await user.click(screen.getByRole('button', { name: 'Sign in' }))
 
-    expect(await screen.findByText('Welcome, Sam Staff')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Products' })).toBeInTheDocument()
     expect(localStorage.getItem('md.token')).toBe('jwt-123')
     expect(api.calls[0].body).toEqual({ email: 'staff@test.local', password: 'Passw0rd!x' })
   })
@@ -35,6 +53,7 @@ describe('sign in', () => {
   async function signInAfterBeingSentAwayFrom(path: string, role: 'Owner' | 'Staff' | 'Investor') {
     const user = userEvent.setup()
     mockApi({
+      ...landingRoutes,
       'POST /api/auth/login': () => ({
         accessToken: 'jwt-123',
         expiresAt: '2030-01-01T00:00:00Z',
@@ -44,8 +63,6 @@ describe('sign in', () => {
         roles: [role],
       }),
       'GET /api/admin/users': () => [],
-      'GET /api/admin/products': () => ({ items: [], total: 0, page: 1, pageSize: 20 }),
-      'GET /api/admin/categories': () => [],
     })
     renderApp(path) // anonymous, so the protected route redirects to the login page and remembers the target
     await user.type(await screen.findByLabelText('Email'), `${role.toLowerCase()}@test.local`)
@@ -59,11 +76,17 @@ describe('sign in', () => {
     expect(await screen.findByRole('heading', { name: 'Users' })).toBeInTheDocument()
   })
 
-  it('falls back to the admin home when their role may not open the page they were sent away from', async () => {
+  it("falls back to the role's default screen when it may not open the page they were sent away from", async () => {
     await signInAfterBeingSentAwayFrom('/admin/users', 'Investor')
 
-    expect(await screen.findByText('Welcome, Test Investor')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
     expect(screen.queryByText(/access denied/i)).not.toBeInTheDocument()
+  })
+
+  it('lands the owner on the dashboard when there is no page to return to', async () => {
+    await signInAfterBeingSentAwayFrom('/admin', 'Owner')
+
+    expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
   })
 
   it('tells the visitor to wait when sign-in is rate limited', async () => {
@@ -111,10 +134,10 @@ describe('route protection', () => {
 
   it('restores the session from a stored token and can sign out', async () => {
     const user = userEvent.setup()
-    mockApi({ ...signedIn('Staff', 'Sam Staff') })
+    mockApi({ ...landingRoutes, ...signedIn('Staff', 'Sam Staff') })
     renderApp('/admin')
 
-    expect(await screen.findByText('Welcome, Sam Staff')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Products' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Sign out' }))
 
     expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
@@ -143,7 +166,7 @@ describe('route protection', () => {
 
 describe('admin navigation', () => {
   const linksFor = async (role: 'Owner' | 'Staff' | 'Investor') => {
-    mockApi({ ...signedIn(role) })
+    mockApi({ ...landingRoutes, ...signedIn(role) })
     renderApp('/admin')
     const nav = await screen.findByRole('navigation', { name: 'Admin' })
     return (name: string) => within(nav).queryByRole('link', { name })

@@ -115,7 +115,7 @@ Mark each **P**ass / **F**ail and note anything odd. "Expect" is what must happe
 |---|---|---|---|
 | A1 | Open `/admin` while signed out | Redirected to the sign-in page | |
 | A2 | Sign in with a wrong password | "Invalid email or password." Same message for an unknown email | |
-| A3 | Sign in as Owner | Lands in the admin area; nav shows Dashboard, Products, Inquiries, Users, View shop, Sign out | |
+| A3 | Click **Sign in** in the shop nav, sign in as Owner | Lands on the **Dashboard**; nav shows Dashboard, Products, Inquiries, Users, View shop, Sign out | |
 | A4 | Fail the Owner password 5 times, then use the right one | Account is locked (still refused) for about 5 minutes. **Wait or skip**, then it works again | |
 | A5 | Click **Sign out**, press browser Back | Cannot see admin data; sent to sign-in | |
 | A6 | Make 11 rapid wrong sign-ins (use a throw-away email so you don't lock Owner) | "Too many sign-in attempts. Please wait a minute and try again." | |
@@ -152,7 +152,7 @@ Sign out, sign in as **Staff** (`staff@test.local`).
 
 | ID | Steps | Expect | Result |
 |---|---|---|---|
-| P1 | Staff nav | Shows Products and Inquiries only (no Dashboard, no Users) | |
+| P1 | Sign in as Staff | Lands on **Products**; nav shows Products and Inquiries only (no Dashboard, no Users) | |
 | P2 | Products list: search `oxi`; tick **Low stock only** | Search narrows; low-stock filter shows 4 products with red "Low stock: N" badges | |
 | P3 | **New product**, leave everything blank, save | Errors on SKU, name, category, price, cost price (each visible); nothing is saved. Category must say it is required | |
 | P4 | Enter price `abc` / negative / blank cost | Error text, no request; blank is **not** treated as 0 | |
@@ -185,10 +185,10 @@ Sign out, sign in as **Investor**.
 
 | ID | Steps | Expect | Result |
 |---|---|---|---|
-| R1 | Nav | Shows Dashboard only (no Products, Inquiries, Users) | |
+| R1 | Sign in as Investor | Lands on the **Dashboard**; nav shows Dashboard only (no Products, Inquiries, Users) | |
 | R2 | Dashboard | Shows cost value **and** retail value (₱…); numbers reflect your S5 changes | |
 | R3 | Type `/admin/products`, `/admin/inquiries`, `/admin/users` in the address bar | Each shows "Access denied" (or equivalent) with no data | |
-| R4 | Sign out, sign in as Investor again after having visited `/admin/users` as Owner earlier in the same browser | Lands on the dashboard/admin home, **not** an Access-denied page | |
+| R4 | Sign out, sign in as Investor again after having visited `/admin/users` as Owner earlier in the same browser | Lands on the dashboard, **not** an Access-denied page | |
 
 ### 2.10 Shop reflects the changes — S7
 

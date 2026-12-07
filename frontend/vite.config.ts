@@ -1,6 +1,12 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vitest/config'
 
+// Node 25+ ships its own `localStorage` global that shadows jsdom's (and is undefined without a storage file).
+// Switch it off for the test workers so the jsdom one is used. Older Node versions do not know the flag.
+const nodeVersion = (globalThis as { process?: { versions: { node: string } } }).process?.versions.node ?? '0'
+const nodeMajor = Number(nodeVersion.split('.')[0])
+const workerArgs = nodeMajor >= 25 ? ['--no-experimental-webstorage'] : []
+
 export default defineConfig({
   plugins: [react()],
   server: {
@@ -15,5 +21,6 @@ export default defineConfig({
     // machine or CI runner (the slowest regularly took 3-5s, and one run hit the limit).
     testTimeout: 20_000,
     hookTimeout: 20_000,
+    poolOptions: { forks: { execArgv: workerArgs } },
   },
 })
