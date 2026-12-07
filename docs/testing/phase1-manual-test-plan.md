@@ -158,6 +158,12 @@ Mark each **P**ass / **F**ail and note anything odd. "Expect" is what must happe
 | U2 | Create user: Full name `Test Staff`, username `staff`, password `Staff#12345`, role **Staff** | Appears in the list; the form clears; password is not shown anywhere | |
 | U3 | Create username `investor` / `Invest#12345`, role **Investor** | Appears in the list | |
 | U4 | Try the same username again, the same username in different capitalisation (`STAFF`), a username with a space, a weak password (`abc`), and an empty name | Clear field-level errors for each; nothing created | |
+| U5 | In Users click **Edit** on `staff`, change Full name, Save | Name changes in the list; the dialog closes | |
+| U6 | Sign in as `staff` in a second browser/profile, then as Owner change that user's role to Investor | The second browser's next action returns to Sign in; signing in again shows the Investor view (Dashboard only) | |
+| U7 | Untick **Active** on `staff`, Save | The row shows an **Inactive** badge (muted); the staff browser is signed out at once; signing in as `staff` shows the usual "Invalid username or password" | |
+| U8 | Tick **Active** again, Save | `staff` can sign in again | |
+| U9 | In the Edit dialog use **Reset password** with `Staff#54321`; then try the old and the new password | The old password and the old session stop working; the new one signs in. A too-short password shows an error on the field and changes nothing | |
+| U10 | Look at the Owner's own row, and as SuperAdmin at the Owner and SuperAdmin rows | The Owner has no Edit button on their own row; a SuperAdmin can edit the Owner account (role fixed, read-only) but has no Edit on their own row; the Owner never sees a SuperAdmin row | |
 
 ### 2.6b System Config (SuperAdmin) — S10
 
