@@ -7,7 +7,7 @@ namespace MedicalDepot.Api.Tests;
 public class UserTests(ApiFactory factory) : IClassFixture<ApiFactory>
 {
     private static CreateUserRequest NewUser(string role = Roles.Staff) =>
-        new($"new-{Guid.NewGuid():N}@test.local", "New Person", "Str0ng!pass", role);
+        new($"new-{Guid.NewGuid():N}", "New Person", "Str0ng!pass", role);
 
     [Fact]
     public async Task Owner_can_create_a_staff_user_who_can_then_log_in()
@@ -19,11 +19,11 @@ public class UserTests(ApiFactory factory) : IClassFixture<ApiFactory>
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var created = await response.ReadAsAsync<UserDto>();
-        Assert.Equal(request.Email, created.Email);
+        Assert.Equal(request.Username, created.Username);
         Assert.Equal(new[] { Roles.Staff }, created.Roles);
 
         var login = await factory.CreateClient().PostJsonAsync("/api/auth/login",
-            new { email = request.Email, password = request.Password });
+            new { username = request.Username, password = request.Password });
         Assert.Equal(HttpStatusCode.OK, login.StatusCode);
     }
 
@@ -39,7 +39,7 @@ public class UserTests(ApiFactory factory) : IClassFixture<ApiFactory>
     }
 
     [Fact]
-    public async Task Duplicate_email_is_rejected()
+    public async Task Duplicate_username_is_rejected()
     {
         var owner = await factory.ClientAsync(Roles.Owner);
         var request = NewUser();
@@ -48,7 +48,62 @@ public class UserTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var response = await owner.PostJsonAsync("/api/admin/users", request);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.Contains("email", await response.Content.ReadAsStringAsync());
+        Assert.Contains("username", await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task Username_differing_only_by_case_is_a_duplicate()
+    {
+        var owner = await factory.ClientAsync(Roles.Owner);
+        var request = NewUser() with { Username = $"Casey-{Guid.NewGuid():N}" };
+        Assert.Equal(HttpStatusCode.Created, (await owner.PostJsonAsync("/api/admin/users", request)).StatusCode);
+
+        var other = request with { Username = request.Username.ToLowerInvariant() };
+        var response = await owner.PostJsonAsync("/api/admin/users", other);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        using var doc = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.True(doc.RootElement.GetProperty("errors").TryGetProperty("username", out _));
+    }
+
+    [Fact]
+    public async Task Created_user_can_log_in_with_a_different_casing_of_the_username()
+    {
+        var owner = await factory.ClientAsync(Roles.Owner);
+        var request = NewUser() with { Username = $"Mixed-{Guid.NewGuid():N}" };
+        await owner.PostJsonAsync("/api/admin/users", request);
+
+        var login = await factory.CreateClient().PostJsonAsync("/api/auth/login",
+            new { username = request.Username.ToUpperInvariant(), password = request.Password });
+
+        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("has space")]
+    [InlineData("slash/name")]
+    [InlineData("semi;colon")]
+    [InlineData("josé")]
+    public async Task Invalid_username_characters_are_rejected(string username)
+    {
+        var owner = await factory.ClientAsync(Roles.Owner);
+
+        var response = await owner.PostJsonAsync("/api/admin/users", NewUser() with { Username = username });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        using var doc = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.True(doc.RootElement.GetProperty("errors").TryGetProperty("username", out _));
+    }
+
+    [Fact]
+    public async Task Missing_username_is_rejected()
+    {
+        var owner = await factory.ClientAsync(Roles.Owner);
+
+        var response = await owner.PostJsonAsync("/api/admin/users", NewUser() with { Username = "  " });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("username", await response.Content.ReadAsStringAsync());
     }
 
     [Fact]
@@ -73,8 +128,8 @@ public class UserTests(ApiFactory factory) : IClassFixture<ApiFactory>
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var users = await response.ReadAsAsync<List<UserDto>>();
-        Assert.Contains(users, u => u.Email == request.Email && u.Roles.Contains(Roles.Investor));
-        Assert.Contains(users, u => u.Email == ApiFactory.OwnerEmail);
+        Assert.Contains(users, u => u.Username == request.Username && u.Roles.Contains(Roles.Investor));
+        Assert.Contains(users, u => u.Username == ApiFactory.OwnerUsername);
     }
 
     [Theory]

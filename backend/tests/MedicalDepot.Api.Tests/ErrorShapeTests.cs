@@ -27,8 +27,8 @@ public class ErrorShapeTests(ApiFactory factory) : IClassFixture<ApiFactory>
     private async Task<HttpClient> StaffClientAsync(WebApplicationFactory<Program> host)
     {
         var client = host.CreateClient();
-        var email = await factory.CreateUserAsync(Roles.Staff);
-        var response = await client.PostJsonAsync("/api/auth/login", new { email, password = ApiFactory.Password });
+        var username = await factory.CreateUserAsync(Roles.Staff);
+        var response = await client.PostJsonAsync("/api/auth/login", new { username, password = ApiFactory.Password });
         response.EnsureSuccessStatusCode();
         var login = await response.ReadAsAsync<LoginResponse>();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", login.AccessToken);

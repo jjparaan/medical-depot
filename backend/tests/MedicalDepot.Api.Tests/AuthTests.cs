@@ -13,7 +13,7 @@ public class AuthTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var client = factory.CreateClient();
 
         var response = await client.PostJsonAsync("/api/auth/login",
-            new { email = ApiFactory.OwnerEmail, password = ApiFactory.Password });
+            new { username = ApiFactory.OwnerUsername, password = ApiFactory.Password });
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = await response.ReadAsAsync<LoginResponse>();
@@ -22,24 +22,38 @@ public class AuthTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.True(body.ExpiresAt > DateTimeOffset.UtcNow);
     }
 
+    [Theory]
+    [InlineData("OWNER")]
+    [InlineData("Owner")]
+    [InlineData("  owner  ")]
+    public async Task Login_username_is_not_case_sensitive(string username)
+    {
+        var response = await factory.CreateClient().PostJsonAsync("/api/auth/login",
+            new { username, password = ApiFactory.Password });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.ReadAsAsync<LoginResponse>();
+        Assert.Equal(ApiFactory.OwnerUsername, body.Username);
+    }
+
     [Fact]
     public async Task Login_with_wrong_password_returns_401()
     {
         var client = factory.CreateClient();
 
         var response = await client.PostJsonAsync("/api/auth/login",
-            new { email = ApiFactory.OwnerEmail, password = "definitely-wrong" });
+            new { username = ApiFactory.OwnerUsername, password = "definitely-wrong" });
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
     [Fact]
-    public async Task Login_with_unknown_email_returns_401()
+    public async Task Login_with_unknown_username_returns_401()
     {
         var client = factory.CreateClient();
 
         var response = await client.PostJsonAsync("/api/auth/login",
-            new { email = "nobody@test.local", password = ApiFactory.Password });
+            new { username = "nobody", password = ApiFactory.Password });
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
@@ -49,21 +63,31 @@ public class AuthTests(ApiFactory factory) : IClassFixture<ApiFactory>
     {
         var client = factory.CreateClient();
 
-        var response = await client.PostJsonAsync("/api/auth/login", new { email = "", password = "" });
+        var response = await client.PostJsonAsync("/api/auth/login", new { username = "", password = "" });
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
     [Fact]
+    public async Task Login_missing_username_reports_a_username_error()
+    {
+        var response = await factory.CreateClient().PostJsonAsync("/api/auth/login", new { username = " ", password = "x" });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        using var doc = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.True(doc.RootElement.GetProperty("errors").TryGetProperty("username", out _));
+    }
+
+    [Fact]
     public async Task Account_is_locked_after_five_failed_attempts()
     {
-        var email = await factory.CreateUserAsync(Roles.Staff);
+        var username = await factory.CreateUserAsync(Roles.Staff);
         var client = factory.CreateClient();
 
         for (var i = 0; i < 5; i++)
-            await client.PostJsonAsync("/api/auth/login", new { email, password = "wrong-password" });
+            await client.PostJsonAsync("/api/auth/login", new { username, password = "wrong-password" });
 
-        var response = await client.PostJsonAsync("/api/auth/login", new { email, password = ApiFactory.Password });
+        var response = await client.PostJsonAsync("/api/auth/login", new { username, password = ApiFactory.Password });
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
@@ -85,8 +109,31 @@ public class AuthTests(ApiFactory factory) : IClassFixture<ApiFactory>
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var me = await response.ReadAsAsync<MeResponse>();
-        Assert.StartsWith("staff-", me.Email);
+        Assert.StartsWith("staff-", me.Username);
         Assert.Equal(new[] { Roles.Staff }, me.Roles);
+    }
+
+    [Fact]
+    public async Task Me_returns_username_and_no_email()
+    {
+        var client = await factory.ClientAsync(Roles.Owner);
+
+        var json = await (await client.GetAsync("/api/auth/me")).Content.ReadAsStringAsync();
+
+        using var doc = System.Text.Json.JsonDocument.Parse(json);
+        Assert.Equal(ApiFactory.OwnerUsername, doc.RootElement.GetProperty("username").GetString());
+        Assert.False(doc.RootElement.TryGetProperty("email", out _));
+    }
+
+    [Fact]
+    public async Task Login_response_has_username_and_no_email()
+    {
+        var response = await factory.CreateClient().PostJsonAsync("/api/auth/login",
+            new { username = ApiFactory.OwnerUsername, password = ApiFactory.Password });
+
+        using var doc = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal(ApiFactory.OwnerUsername, doc.RootElement.GetProperty("username").GetString());
+        Assert.False(doc.RootElement.TryGetProperty("email", out _));
     }
 
     // ---- throttling ----
@@ -107,12 +154,12 @@ public class AuthTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var bystander = ClientFrom(limited, "10.2.0.2");
         var statuses = new List<HttpStatusCode>();
         for (var i = 0; i < 4; i++)
-            statuses.Add((await attacker.PostJsonAsync("/api/auth/login", new { email = "nobody@test.local", password = "wrong" })).StatusCode);
+            statuses.Add((await attacker.PostJsonAsync("/api/auth/login", new { username = "nobody", password = "wrong" })).StatusCode);
 
         // Even the right password is refused while the window is exhausted...
-        var correct = await attacker.PostJsonAsync("/api/auth/login", new { email = ApiFactory.OwnerEmail, password = ApiFactory.Password });
+        var correct = await attacker.PostJsonAsync("/api/auth/login", new { username = ApiFactory.OwnerUsername, password = ApiFactory.Password });
         // ...but another client is unaffected.
-        var other = await bystander.PostJsonAsync("/api/auth/login", new { email = ApiFactory.OwnerEmail, password = ApiFactory.Password });
+        var other = await bystander.PostJsonAsync("/api/auth/login", new { username = ApiFactory.OwnerUsername, password = ApiFactory.Password });
 
         Assert.Equal(
             new[] { HttpStatusCode.Unauthorized, HttpStatusCode.Unauthorized, HttpStatusCode.Unauthorized, HttpStatusCode.TooManyRequests },
@@ -122,12 +169,26 @@ public class AuthTests(ApiFactory factory) : IClassFixture<ApiFactory>
     }
 
     [Fact]
-    public async Task Unknown_and_known_emails_get_identical_failure_responses()
+    public async Task Wrong_password_for_a_known_user_and_unknown_user_give_identical_bodies_and_title()
     {
         var client = factory.CreateClient();
 
-        var unknown = await client.PostJsonAsync("/api/auth/login", new { email = "nobody@test.local", password = "wrong-password" });
-        var known = await client.PostJsonAsync("/api/auth/login", new { email = await factory.CreateUserAsync(Roles.Staff), password = "wrong-password" });
+        var unknown = await client.PostJsonAsync("/api/auth/login", new { username = "ghost", password = "wrong-password" });
+        var wrong = await client.PostJsonAsync("/api/auth/login", new { username = ApiFactory.OwnerUsername, password = "wrong-password" });
+
+        Assert.Equal(HttpStatusCode.Unauthorized, wrong.StatusCode);
+        var unknownBody = await unknown.Content.ReadAsStringAsync();
+        Assert.Contains("Invalid username or password.", unknownBody);
+        Assert.Equal(WithoutTraceId(unknownBody), WithoutTraceId(await wrong.Content.ReadAsStringAsync()));
+    }
+
+    [Fact]
+    public async Task Unknown_and_known_usernames_get_identical_failure_responses()
+    {
+        var client = factory.CreateClient();
+
+        var unknown = await client.PostJsonAsync("/api/auth/login", new { username = "nobody", password = "wrong-password" });
+        var known = await client.PostJsonAsync("/api/auth/login", new { username = await factory.CreateUserAsync(Roles.Staff), password = "wrong-password" });
 
         Assert.Equal(HttpStatusCode.Unauthorized, unknown.StatusCode);
         Assert.Equal(known.StatusCode, unknown.StatusCode);

@@ -15,14 +15,14 @@ public static class IdentitySeeder
                 await roles.CreateAsync(new IdentityRole(role));
         }
 
-        var email = configuration["Seed:OwnerEmail"];
+        var username = configuration["Seed:OwnerUsername"];
         var password = configuration["Seed:OwnerPassword"];
-        if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(password)) return;
+        if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(password)) return;
 
         var users = services.GetRequiredService<UserManager<AppUser>>();
-        if (await users.FindByEmailAsync(email) is not null) return;
+        if (await users.FindByNameAsync(username.Trim()) is not null) return;
 
-        var owner = new AppUser { UserName = email, Email = email, FullName = "Owner", EmailConfirmed = true };
+        var owner = new AppUser { UserName = username.Trim(), FullName = "Owner" };
         var result = await users.CreateAsync(owner, password);
         if (!result.Succeeded)
             throw new InvalidOperationException(

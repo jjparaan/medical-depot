@@ -24,7 +24,7 @@ public sealed class TokenService(IOptions<JwtOptions> options, TimeProvider cloc
             Claims = new Dictionary<string, object>
             {
                 ["sub"] = user.Id,
-                ["email"] = user.Email!,
+                ["username"] = user.UserName!,
                 ["name"] = user.FullName,
                 ["role"] = roles.ToArray(),
             },

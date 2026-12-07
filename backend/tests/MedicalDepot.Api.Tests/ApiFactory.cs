@@ -37,7 +37,7 @@ public sealed class TestClientIpStartupFilter : IStartupFilter
 /// </summary>
 public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
-    public const string OwnerEmail = "owner@test.local";
+    public const string OwnerUsername = "owner";
     public const string Password = "Passw0rd!test";
 
     private readonly string _adminConnectionString =
@@ -69,7 +69,7 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
                 ["Jwt:Key"] = "test-only-signing-key-0123456789-abcdefghij",
                 ["Jwt:Issuer"] = "medical-depot-tests",
                 ["Jwt:Audience"] = "medical-depot-tests",
-                ["Seed:OwnerEmail"] = OwnerEmail,
+                ["Seed:OwnerUsername"] = OwnerUsername,
                 ["Seed:OwnerPassword"] = Password,
                 // The test host runs as Development, whose settings enable demo data; tests arrange their own data.
                 ["Seed:DemoData"] = "false",
@@ -95,19 +95,19 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             return 0;
         });
 
-    /// <summary>Creates a user with the given role directly in the database and returns its email.</summary>
+    /// <summary>Creates a user with the given role directly in the database and returns its username.</summary>
     public async Task<string> CreateUserAsync(string role)
     {
         _ = Server;
         using var scope = Services.CreateScope();
         var users = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
-        var email = $"{role.ToLowerInvariant()}-{Guid.NewGuid():N}@test.local";
-        var user = new AppUser { UserName = email, Email = email, FullName = $"Test {role}" };
+        var username = $"{role.ToLowerInvariant()}-{Guid.NewGuid():N}";
+        var user = new AppUser { UserName = username, FullName = $"Test {role}" };
         var created = await users.CreateAsync(user, Password);
         if (!created.Succeeded)
             throw new InvalidOperationException(string.Join("; ", created.Errors.Select(e => e.Description)));
         await users.AddToRoleAsync(user, role);
-        return email;
+        return username;
     }
 
     /// <summary>
@@ -119,8 +119,8 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         var client = CreateClient();
         if (role is null) return client;
 
-        var email = role == Roles.Owner ? OwnerEmail : await CreateUserAsync(role);
-        var response = await client.PostJsonAsync("/api/auth/login", new { email, password = Password });
+        var username = role == Roles.Owner ? OwnerUsername : await CreateUserAsync(role);
+        var response = await client.PostJsonAsync("/api/auth/login", new { username, password = Password });
         response.EnsureSuccessStatusCode();
         var login = await response.ReadAsAsync<LoginResponse>();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", login.AccessToken);

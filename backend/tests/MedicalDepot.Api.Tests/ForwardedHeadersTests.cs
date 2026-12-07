@@ -19,7 +19,7 @@ public class ForwardedHeadersTests(ApiFactory factory) : IClassFixture<ApiFactor
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, "/api/auth/login")
         {
-            Content = JsonContent.Create(new { email = "nobody@test.local", password = "wrong" }),
+            Content = JsonContent.Create(new { username = "nobody", password = "wrong" }),
         };
         request.Headers.Add("X-Forwarded-For", forwardedFor);
         return (await client.SendAsync(request)).StatusCode;

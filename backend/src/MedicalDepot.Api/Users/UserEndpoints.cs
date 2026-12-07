@@ -6,9 +6,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace MedicalDepot.Api.Users;
 
-public record CreateUserRequest(string Email, string FullName, string Password, string Role);
+public record CreateUserRequest(string Username, string FullName, string Password, string Role);
 
-public record UserDto(string Id, string Email, string FullName, string[] Roles);
+public record UserDto(string Id, string Username, string FullName, string[] Roles);
 
 public static class UserEndpoints
 {
@@ -25,34 +25,34 @@ public static class UserEndpoints
     // One role lookup per user is fine: a shop has tens of accounts, not thousands.
     private static async Task<IResult> List(UserManager<AppUser> users)
     {
-        var all = await users.Users.AsNoTracking().OrderBy(u => u.Email).ToListAsync();
+        var all = await users.Users.AsNoTracking().OrderBy(u => u.UserName).ToListAsync();
         var result = new List<UserDto>();
         foreach (var user in all)
-            result.Add(new UserDto(user.Id, user.Email!, user.FullName, (await users.GetRolesAsync(user)).ToArray()));
+            result.Add(new UserDto(user.Id, user.UserName!, user.FullName, (await users.GetRolesAsync(user)).ToArray()));
         return Results.Ok(result);
     }
 
     private static async Task<IResult> Create(CreateUserRequest request, UserManager<AppUser> users)
     {
         var errors = new ValidationErrors();
-        var email = request.Email?.Trim() ?? "";
+        var username = request.Username?.Trim() ?? "";
         var fullName = request.FullName?.Trim() ?? "";
-        if (email.Length == 0) errors.Add("email", "Email is required.");
+        if (username.Length == 0) errors.Add("username", "Username is required.");
         if (fullName.Length == 0) errors.Add("fullName", "Full name is required.");
         if (string.IsNullOrEmpty(request.Password)) errors.Add("password", "Password is required.");
         if (!AssignableRoles.Contains(request.Role)) errors.Add("role", "Role must be Staff or Investor.");
         if (errors.Any) return errors.ToResult();
 
-        var user = new AppUser { UserName = email, Email = email, FullName = fullName };
+        var user = new AppUser { UserName = username, FullName = fullName };
         var result = await users.CreateAsync(user, request.Password);
         if (!result.Succeeded)
         {
             foreach (var error in result.Errors)
-                errors.Add(error.Code.StartsWith("Password") ? "password" : "email", error.Description);
+                errors.Add(error.Code.StartsWith("Password") ? "password" : "username", error.Description);
             return errors.ToResult();
         }
 
         await users.AddToRoleAsync(user, request.Role);
-        return Results.Created($"/api/admin/users/{user.Id}", new UserDto(user.Id, email, fullName, [request.Role]));
+        return Results.Created($"/api/admin/users/{user.Id}", new UserDto(user.Id, username, fullName, [request.Role]));
     }
 }

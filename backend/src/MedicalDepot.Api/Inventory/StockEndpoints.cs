@@ -60,7 +60,7 @@ public static class StockEndpoints
             QuantityChange = request.QuantityChange,
             Reason = request.Reason,
             Note = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim(),
-            CreatedBy = user.FindFirstValue("name") ?? user.FindFirstValue("email") ?? "unknown",
+            CreatedBy = user.FindFirstValue("name") ?? user.FindFirstValue("username") ?? "unknown",
             CreatedAt = clock.GetUtcNow(),
         };
         db.StockMovements.Add(movement);
