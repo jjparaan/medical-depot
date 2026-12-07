@@ -201,12 +201,12 @@ describe('Edit user dialog', () => {
   })
 
   it.each([
-    [403, 'You are not allowed to change this account.'],
+    [403, 'You cannot change your own account here.'],
     [404, 'This user no longer exists.'],
-    [409, 'That change is not allowed.'],
+    [409, 'That change is not allowed here.'],
   ])('shows an alert for a %i refusal and keeps the dialog open', async (status, message) => {
     const user = userEvent.setup()
-    mockApi({ ...signedIn('Owner'), [USERS]: () => [person({})], [UPDATE]: () => jsonResponse(status, { title: 'Refused' }) })
+    mockApi({ ...signedIn('Owner'), [USERS]: () => [person({})], [UPDATE]: () => jsonResponse(status, { title: status === 404 ? 'Not Found' : message }) })
     renderApp('/admin/users')
 
     const dialog = await openEditor(user)
@@ -315,14 +315,14 @@ describe('Reset password', () => {
 
   it('shows an alert when the reset is refused', async () => {
     const user = userEvent.setup()
-    mockApi({ ...signedIn('Owner'), [USERS]: () => [person({})], [RESET]: () => jsonResponse(403, { title: 'Forbidden' }) })
+    mockApi({ ...signedIn('Owner'), [USERS]: () => [person({})], [RESET]: () => jsonResponse(403, { title: 'Only a SuperAdmin can manage Owner accounts.' }) })
     renderApp('/admin/users')
 
     const dialog = await openEditor(user)
     await user.type(within(dialog).getByLabelText('New password'), 'N3w!password')
     await user.click(within(dialog).getByRole('button', { name: 'Reset password' }))
 
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent('You are not allowed to change this account.')
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Only a SuperAdmin can manage Owner accounts.')
     expect(within(dialog).queryByRole('status')).not.toBeInTheDocument()
   })
 })

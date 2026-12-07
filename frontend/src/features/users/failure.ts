@@ -9,13 +9,14 @@ const refusals: Record<number, string> = {
 }
 
 /**
- * Turns a failed save into field errors plus a form-level message. A 400 is split by `splitErrors`; a 403/404/409 refusal shows the
- * server's explanation (ProblemDetails `detail`) when it sent one, so the person learns which rule they hit.
+ * Turns a failed save into field errors plus a form-level message. A 400 is split by `splitErrors`. A 403 or 409 shows the
+ * server's explanation (the ProblemDetails title, which is the error's message) when it sent one, so the person learns which
+ * rule they hit; a refusal without a body, and a 404, get a plain sentence.
  */
 export function describeFailure(error: unknown, renderedKeys: string[], fallback: string): SplitErrors {
   if (error instanceof ApiError && error.status in refusals) {
-    const detail = (error as ApiError & { detail?: unknown }).detail
-    return { fieldErrors: {}, formMessage: typeof detail === 'string' && detail ? detail : refusals[error.status] }
+    const explained = (error.status === 403 || error.status === 409) && !error.message.startsWith('Request failed')
+    return { fieldErrors: {}, formMessage: explained ? error.message : refusals[error.status] }
   }
   return splitErrors(error, renderedKeys, fallback)
 }
