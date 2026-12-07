@@ -1,0 +1,642 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using MedicalDepot.Api.Auth;
+using MedicalDepot.Api.Data;
+using MedicalDepot.Api.Settings;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace MedicalDepot.Api.Tests;
+
+/// <summary>Shared helpers for the system-settings tests.</summary>
+internal static class SettingsApi
+{
+    public const string Url = "/api/admin/settings";
+
+    public static async Task<List<SystemSettingDto>> ListAsync(HttpClient owner) =>
+        await (await owner.GetAsync(Url)).ReadAsAsync<List<SystemSettingDto>>();
+
+    public static async Task<SystemSettingDto> GetAsync(HttpClient owner, string name) =>
+        (await ListAsync(owner)).Single(s => s.Name == name);
+
+    public static Task<HttpResponseMessage> PutAsync(HttpClient owner, params object[] items) =>
+        owner.PutJsonAsync(Url, new { items });
+
+    public static object Item(Guid id, string? value, string? remarks = null) => new { id, value, remarks };
+
+    /// <summary>Changes one setting's value through the API and returns a handle that puts the previous value back.</summary>
+    public static async Task<IAsyncDisposable> OverrideAsync(HttpClient owner, string name, string value)
+    {
+        var current = await GetAsync(owner, name);
+        var response = await PutAsync(owner, Item(current.Id, value, current.Remarks));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return new Restore(owner, current);
+    }
+
+    private sealed class Restore(HttpClient owner, SystemSettingDto original) : IAsyncDisposable
+    {
+        public async ValueTask DisposeAsync() =>
+            (await PutAsync(owner, Item(original.Id, original.Value, original.Remarks))).EnsureSuccessStatusCode();
+    }
+
+    /// <summary>The validation errors of a 400 response, keyed like the API (e.g. "items[1].value").</summary>
+    public static async Task<Dictionary<string, string[]>> ErrorsAsync(HttpResponseMessage response)
+    {
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        return doc.RootElement.GetProperty("errors").EnumerateObject()
+            .ToDictionary(p => p.Name, p => p.Value.EnumerateArray().Select(e => e.GetString()!).ToArray());
+    }
+}
+
+public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
+{
+    private static string NewName() => "Custom.Setting-" + Guid.NewGuid().ToString("N")[..10];
+
+    private static async Task<SystemSettingDto> CreateAsync(HttpClient owner, string? name = null, string value = "v", string? remarks = null)
+    {
+        var response = await owner.PostJsonAsync(SettingsApi.Url, new { name = name ?? NewName(), value, remarks });
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        return await response.ReadAsAsync<SystemSettingDto>();
+    }
+
+    // ---- authorization ----
+
+    [Fact]
+    public async Task Anonymous_requests_are_unauthorized()
+    {
+        var client = factory.CreateClient();
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(SettingsApi.Url)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await client.PostJsonAsync(SettingsApi.Url, new { name = "A", value = "1" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await client.PutJsonAsync(SettingsApi.Url, new { items = Array.Empty<object>() })).StatusCode);
+    }
+
+    [Theory]
+    [InlineData(Roles.Staff)]
+    [InlineData(Roles.Investor)]
+    public async Task Staff_and_investors_are_forbidden(string role)
+    {
+        var client = await factory.ClientAsync(role);
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(SettingsApi.Url)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await client.PostJsonAsync(SettingsApi.Url, new { name = "A", value = "1" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await client.PutJsonAsync(SettingsApi.Url, new { items = Array.Empty<object>() })).StatusCode);
+    }
+
+    [Fact]
+    public async Task The_owner_can_list_create_and_update()
+    {
+        var owner = await factory.ClientAsync(Roles.Owner);
+
+        Assert.Equal(HttpStatusCode.OK, (await owner.GetAsync(SettingsApi.Url)).StatusCode);
+        var created = await CreateAsync(owner);
+        Assert.Equal(HttpStatusCode.OK, (await SettingsApi.PutAsync(owner, SettingsApi.Item(created.Id, "changed"))).StatusCode);
+    }
+
+    [Fact]
+    public async Task There_is_no_delete_route()
+    {
+        var owner = await factory.ClientAsync(Roles.Owner);
+        var created = await CreateAsync(owner);
+
+        var collection = await owner.DeleteAsync(SettingsApi.Url);
+        var single = await owner.DeleteAsync($"{SettingsApi.Url}/{created.Id}");
+
+        Assert.Contains(collection.StatusCode, new[] { HttpStatusCode.NotFound, HttpStatusCode.MethodNotAllowed });
+        Assert.Contains(single.StatusCode, new[] { HttpStatusCode.NotFound, HttpStatusCode.MethodNotAllowed });
+        Assert.Contains(await SettingsApi.ListAsync(owner), s => s.Id == created.Id);
+    }
+
+    // ---- list ----
+
+    [Fact]
+    public async Task The_list_contains_the_six_built_ins_with_their_defaults_ordered_by_name()
+    {
+        var owner = await factory.ClientAsync(Roles.Owner);
+
+        var list = await SettingsApi.ListAsync(owner);
+
+        foreach (var definition in SettingDefinitions.All)
+        {
+            var row = Assert.Single(list, s => s.Name == definition.Name);
+            Assert.Equal(definition.Remarks, row.Remarks);
+            Assert.True(row.ModifiedOn > DateTimeOffset.UtcNow.AddHours(-1));
+            // The test host seeds the per-visitor limit from RateLimiting:InquiriesPerMinute (1000); the rest are the defaults.
+            var expected = definition.Name == SettingNames.InquiryMaxPerMinutePerVisitor ? "1000" : definition.DefaultValue;
+            Assert.Equal(expected, row.Value);
+        }
+        Assert.Equal(6, SettingDefinitions.All.Count);
+        Assert.Equal(
+            list.Select(s => s.Name.ToUpperInvariant()).OrderBy(n => n, StringComparer.Ordinal),
+            list.Select(s => s.Name.ToUpperInvariant()));
+    }
+
+    [Fact]
+    public void The_built_in_defaults_are_the_documented_ones()
+    {
+        var defaults = SettingDefinitions.All.ToDictionary(d => d.Name, d => (d.DefaultValue, d.Min, d.Max));
+
+        Assert.Equal(("999", 1m, 999m), defaults["Inquiry.MaxQuantityPerLine"]);
+        Assert.Equal(("10", 1m, 1000m), defaults["Inquiry.MaxPerMinutePerVisitor"]);
+        Assert.Equal(("10", 1m, 100m), defaults["Dashboard.LowStockListSize"]);
+        Assert.Equal(("20", 1m, 100m), defaults["Catalog.DefaultPageSize"]);
+        Assert.Equal(("200", 1m, 1000m), defaults["Stock.HistoryRows"]);
+        Assert.Equal(("10000000", 1m, 1_000_000_000m), defaults["Product.MaxRetailPrice"]);
+    }
+
+    // ---- create ----
+
+    [Fact]
+    public async Task Creating_a_setting_returns_201_and_the_new_row()
+    {
+        var owner = await factory.ClientAsync(Roles.Owner);
+        var name = NewName();
+
+        var response = await owner.PostJsonAsync(SettingsApi.Url, new { name = $"  {name}  ", value = "  hello  ", remarks = "  why  " });
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var created = await response.ReadAsAsync<SystemSettingDto>();
+        Assert.Equal(name, created.Name);
+        Assert.Equal("hello", created.Value);
+        Assert.Equal("why", created.Remarks);
+        Assert.NotEqual(Guid.Empty, created.Id);
+        Assert.True(created.ModifiedOn > DateTimeOffset.UtcNow.AddMinutes(-5));
+        Assert.Contains(await SettingsApi.ListAsync(owner), s => s.Id == created.Id && s.Value == "hello");
+    }
+
+    [Fact]
+    public async Task Blank_remarks_are_stored_as_null()
+    {
+        var owner = await factory.ClientAsync(Roles.Owner);
+
+        var created = await CreateAsync(owner, remarks: "   ");
+
+        Assert.Null(created.Remarks);
+    }
+
+    [Fact]
+    public async Task A_name_that_differs_only_by_case_is_a_duplicate()
+    {
+        var owner = await factory.ClientAsync(Roles.Owner);
+        var created = await CreateAsync(owner);
+
+        var response = await owner.PostJsonAsync(SettingsApi.Url, new { name = created.Name.ToUpperInvariant(), value = "x" });
+
+        var errors = await SettingsApi.ErrorsAsync(response);
+        Assert.Contains("already exists", errors["name"][0]);
+    }
+
+    [Fact]
+    public async Task A_built_in_name_is_a_duplicate_in_any_case()
+    {
+        var owner = await factory.ClientAsync(Roles.Owner);
+
+        var response = await owner.PostJsonAsync(SettingsApi.Url, new { name = "inquiry.maxquantityperline", value = "5" });
+
+        Assert.Contains("name", (await SettingsApi.ErrorsAsync(response)).Keys);
+    }
+
+    [Theory]
+    [InlineData("has space")]
+    [InlineData("-leading-dash")]
+    [InlineData(".leading.dot")]
+    [InlineData("_leading_underscore")]
+    [InlineData("semi;colon")]
+    [InlineData("slash/name")]
+    [InlineData("josé")]
+    [InlineData("trailing\nnewline\n")]
+    public async Task A_name_that_does_not_match_the_pattern_is_rejected(string name)
+    {
+        var owner = await factory.ClientAsync(Roles.Owner);
+
+        var response = await owner.PostJsonAsync(SettingsApi.Url, new { name, value = "x" });
+
+        var errors = await SettingsApi.ErrorsAsync(response);
+        Assert.Contains("name", errors.Keys);
+    }
+
+    [Theory]
+    [InlineData("Inquiry.MaxQuantityPerLine2")]
+    [InlineData("a")]
+    [InlineData("9lives")]
+    [InlineData("under_score-dash.dot")]
+    public async Task Valid_names_are_accepted(string name)
+    {
+        var owner = await factory.ClientAsync(Roles.Owner);
+        var unique = $"{name}-{Guid.NewGuid():N}"[..(name.Length + 9)];
+
+        var response = await owner.PostJsonAsync(SettingsApi.Url, new { name = unique, value = "x" });
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Name_value_and_remarks_have_length_limits_and_the_value_is_required()
+    {
+        var owner = await factory.ClientAsync(Roles.Owner);
+
+        var longName = await SettingsApi.ErrorsAsync(await owner.PostJsonAsync(SettingsApi.Url, new { name = new string('a', 101), value = "x" }));
+        var longValue = await SettingsApi.ErrorsAsync(await owner.PostJsonAsync(SettingsApi.Url, new { name = NewName(), value = new string('v', 501) }));
+        var longRemarks = await SettingsApi.ErrorsAsync(await owner.PostJsonAsync(SettingsApi.Url, new { name = NewName(), value = "x", remarks = new string('r', 501) }));
+        var emptyValue = await SettingsApi.ErrorsAsync(await owner.PostJsonAsync(SettingsApi.Url, new { name = NewName(), value = "   " }));
+        var missingName = await SettingsApi.ErrorsAsync(await owner.PostJsonAsync(SettingsApi.Url, new { name = "", value = "x" }));
+
+        Assert.Contains("name", longName.Keys);
+        Assert.Contains("value", longValue.Keys);
+        Assert.Contains("remarks", longRemarks.Keys);
+        Assert.Contains("value", emptyValue.Keys);
+        Assert.Contains("name", missingName.Keys);
+        // Exactly at the limits is fine.
+        var atLimits = await owner.PostJsonAsync(SettingsApi.Url,
+            new { name = new string('b', 100), value = new string('v', 500), remarks = new string('r', 500) });
+        Assert.Equal(HttpStatusCode.Created, atLimits.StatusCode);
+    }
+
+    [Fact]
+    public async Task All_field_errors_are_reported_together()
+    {
+        var owner = await factory.ClientAsync(Roles.Owner);
+
+        var errors = await SettingsApi.ErrorsAsync(await owner.PostJsonAsync(SettingsApi.Url, new { name = "bad name", value = "", remarks = new string('r', 501) }));
+
+        Assert.Equal(new[] { "name", "remarks", "value" }, errors.Keys.OrderBy(k => k));
+    }
+
+    // ---- bulk update ----
+
+    [Fact]
+    public async Task A_bulk_update_changes_value_and_remarks_and_returns_the_full_list()
+    {
+        var owner = await factory.ClientAsync(Roles.Owner);
+        var a = await CreateAsync(owner, value: "a1", remarks: "ra");
+        var b = await CreateAsync(owner, value: "b1");
+
+        var response = await SettingsApi.PutAsync(owner,
+            SettingsApi.Item(a.Id, "  a2  ", "  new remark  "),
+            SettingsApi.Item(b.Id, "b1", "added"));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var list = await response.ReadAsAsync<List<SystemSettingDto>>();
+        Assert.True(list.Count >= 8); // six built-ins plus the custom rows
+        var updatedA = list.Single(s => s.Id == a.Id);
+        Assert.Equal("a2", updatedA.Value);
+        Assert.Equal("new remark", updatedA.Remarks);
+        Assert.Equal(a.Name, updatedA.Name);
+        Assert.Equal("added", list.Single(s => s.Id == b.Id).Remarks);
+    }
+
+    [Fact]
+    public async Task Clearing_the_remarks_stores_null()
+    {
+        var owner = await factory.ClientAsync(Roles.Owner);
+        var a = await CreateAsync(owner, remarks: "something");
+
+        var list = await (await SettingsApi.PutAsync(owner, SettingsApi.Item(a.Id, a.Value, ""))).ReadAsAsync<List<SystemSettingDto>>();
+
+        Assert.Null(list.Single(s => s.Id == a.Id).Remarks);
+    }
+
+    [Fact]
+    public async Task ModifiedOn_moves_only_for_rows_whose_value_or_remarks_changed()
+    {
+        var clock = new MutableClock(new DateTimeOffset(DateTime.UtcNow.Ticks / TimeSpan.TicksPerSecond * TimeSpan.TicksPerSecond, TimeSpan.Zero));
+        using var host = factory.WithWebHostBuilder(b => b.ConfigureServices(s => s.AddSingleton<TimeProvider>(clock)));
+        var owner = await OwnerOnAsync(host);
+        var valueChanged = await CreateAsync(owner, value: "1", remarks: "r");
+        var remarksChanged = await CreateAsync(owner, value: "1", remarks: "r");
+        var untouched = await CreateAsync(owner, value: "1", remarks: "r");
+        var sameAfterTrim = await CreateAsync(owner, value: "1", remarks: "r");
+        clock.Advance(TimeSpan.FromHours(1));
+
+        var response = await SettingsApi.PutAsync(owner,
+            SettingsApi.Item(valueChanged.Id, "2", "r"),
+            SettingsApi.Item(remarksChanged.Id, "1", "r2"),
+            SettingsApi.Item(untouched.Id, "1", "r"),
+            SettingsApi.Item(sameAfterTrim.Id, "  1 ", "  r  "));
+
+        var list = await response.ReadAsAsync<List<SystemSettingDto>>();
+        Assert.Equal(clock.GetUtcNow(), list.Single(s => s.Id == valueChanged.Id).ModifiedOn);
+        Assert.Equal(clock.GetUtcNow(), list.Single(s => s.Id == remarksChanged.Id).ModifiedOn);
+        Assert.Equal(untouched.ModifiedOn, list.Single(s => s.Id == untouched.Id).ModifiedOn);
+        Assert.Equal(sameAfterTrim.ModifiedOn, list.Single(s => s.Id == sameAfterTrim.Id).ModifiedOn);
+        Assert.True(untouched.ModifiedOn < clock.GetUtcNow());
+        // A built-in that was not part of the request keeps its seeded timestamp.
+        Assert.All(list.Where(s => SettingDefinitions.All.Any(d => d.Name == s.Name)), s => Assert.True(s.ModifiedOn < clock.GetUtcNow()));
+    }
+
+    [Fact]
+    public async Task One_invalid_row_saves_nothing()
+    {
+        var owner = await factory.ClientAsync(Roles.Owner);
+        var good = await CreateAsync(owner, value: "keep", remarks: "keep");
+        var bad = await CreateAsync(owner, value: "keep2");
+        var before = await SettingsApi.GetAsync(owner, good.Name);
+
+        var response = await SettingsApi.PutAsync(owner,
+            SettingsApi.Item(good.Id, "changed", "changed"),
+            SettingsApi.Item(bad.Id, "   "));
+
+        var errors = await SettingsApi.ErrorsAsync(response);
+        Assert.Equal(new[] { "items[1].value" }, errors.Keys);
+        var list = await SettingsApi.ListAsync(owner);
+        var after = list.Single(s => s.Id == good.Id);
+        Assert.Equal("keep", after.Value);
+        Assert.Equal("keep", after.Remarks);
+        Assert.Equal(before.ModifiedOn, after.ModifiedOn);
+    }
+
+    [Fact]
+    public async Task Errors_are_keyed_by_the_index_in_the_request_array()
+    {
+        var owner = await factory.ClientAsync(Roles.Owner);
+        var a = await CreateAsync(owner);
+        var b = await CreateAsync(owner);
+        var c = await CreateAsync(owner);
+
+        var errors = await SettingsApi.ErrorsAsync(await SettingsApi.PutAsync(owner,
+            SettingsApi.Item(a.Id, "fine"),
+            SettingsApi.Item(b.Id, "", "ok"),
+            SettingsApi.Item(c.Id, "fine", new string('r', 501)),
+            SettingsApi.Item(Guid.NewGuid(), "x")));
+
+        Assert.Equal(new[] { "items[1].value", "items[2].remarks", "items[3].id" }, errors.Keys.OrderBy(k => k, StringComparer.Ordinal));
+        Assert.Equal("Setting not found.", errors["items[3].id"][0]);
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("1000")]
+    [InlineData("-3")]
+    [InlineData("abc")]
+    [InlineData("1.5")]
+    [InlineData("1e2")]
+    [InlineData("1,5")]
+    public async Task A_built_in_whole_number_setting_rejects_out_of_range_and_non_integer_values(string value)
+    {
+        var owner = await factory.ClientAsync(Roles.Owner);
+        var setting = await SettingsApi.GetAsync(owner, SettingNames.InquiryMaxQuantityPerLine);
+
+        var errors = await SettingsApi.ErrorsAsync(await SettingsApi.PutAsync(owner, SettingsApi.Item(setting.Id, value)));
+
+        Assert.Equal("Enter a whole number from 1 to 999.", errors["items[0].value"][0]);
+        Assert.Equal(setting.Value, (await SettingsApi.GetAsync(owner, setting.Name)).Value);
+    }
+
+    [Fact]
+    public async Task A_built_in_message_states_its_own_range()
+    {
+        var owner = await factory.ClientAsync(Roles.Owner);
+        var perMinute = await SettingsApi.GetAsync(owner, SettingNames.InquiryMaxPerMinutePerVisitor);
+
+        var errors = await SettingsApi.ErrorsAsync(await SettingsApi.PutAsync(owner, SettingsApi.Item(perMinute.Id, "1001")));
+
+        Assert.Equal("Enter a whole number from 1 to 1,000.", errors["items[0].value"][0]);
+    }
+
+    [Theory]
+    [InlineData("0.99")]
+    [InlineData("1000000001")]
+    [InlineData("abc")]
+    [InlineData("1,000")]
+    public async Task A_built_in_decimal_setting_rejects_out_of_range_and_unparsable_values(string value)
+    {
+        var owner = await factory.ClientAsync(Roles.Owner);
+        var setting = await SettingsApi.GetAsync(owner, SettingNames.ProductMaxRetailPrice);
+
+        var errors = await SettingsApi.ErrorsAsync(await SettingsApi.PutAsync(owner, SettingsApi.Item(setting.Id, value)));
+
+        Assert.Equal("Enter a number from 1 to 1,000,000,000.", errors["items[0].value"][0]);
+    }
+
+    [Fact]
+    public async Task Built_in_values_are_stored_in_canonical_form()
+    {
+        var owner = await factory.ClientAsync(Roles.Owner);
+        await using var whole = await SettingsApi.OverrideAsync(owner, SettingNames.DashboardLowStockListSize, "007");
+        await using var price = await SettingsApi.OverrideAsync(owner, SettingNames.ProductMaxRetailPrice, "2500.50");
+
+        Assert.Equal("7", (await SettingsApi.GetAsync(owner, SettingNames.DashboardLowStockListSize)).Value);
+        Assert.Equal("2500.50", (await SettingsApi.GetAsync(owner, SettingNames.ProductMaxRetailPrice)).Value);
+    }
+
+    [Fact]
+    public async Task Custom_settings_accept_any_text()
+    {
+        var owner = await factory.ClientAsync(Roles.Owner);
+        var setting = await CreateAsync(owner, value: "1");
+
+        var response = await SettingsApi.PutAsync(owner, SettingsApi.Item(setting.Id, "not a number, 0, -5, or anything"));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task An_unknown_or_missing_id_is_reported_on_that_item()
+    {
+        var owner = await factory.ClientAsync(Roles.Owner);
+        var known = await CreateAsync(owner);
+
+        var unknown = await SettingsApi.ErrorsAsync(await SettingsApi.PutAsync(owner, SettingsApi.Item(Guid.NewGuid(), "x")));
+        var missing = await SettingsApi.ErrorsAsync(await SettingsApi.PutAsync(owner, new { value = "x" }));
+        var empty = await SettingsApi.ErrorsAsync(await SettingsApi.PutAsync(owner, SettingsApi.Item(Guid.Empty, "x")));
+        var nullItem = await SettingsApi.ErrorsAsync(await owner.PutAsync(SettingsApi.Url,
+            JsonContent.Create(new { items = new object?[] { new { id = known.Id, value = "y" }, null } })));
+
+        Assert.Equal("Setting not found.", unknown["items[0].id"][0]);
+        Assert.Contains("items[0].id", missing.Keys);
+        Assert.Contains("items[0].id", empty.Keys);
+        Assert.Contains("items[1].id", nullItem.Keys);
+        // The valid first row of the last request was not saved either.
+        Assert.Equal(known.Value, (await SettingsApi.GetAsync(owner, known.Name)).Value);
+    }
+
+    [Fact]
+    public async Task Duplicate_ids_are_rejected_on_the_repeat()
+    {
+        var owner = await factory.ClientAsync(Roles.Owner);
+        var a = await CreateAsync(owner, value: "keep");
+
+        var errors = await SettingsApi.ErrorsAsync(await SettingsApi.PutAsync(owner,
+            SettingsApi.Item(a.Id, "one"),
+            SettingsApi.Item(a.Id, "two")));
+
+        Assert.Equal(new[] { "items[1].id" }, errors.Keys);
+        Assert.Equal("keep", (await SettingsApi.GetAsync(owner, a.Name)).Value);
+    }
+
+    [Fact]
+    public async Task Empty_or_missing_items_is_an_items_error()
+    {
+        var owner = await factory.ClientAsync(Roles.Owner);
+
+        var empty = await SettingsApi.ErrorsAsync(await owner.PutJsonAsync(SettingsApi.Url, new { items = Array.Empty<object>() }));
+        var missing = await SettingsApi.ErrorsAsync(await owner.PutJsonAsync(SettingsApi.Url, new { }));
+        var nullItems = await SettingsApi.ErrorsAsync(await owner.PutAsync(SettingsApi.Url, JsonContent.Create(new { items = (object?)null })));
+
+        Assert.Contains("items", empty.Keys);
+        Assert.Contains("items", missing.Keys);
+        Assert.Contains("items", nullItems.Keys);
+    }
+
+    [Fact]
+    public async Task The_name_cannot_be_changed_through_a_bulk_update()
+    {
+        var owner = await factory.ClientAsync(Roles.Owner);
+        var a = await CreateAsync(owner);
+
+        var list = await (await owner.PutJsonAsync(SettingsApi.Url, new { items = new[] { new { id = a.Id, name = "Renamed", value = "v2" } } }))
+            .ReadAsAsync<List<SystemSettingDto>>();
+
+        var row = list.Single(s => s.Id == a.Id);
+        Assert.Equal(a.Name, row.Name);
+        Assert.Equal("v2", row.Value);
+    }
+
+    // ---- seeding ----
+
+    [Fact]
+    public async Task Seeding_again_does_not_overwrite_an_edited_value_but_restores_a_missing_built_in()
+    {
+        var owner = await factory.ClientAsync(Roles.Owner);
+        var setting = await SettingsApi.GetAsync(owner, SettingNames.StockHistoryRows);
+        await using var edited = await SettingsApi.OverrideAsync(owner, SettingNames.StockHistoryRows, "50");
+        var config = factory.Services.GetRequiredService<IConfiguration>();
+
+        await SeedAsync(config);
+        await SeedAsync(config);
+
+        var after = await SettingsApi.ListAsync(owner);
+        Assert.Equal("50", after.Single(s => s.Name == SettingNames.StockHistoryRows).Value);
+        Assert.Equal(setting.Id, after.Single(s => s.Name == SettingNames.StockHistoryRows).Id);
+        Assert.Equal(SettingDefinitions.All.Count, after.Count(s => SettingDefinitions.All.Any(d => d.Name == s.Name)));
+
+        // A built-in that is missing is inserted again, with its default value; the others are untouched.
+        await factory.WithDbAsync(async db =>
+            await db.SystemSettings.Where(s => s.NormalizedName == "DASHBOARD.LOWSTOCKLISTSIZE").ExecuteDeleteAsync());
+        await SeedAsync(config);
+        var reseeded = await SettingsApi.GetAsync(owner, SettingNames.DashboardLowStockListSize);
+        Assert.Equal("10", reseeded.Value);
+        Assert.Equal("50", (await SettingsApi.GetAsync(owner, SettingNames.StockHistoryRows)).Value);
+    }
+
+    private async Task SeedAsync(IConfiguration config)
+    {
+        _ = factory.Server;
+        using var scope = factory.Services.CreateScope();
+        await SystemSettingsSeeder.SeedAsync(scope.ServiceProvider, config);
+    }
+
+    internal static async Task<HttpClient> OwnerOnAsync(WebApplicationFactory<Program> host)
+    {
+        var client = host.CreateClient();
+        var response = await client.PostJsonAsync("/api/auth/login", new { username = ApiFactory.OwnerUsername, password = ApiFactory.Password });
+        response.EnsureSuccessStatusCode();
+        var login = await response.ReadAsAsync<LoginResponse>();
+        client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", login.AccessToken);
+        return client;
+    }
+}
+
+/// <summary>A clock that only moves when a test says so. It starts at the real time so issued JWTs stay valid.</summary>
+internal sealed class MutableClock(DateTimeOffset start) : TimeProvider
+{
+    private DateTimeOffset _now = start;
+    public void Advance(TimeSpan by) => _now += by;
+    public override DateTimeOffset GetUtcNow() => _now;
+}
+
+public class SystemSettingsSeederConfigTests(ApiFactory factory) : IClassFixture<ApiFactory>
+{
+    [Fact]
+    public async Task The_configured_inquiry_rate_limit_only_supplies_the_initial_value()
+    {
+        // ApiFactory configures RateLimiting:InquiriesPerMinute=1000, which became the seeded value.
+        var owner = await factory.ClientAsync(Roles.Owner);
+        Assert.Equal("1000", (await SettingsApi.GetAsync(owner, SettingNames.InquiryMaxPerMinutePerVisitor)).Value);
+
+        // A different configured value does not overwrite it on the next start...
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["RateLimiting:InquiriesPerMinute"] = "7" }).Build();
+        using (var scope = factory.Services.CreateScope())
+            await SystemSettingsSeeder.SeedAsync(scope.ServiceProvider, config);
+        Assert.Equal("1000", (await SettingsApi.GetAsync(owner, SettingNames.InquiryMaxPerMinutePerVisitor)).Value);
+
+        // ...but is used when the row does not exist yet (out-of-range values are clamped).
+        await factory.WithDbAsync(db => db.SystemSettings.Where(s => s.NormalizedName == "INQUIRY.MAXPERMINUTEPERVISITOR").ExecuteDeleteAsync());
+        using (var scope = factory.Services.CreateScope())
+            await SystemSettingsSeeder.SeedAsync(scope.ServiceProvider, config);
+        Assert.Equal("7", (await SettingsApi.GetAsync(owner, SettingNames.InquiryMaxPerMinutePerVisitor)).Value);
+
+        await factory.WithDbAsync(db => db.SystemSettings.Where(s => s.NormalizedName == "INQUIRY.MAXPERMINUTEPERVISITOR").ExecuteDeleteAsync());
+        var huge = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["RateLimiting:InquiriesPerMinute"] = "99999" }).Build();
+        using (var scope = factory.Services.CreateScope())
+            await SystemSettingsSeeder.SeedAsync(scope.ServiceProvider, huge);
+        Assert.Equal("1000", (await SettingsApi.GetAsync(owner, SettingNames.InquiryMaxPerMinutePerVisitor)).Value);
+    }
+}
+
+public class SystemSettingsCacheTests(ApiFactory factory) : IClassFixture<ApiFactory>
+{
+    [Fact]
+    public async Task An_invalid_stored_value_falls_back_to_the_built_in_default_without_throwing()
+    {
+        _ = factory.Server;
+        var cache = factory.Services.GetRequiredService<SystemSettingsCache>();
+        async Task SetRawAsync(string name, string value)
+        {
+            await factory.WithDbAsync(async db =>
+            {
+                await db.SystemSettings.Where(s => s.NormalizedName == name.ToUpperInvariant())
+                    .ExecuteUpdateAsync(u => u.SetProperty(s => s.Value, value));
+                await cache.RefreshAsync(db);
+            });
+        }
+
+        await SetRawAsync(SettingNames.CatalogDefaultPageSize, "abc");
+        Assert.Equal(20, cache.GetInt(SettingNames.CatalogDefaultPageSize));
+        await SetRawAsync(SettingNames.CatalogDefaultPageSize, "0");
+        Assert.Equal(20, cache.GetInt(SettingNames.CatalogDefaultPageSize));
+        await SetRawAsync(SettingNames.CatalogDefaultPageSize, "101");
+        Assert.Equal(20, cache.GetInt(SettingNames.CatalogDefaultPageSize));
+        await SetRawAsync(SettingNames.CatalogDefaultPageSize, "30");
+        Assert.Equal(30, cache.GetInt(SettingNames.CatalogDefaultPageSize));
+
+        await SetRawAsync(SettingNames.ProductMaxRetailPrice, "lots");
+        Assert.Equal(10_000_000m, cache.GetDecimal(SettingNames.ProductMaxRetailPrice));
+        await SetRawAsync(SettingNames.ProductMaxRetailPrice, "250.75");
+        Assert.Equal(250.75m, cache.GetDecimal(SettingNames.ProductMaxRetailPrice));
+    }
+
+    [Fact]
+    public void A_missing_row_gives_the_default_and_an_unknown_name_is_a_programming_error()
+    {
+        var cache = new SystemSettingsCache(); // never loaded: nothing is stored yet
+
+        Assert.Equal(999, cache.GetInt(SettingNames.InquiryMaxQuantityPerLine));
+        Assert.Equal(10_000_000m, cache.GetDecimal(SettingNames.ProductMaxRetailPrice));
+        Assert.Throws<ArgumentException>(() => cache.GetInt("Not.ABuiltIn"));
+        Assert.Throws<ArgumentException>(() => cache.GetDecimal(SettingNames.StockHistoryRows)); // wrong type
+    }
+
+    [Fact]
+    public async Task The_cache_is_refreshed_after_every_write()
+    {
+        var owner = await factory.ClientAsync(Roles.Owner);
+        var cache = factory.Services.GetRequiredService<SystemSettingsCache>();
+        var before = cache.GetInt(SettingNames.StockHistoryRows);
+
+        await using (await SettingsApi.OverrideAsync(owner, SettingNames.StockHistoryRows, "123"))
+            Assert.Equal(123, cache.GetInt(SettingNames.StockHistoryRows));
+
+        Assert.Equal(before, cache.GetInt(SettingNames.StockHistoryRows));
+    }
+}

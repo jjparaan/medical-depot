@@ -4,6 +4,7 @@ using MedicalDepot.Api.Auth;
 using MedicalDepot.Api.Catalog;
 using MedicalDepot.Api.Common;
 using MedicalDepot.Api.Inquiries;
+using MedicalDepot.Api.Settings;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
 
@@ -192,12 +193,13 @@ public class InquiryTests(ApiFactory factory) : IClassFixture<ApiFactory>
     public async Task Submissions_are_rate_limited_per_client_ip()
     {
         var (_, product) = await ArrangeAsync();
-        using var limited = factory.WithWebHostBuilder(builder => builder.ConfigureAppConfiguration((_, config) =>
-            config.AddInMemoryCollection(new Dictionary<string, string?> { ["RateLimiting:InquiriesPerMinute"] = "2" })));
+        // The limit is the Inquiry.MaxPerMinutePerVisitor system setting (the config key only seeds its first value).
+        var owner = await factory.ClientAsync(Roles.Owner);
+        await using var _ = await SettingsApi.OverrideAsync(owner, SettingNames.InquiryMaxPerMinutePerVisitor, "2");
 
         async Task<HttpStatusCode> SubmitAsync(string ip)
         {
-            var client = limited.CreateClient();
+            var client = factory.CreateClient();
             client.DefaultRequestHeaders.Add(TestClientIpStartupFilter.Header, ip);
             return (await client.PostJsonAsync("/api/inquiries", Valid((product.Id, 1)))).StatusCode;
         }

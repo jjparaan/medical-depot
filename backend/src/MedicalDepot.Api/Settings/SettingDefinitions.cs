@@ -1,0 +1,85 @@
+using System.Globalization;
+
+namespace MedicalDepot.Api.Settings;
+
+/// <summary>Names of the built-in settings (the ones the code actually reads).</summary>
+public static class SettingNames
+{
+    public const string InquiryMaxQuantityPerLine = "Inquiry.MaxQuantityPerLine";
+    public const string InquiryMaxPerMinutePerVisitor = "Inquiry.MaxPerMinutePerVisitor";
+    public const string DashboardLowStockListSize = "Dashboard.LowStockListSize";
+    public const string CatalogDefaultPageSize = "Catalog.DefaultPageSize";
+    public const string StockHistoryRows = "Stock.HistoryRows";
+    public const string ProductMaxRetailPrice = "Product.MaxRetailPrice";
+}
+
+public enum SettingKind
+{
+    Integer,
+    Decimal,
+}
+
+/// <summary>A built-in setting: its default, its type, the range a value must fall in and the remarks it is seeded with.</summary>
+public sealed record SettingDefinition(
+    string Name, string DefaultValue, SettingKind Kind, decimal Min, decimal Max, string Remarks)
+{
+    /// <summary>The message shown when a value is not a number in range, e.g. "Enter a whole number from 1 to 999."</summary>
+    public string RangeMessage =>
+        $"Enter {(Kind == SettingKind.Integer ? "a whole number" : "a number")} from {Format(Min)} to {Format(Max)}.";
+
+    /// <summary>
+    /// Parses <paramref name="value"/> in the invariant culture and checks the range. On success returns the canonical
+    /// text to store (e.g. "010" becomes "10"); otherwise <paramref name="error"/> says what is wrong.
+    /// </summary>
+    public bool TryNormalize(string value, out string canonical, out string? error)
+    {
+        canonical = value;
+        error = null;
+        if (Kind == SettingKind.Integer)
+        {
+            if (int.TryParse(value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var whole)
+                && whole >= Min && whole <= Max)
+            {
+                canonical = whole.ToString(CultureInfo.InvariantCulture);
+                return true;
+            }
+        }
+        else if (decimal.TryParse(value, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var number)
+                 && number >= Min && number <= Max)
+        {
+            canonical = number.ToString(CultureInfo.InvariantCulture);
+            return true;
+        }
+
+        error = RangeMessage;
+        return false;
+    }
+
+    private static string Format(decimal value) => value.ToString("N0", CultureInfo.InvariantCulture);
+}
+
+/// <summary>The built-in settings registry. <see cref="SystemSettingsSeeder"/> inserts any that are missing at startup.</summary>
+public static class SettingDefinitions
+{
+    public static readonly IReadOnlyList<SettingDefinition> All =
+    [
+        new(SettingNames.InquiryMaxQuantityPerLine, "999", SettingKind.Integer, 1, 999,
+            "Most units of one product allowed on a single inquiry."),
+        new(SettingNames.InquiryMaxPerMinutePerVisitor, "10", SettingKind.Integer, 1, 1000,
+            "Inquiries one visitor (IP address) may send per minute. Applies to new visitors and after a quiet minute."),
+        new(SettingNames.DashboardLowStockListSize, "10", SettingKind.Integer, 1, 100,
+            "How many low-stock products the dashboard lists."),
+        new(SettingNames.CatalogDefaultPageSize, "20", SettingKind.Integer, 1, 100,
+            "Products per page on the shop and in Products when the client does not ask for a size."),
+        new(SettingNames.StockHistoryRows, "200", SettingKind.Integer, 1, 1000,
+            "How many recent stock movements the stock panel shows per product."),
+        new(SettingNames.ProductMaxRetailPrice, "10000000", SettingKind.Decimal, 1, 1_000_000_000,
+            "Highest retail/cost price (PHP) accepted when saving a product."),
+    ];
+
+    private static readonly Dictionary<string, SettingDefinition> ByName =
+        All.ToDictionary(d => SystemSetting.Normalize(d.Name));
+
+    /// <summary>Finds a built-in by name, ignoring case.</summary>
+    public static SettingDefinition? Find(string name) => ByName.GetValueOrDefault(SystemSetting.Normalize(name));
+}

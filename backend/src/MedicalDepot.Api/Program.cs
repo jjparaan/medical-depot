@@ -7,6 +7,7 @@ using MedicalDepot.Api.Dashboard;
 using MedicalDepot.Api.Data;
 using MedicalDepot.Api.Inquiries;
 using MedicalDepot.Api.Inventory;
+using MedicalDepot.Api.Settings;
 using MedicalDepot.Api.Users;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
@@ -18,6 +19,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddDbContext<AppDbContext>((sp, options) =>
     options.UseNpgsql(sp.GetRequiredService<IConfiguration>().GetConnectionString("Default")));
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<SystemSettingsCache>();
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddMedicalDepotAuth();
 
@@ -39,14 +41,20 @@ builder.Services.Configure<ForwardedHeadersOptions>(o =>
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    options.AddPolicy(InquiryEndpoints.RateLimitPolicy, context => PerClientFixedWindow(context, "RateLimiting:InquiriesPerMinute", 10));
-    options.AddPolicy(AuthEndpoints.LoginRateLimitPolicy, context => PerClientFixedWindow(context, "RateLimiting:LoginPerMinute", 10));
+    // The inquiry limit is a system setting (read from the in-memory cache per request); the login limit stays on configuration.
+    options.AddPolicy(InquiryEndpoints.RateLimitPolicy, context => PerClientFixedWindow(
+        context,
+        context.RequestServices.GetRequiredService<SystemSettingsCache>().GetInt(SettingNames.InquiryMaxPerMinutePerVisitor)));
+    options.AddPolicy(AuthEndpoints.LoginRateLimitPolicy, context => PerClientFixedWindow(
+        context,
+        context.RequestServices.GetRequiredService<IConfiguration>().GetValue("RateLimiting:LoginPerMinute", 10)));
 });
 
-static RateLimitPartition<string> PerClientFixedWindow(HttpContext context, string configKey, int defaultLimit)
+// The limit is read per request, but a client's limiter is created on its first request and keeps that limit until it
+// goes idle, so a changed limit applies to new clients and after a quiet minute.
+static RateLimitPartition<string> PerClientFixedWindow(HttpContext context, int limit)
 {
-    // Read per request so the limit can be changed through configuration (and overridden in tests).
-    var permitLimit = Math.Max(1, context.RequestServices.GetRequiredService<IConfiguration>().GetValue(configKey, defaultLimit));
+    var permitLimit = Math.Max(1, limit);
     return RateLimitPartition.GetFixedWindowLimiter(
         context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = permitLimit, Window = TimeSpan.FromMinutes(1) });
@@ -63,6 +71,11 @@ if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
 using (var scope = app.Services.CreateScope())
 {
     await IdentitySeeder.SeedAsync(scope.ServiceProvider, app.Configuration);
+}
+
+using (var scope = app.Services.CreateScope())
+{
+    await SystemSettingsSeeder.SeedAsync(scope.ServiceProvider, app.Configuration);
 }
 
 if (app.Configuration.GetValue<bool>("Seed:DemoData"))
@@ -86,6 +99,7 @@ app.UseAuthorization();
 app.MapGet("/api/health", () => Results.Ok(new { status = "ok" }));
 app.MapAuth();
 app.MapUsers();
+app.MapSystemSettings();
 app.MapAdminCatalog();
 app.MapStock();
 app.MapPublicCatalog();

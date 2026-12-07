@@ -2,6 +2,7 @@ using System.Net.Mail;
 using MedicalDepot.Api.Auth;
 using MedicalDepot.Api.Common;
 using MedicalDepot.Api.Data;
+using MedicalDepot.Api.Settings;
 using Microsoft.EntityFrameworkCore;
 
 namespace MedicalDepot.Api.Inquiries;
@@ -40,9 +41,12 @@ public static class InquiryEndpoints
         return app;
     }
 
-    private static async Task<IResult> Create(CreateInquiryRequest request, AppDbContext db, TimeProvider clock)
+    private static async Task<IResult> Create(
+        CreateInquiryRequest request, AppDbContext db, TimeProvider clock, SystemSettingsCache settings)
     {
         var errors = new ValidationErrors();
+        var maxQuantity = settings.GetInt(SettingNames.InquiryMaxQuantityPerLine);
+        var quantityMessage = $"Quantity must be between 1 and {maxQuantity} for each product.";
 
         var name = request.CustomerName?.Trim() ?? "";
         if (name.Length == 0) errors.Add("customerName", "Name is required.");
@@ -62,7 +66,7 @@ public static class InquiryEndpoints
         if (rawItems.Count == 0) errors.Add("items", "Add at least one product.");
         else if (rawItems.Count > 50) errors.Add("items", "An inquiry can include at most 50 products.");
         else if (rawItems.Any(i => i is null)) errors.Add("items", "Each item must be a product with a quantity.");
-        else if (rawItems.Any(i => i.Quantity is < 1 or > 999)) errors.Add("items", "Quantity must be between 1 and 999 for each product.");
+        else if (rawItems.Any(i => i.Quantity < 1 || i.Quantity > maxQuantity)) errors.Add("items", quantityMessage);
 
         if (errors.Any) return errors.ToResult();
 
@@ -70,8 +74,8 @@ public static class InquiryEndpoints
             .GroupBy(i => i.ProductId)
             .Select(g => (ProductId: g.Key, Quantity: g.Sum(i => i.Quantity)))
             .ToList();
-        if (lines.Any(l => l.Quantity > 999))
-            return errors.Add("items", "Quantity must be between 1 and 999 for each product.").ToResult();
+        if (lines.Any(l => l.Quantity > maxQuantity))
+            return errors.Add("items", quantityMessage).ToResult();
 
         var ids = lines.Select(l => l.ProductId).ToList();
         var products = await db.Products.AsNoTracking()

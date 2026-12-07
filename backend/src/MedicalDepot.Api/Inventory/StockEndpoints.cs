@@ -2,6 +2,7 @@ using System.Security.Claims;
 using MedicalDepot.Api.Auth;
 using MedicalDepot.Api.Common;
 using MedicalDepot.Api.Data;
+using MedicalDepot.Api.Settings;
 using Microsoft.EntityFrameworkCore;
 
 namespace MedicalDepot.Api.Inventory;
@@ -22,14 +23,14 @@ public static class StockEndpoints
         return app;
     }
 
-    private static async Task<IResult> List(Guid productId, AppDbContext db)
+    private static async Task<IResult> List(Guid productId, AppDbContext db, SystemSettingsCache settings)
     {
         if (!await db.Products.AnyAsync(p => p.Id == productId)) return Results.NotFound();
 
         var movements = await db.StockMovements.AsNoTracking()
             .Where(m => m.ProductId == productId)
             .OrderByDescending(m => m.CreatedAt).ThenByDescending(m => m.Id)
-            .Take(200)
+            .Take(settings.GetInt(SettingNames.StockHistoryRows))
             .Select(m => new StockMovementDto(m.Id, m.QuantityChange, m.Reason, m.Note, m.CreatedBy, m.CreatedAt))
             .ToListAsync();
         return Results.Ok(movements);

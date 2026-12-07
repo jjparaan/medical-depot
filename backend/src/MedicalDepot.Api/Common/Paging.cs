@@ -10,4 +10,8 @@ public static class Paging
         var size = Math.Clamp(pageSize, 1, max);
         return (Math.Clamp(page, 1, int.MaxValue / size), size);
     }
+
+    /// <summary>As above, but a client that did not ask for a size (<paramref name="pageSize"/> is null) gets <paramref name="defaultPageSize"/>.</summary>
+    public static (int Page, int PageSize) Normalize(int page, int? pageSize, int defaultPageSize, int max = 100) =>
+        Normalize(page, pageSize ?? defaultPageSize, max);
 }

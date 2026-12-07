@@ -1,6 +1,7 @@
 using MedicalDepot.Api.Auth;
 using MedicalDepot.Api.Common;
 using MedicalDepot.Api.Data;
+using MedicalDepot.Api.Settings;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -48,8 +49,6 @@ public record AdminProductDto(
 
 public static class AdminCatalogEndpoints
 {
-    private const decimal MaxPrice = 10_000_000m;
-
     public static IEndpointRouteBuilder MapAdminCatalog(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/admin").RequireAuthorization(Policies.StaffAccess);
@@ -98,9 +97,9 @@ public static class AdminCatalogEndpoints
     // ---- products ----
 
     private static async Task<IResult> ListProducts(
-        AppDbContext db, string? search, Guid? categoryId, bool lowStockOnly = false, int page = 1, int pageSize = 20)
+        AppDbContext db, SystemSettingsCache settings, string? search, Guid? categoryId, bool lowStockOnly = false, int page = 1, int? pageSize = null)
     {
-        (page, pageSize) = Paging.Normalize(page, pageSize);
+        (page, var size) = Paging.Normalize(page, pageSize, settings.GetInt(SettingNames.CatalogDefaultPageSize));
 
         var query = db.Products.AsNoTracking().AsQueryable();
         if (!string.IsNullOrWhiteSpace(search))
@@ -117,17 +116,18 @@ public static class AdminCatalogEndpoints
 
         var total = await query.CountAsync();
         var items = await ProjectAdmin(db,
-                query.OrderBy(p => p.Name).ThenBy(p => p.Id).Skip((page - 1) * pageSize).Take(pageSize))
+                query.OrderBy(p => p.Name).ThenBy(p => p.Id).Skip((page - 1) * size).Take(size))
             .ToListAsync();
-        return Results.Ok(new PagedResult<AdminProductDto>(items, total, page, pageSize));
+        return Results.Ok(new PagedResult<AdminProductDto>(items, total, page, size));
     }
 
     private static async Task<IResult> GetProduct(Guid id, AppDbContext db) =>
         await LoadAsync(db, id) is { } dto ? Results.Ok(dto) : Results.NotFound();
 
-    private static async Task<IResult> CreateProduct(ProductRequest request, AppDbContext db, TimeProvider clock)
+    private static async Task<IResult> CreateProduct(
+        ProductRequest request, AppDbContext db, TimeProvider clock, SystemSettingsCache settings)
     {
-        var errors = await ValidateAsync(request, db, existingId: null);
+        var errors = await ValidateAsync(request, db, existingId: null, settings.GetDecimal(SettingNames.ProductMaxRetailPrice));
         if (errors.Any) return errors.ToResult();
 
         var now = clock.GetUtcNow();
@@ -166,12 +166,13 @@ public static class AdminCatalogEndpoints
         return Slugger.Unique(name, taken.ToHashSet());
     }
 
-    private static async Task<IResult> UpdateProduct(Guid id, ProductRequest request, AppDbContext db, TimeProvider clock)
+    private static async Task<IResult> UpdateProduct(
+        Guid id, ProductRequest request, AppDbContext db, TimeProvider clock, SystemSettingsCache settings)
     {
         var product = await db.Products.FirstOrDefaultAsync(p => p.Id == id);
         if (product is null) return Results.NotFound();
 
-        var errors = await ValidateAsync(request, db, existingId: id);
+        var errors = await ValidateAsync(request, db, existingId: id, settings.GetDecimal(SettingNames.ProductMaxRetailPrice));
         if (errors.Any) return errors.ToResult();
 
         Apply(product, request); // the slug is deliberately left untouched so public links keep working
@@ -224,7 +225,8 @@ public static class AdminCatalogEndpoints
 
     private static string? NullIfBlank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
-    private static async Task<ValidationErrors> ValidateAsync(ProductRequest request, AppDbContext db, Guid? existingId)
+    private static async Task<ValidationErrors> ValidateAsync(
+        ProductRequest request, AppDbContext db, Guid? existingId, decimal maxPrice)
     {
         var errors = new ValidationErrors();
 
@@ -246,8 +248,10 @@ public static class AdminCatalogEndpoints
         if (request.Manufacturer?.Length > 200) errors.Add("manufacturer", "Manufacturer must be 200 characters or fewer.");
         if (request.Description?.Length > 4000) errors.Add("description", "Description must be 4000 characters or fewer.");
 
-        if (request.Price < 0 || request.Price > MaxPrice) errors.Add("price", "Price must be between 0 and 10,000,000.");
-        if (request.CostPrice < 0 || request.CostPrice > MaxPrice) errors.Add("costPrice", "Cost price must be between 0 and 10,000,000.");
+        // The ceiling is the Product.MaxRetailPrice system setting; it applies to the cost price too.
+        var maxText = maxPrice.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
+        if (request.Price < 0 || request.Price > maxPrice) errors.Add("price", $"Price must be between 0 and {maxText}.");
+        if (request.CostPrice < 0 || request.CostPrice > maxPrice) errors.Add("costPrice", $"Cost price must be between 0 and {maxText}.");
         if (request.ReorderLevel < 0) errors.Add("reorderLevel", "Reorder level cannot be negative.");
 
         if (!Enum.IsDefined(request.ProductType)) errors.Add("productType", "Product type is invalid.");

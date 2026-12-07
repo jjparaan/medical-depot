@@ -1,5 +1,6 @@
 using MedicalDepot.Api.Common;
 using MedicalDepot.Api.Data;
+using MedicalDepot.Api.Settings;
 using Microsoft.EntityFrameworkCore;
 
 namespace MedicalDepot.Api.Catalog;
@@ -41,9 +42,10 @@ public static class PublicCatalogEndpoints
             .ToListAsync());
 
     private static async Task<IResult> ListProducts(
-        AppDbContext db, string? search, Guid? categoryId, ProductType? type, int page = 1, int pageSize = 12)
+        AppDbContext db, SystemSettingsCache settings, string? search, Guid? categoryId, ProductType? type, int page = 1, int? pageSize = null)
     {
-        (page, pageSize) = Paging.Normalize(page, pageSize, max: 48);
+        // The public list is capped at 48 per page even when the default-page-size setting is higher.
+        (page, var size) = Paging.Normalize(page, pageSize, settings.GetInt(SettingNames.CatalogDefaultPageSize), max: 48);
 
         var query = db.Products.AsNoTracking().Where(p => p.IsPublished);
         if (!string.IsNullOrWhiteSpace(search))
@@ -58,9 +60,9 @@ public static class PublicCatalogEndpoints
 
         var total = await query.CountAsync();
         var items = await Project(db,
-                query.OrderBy(p => p.Name).ThenBy(p => p.Id).Skip((page - 1) * pageSize).Take(pageSize))
+                query.OrderBy(p => p.Name).ThenBy(p => p.Id).Skip((page - 1) * size).Take(size))
             .ToListAsync();
-        return Results.Ok(new PagedResult<CatalogProductDto>(items, total, page, pageSize));
+        return Results.Ok(new PagedResult<CatalogProductDto>(items, total, page, size));
     }
 
     private static async Task<IResult> GetProduct(string slug, AppDbContext db)

@@ -1,6 +1,7 @@
 using MedicalDepot.Api.Catalog;
 using MedicalDepot.Api.Inquiries;
 using MedicalDepot.Api.Inventory;
+using MedicalDepot.Api.Settings;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
@@ -12,6 +13,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public DbSet<Product> Products => Set<Product>();
     public DbSet<StockMovement> StockMovements => Set<StockMovement>();
     public DbSet<Inquiry> Inquiries => Set<Inquiry>();
+    public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -62,6 +64,15 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             e.Property(i => i.Status).HasConversion<string>().HasMaxLength(20);
             e.HasIndex(i => new { i.Status, i.CreatedAt });
             e.HasMany(i => i.Items).WithOne().HasForeignKey(i => i.InquiryId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<SystemSetting>(e =>
+        {
+            e.Property(s => s.Name).HasMaxLength(100).IsRequired();
+            e.Property(s => s.NormalizedName).HasMaxLength(100).IsRequired();
+            e.Property(s => s.Value).HasMaxLength(500).IsRequired();
+            e.Property(s => s.Remarks).HasMaxLength(500);
+            e.HasIndex(s => s.NormalizedName).IsUnique();
         });
 
         builder.Entity<InquiryItem>(e =>

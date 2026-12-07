@@ -1,6 +1,7 @@
 using MedicalDepot.Api.Auth;
 using MedicalDepot.Api.Data;
 using MedicalDepot.Api.Inquiries;
+using MedicalDepot.Api.Settings;
 using Microsoft.EntityFrameworkCore;
 
 namespace MedicalDepot.Api.Dashboard;
@@ -28,7 +29,7 @@ public static class DashboardEndpoints
 
     // Aggregation happens in memory after one projected query. That is plenty for a shop-sized catalogue;
     // revisit with SQL aggregation or a materialised view if the catalogue grows into the tens of thousands.
-    private static async Task<IResult> Summary(AppDbContext db)
+    private static async Task<IResult> Summary(AppDbContext db, SystemSettingsCache settings)
     {
         var rows = await db.Products.AsNoTracking()
             .Select(p => new
@@ -51,7 +52,7 @@ public static class DashboardEndpoints
             OpenInquiries: openInquiries,
             LowStock: low
                 .OrderBy(r => r.Stock - r.ReorderLevel).ThenBy(r => r.Name)
-                .Take(10)
+                .Take(settings.GetInt(SettingNames.DashboardLowStockListSize))
                 .Select(r => new LowStockItem(r.Id, r.Sku, r.Name, r.Stock, r.ReorderLevel))
                 .ToList()));
     }
