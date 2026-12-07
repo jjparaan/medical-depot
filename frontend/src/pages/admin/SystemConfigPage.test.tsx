@@ -70,9 +70,9 @@ describe('SystemConfigPage', () => {
 
     const rows = within(table).getAllByRole('row').slice(1)
     expect(rows).toHaveLength(3)
-    expect(within(rows[0]).getByRole('rowheader')).toHaveTextContent('Catalog.DefaultPageSize')
-    expect(within(rows[0]).getByLabelText('Value for Catalog.DefaultPageSize')).toHaveValue('20')
-    expect(within(rows[0]).getByLabelText('Remarks for Catalog.DefaultPageSize')).toHaveValue('Products per page.')
+    expect(within(rows[0]).getByRole('rowheader')).toHaveTextContent('Admin.ProductsPageSize')
+    expect(within(rows[0]).getByLabelText('Value for Admin.ProductsPageSize')).toHaveValue('20')
+    expect(within(rows[0]).getByLabelText('Remarks for Admin.ProductsPageSize')).toHaveValue('Products per page.')
     expect(within(rows[0]).getByText(formatLocalDateTime('2026-12-04T07:45:00Z'))).toBeInTheDocument()
     expect(within(rows[2]).getByLabelText('Remarks for Stock.HistoryRows')).toHaveValue('')
   })
@@ -94,7 +94,7 @@ describe('SystemConfigPage', () => {
     await openPage()
 
     expect(screen.queryByRole('textbox', { name: /^Name/ })).not.toBeInTheDocument()
-    for (const input of screen.getAllByRole('textbox')) expect(input).not.toHaveValue('Catalog.DefaultPageSize')
+    for (const input of screen.getAllByRole('textbox')) expect(input).not.toHaveValue('Admin.ProductsPageSize')
     expect(screen.getAllByRole('textbox')).toHaveLength(6) // a value and a remarks input on each of the three rows
   })
 
@@ -126,7 +126,7 @@ describe('SystemConfigPage', () => {
     const api = mockApi(server.routes)
     await openPage()
 
-    await replace(user, valueInput('Catalog.DefaultPageSize'), '30')
+    await replace(user, valueInput('Admin.ProductsPageSize'), '30')
     await replace(user, remarksInput('Stock.HistoryRows'), '  Recent movements  ')
     await user.click(save())
 
@@ -142,7 +142,7 @@ describe('SystemConfigPage', () => {
     // The page now shows what the server returned, so nothing is marked modified and Save is idle again.
     await waitFor(() => expect(save()).toBeDisabled())
     expect(screen.queryByText('Modified')).not.toBeInTheDocument()
-    expect(valueInput('Catalog.DefaultPageSize')).toHaveValue('30')
+    expect(valueInput('Admin.ProductsPageSize')).toHaveValue('30')
     expect(remarksInput('Stock.HistoryRows')).toHaveValue('Recent movements')
     // Both saved rows show the new timestamp; the untouched one keeps its own.
     expect(screen.getAllByText(formatLocalDateTime('2026-12-07T10:00:00Z'), { selector: 'time' })).toHaveLength(2)
@@ -166,7 +166,7 @@ describe('SystemConfigPage', () => {
     await openPage()
 
     await replace(user, valueInput('Dashboard.LowStockListSize'), '12')
-    await user.type(remarksInput('Catalog.DefaultPageSize'), '!{Enter}')
+    await user.type(remarksInput('Admin.ProductsPageSize'), '!{Enter}')
 
     expect(await screen.findByText('Saved 2 settings.')).toBeInTheDocument()
     expect(api.callsTo(SAVE)).toHaveLength(1)
@@ -204,12 +204,12 @@ describe('SystemConfigPage', () => {
     const user = userEvent.setup()
     const api = mockApi(settingsServer().routes)
     await openPage()
-    await replace(user, valueInput('Catalog.DefaultPageSize'), '99')
+    await replace(user, valueInput('Admin.ProductsPageSize'), '99')
     await replace(user, remarksInput('Dashboard.LowStockListSize'), 'changed')
 
     await user.click(discard())
 
-    expect(valueInput('Catalog.DefaultPageSize')).toHaveValue('20')
+    expect(valueInput('Admin.ProductsPageSize')).toHaveValue('20')
     expect(remarksInput('Dashboard.LowStockListSize')).toHaveValue('Low-stock rows.')
     expect(save()).toBeDisabled()
     expect(discard()).toBeDisabled()
@@ -226,6 +226,8 @@ describe('SystemConfigPage', () => {
 
     const badges = screen.getAllByText('Modified')
     expect(badges).toHaveLength(1)
+    expect(badges[0]).toHaveClass('settings-badge')
+    expect(badges[0]).not.toHaveClass('badge--rx')
     const row = badges[0].closest('tr')!
     expect(within(row).getByRole('rowheader')).toHaveTextContent('Dashboard.LowStockListSize')
     expect(row).toHaveClass('settings-row--modified')
@@ -274,7 +276,7 @@ describe('SystemConfigPage', () => {
           }),
       })
       await openPage()
-      await replace(user, valueInput('Catalog.DefaultPageSize'), '30')
+      await replace(user, valueInput('Admin.ProductsPageSize'), '30')
       await replace(user, valueInput('Stock.HistoryRows'), '5000')
 
       await user.click(save())
@@ -282,16 +284,29 @@ describe('SystemConfigPage', () => {
       const bad = valueInput('Stock.HistoryRows')
       await waitFor(() => expect(bad).toBeInvalid())
       expect(bad).toHaveAccessibleDescription('Enter a whole number from 1 to 1,000.')
-      expect(remarksInput('Catalog.DefaultPageSize')).toBeInvalid()
-      expect(remarksInput('Catalog.DefaultPageSize')).toHaveAccessibleDescription('Remarks must be 500 characters or fewer.')
-      expect(valueInput('Catalog.DefaultPageSize')).not.toBeInvalid()
+      expect(remarksInput('Admin.ProductsPageSize')).toBeInvalid()
+      expect(remarksInput('Admin.ProductsPageSize')).toHaveAccessibleDescription('Remarks must be 500 characters or fewer.')
+      expect(valueInput('Admin.ProductsPageSize')).not.toBeInvalid()
       expect(valueInput('Dashboard.LowStockListSize')).not.toBeInvalid()
       expect(remarksInput('Stock.HistoryRows')).not.toBeInvalid()
       expect(screen.queryByRole('alert')).not.toBeInTheDocument()
       // The owner's edits are kept so they can fix them and save again.
       expect(bad).toHaveValue('5000')
-      expect(valueInput('Catalog.DefaultPageSize')).toHaveValue('30')
+      expect(valueInput('Admin.ProductsPageSize')).toHaveValue('30')
       expect(save()).toBeEnabled()
+    })
+
+    it('clears the form-level alert as soon as the owner edits something', async () => {
+      const user = userEvent.setup()
+      mockApi({ ...settingsServer().routes, [SAVE]: () => jsonResponse(500, { title: 'Boom' }) })
+      await openPage()
+      await replace(user, valueInput('Stock.HistoryRows'), '300')
+      await user.click(save())
+      expect(await screen.findByRole('alert')).toBeInTheDocument()
+
+      await user.type(valueInput('Stock.HistoryRows'), '1')
+
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     })
 
     it('clears a row error when that row is edited, and a retry sends the fixed row', async () => {
@@ -350,7 +365,7 @@ describe('SystemConfigPage', () => {
       const api = mockApi(settingsServer().routes)
       await openPage()
       await replace(user, valueInput('Stock.HistoryRows'), '   ')
-      await user.click(remarksInput('Catalog.DefaultPageSize'))
+      await user.click(remarksInput('Admin.ProductsPageSize'))
       await user.paste('x'.repeat(501))
       await user.click(valueInput('Dashboard.LowStockListSize'))
       await user.paste('v'.repeat(501))
@@ -359,7 +374,7 @@ describe('SystemConfigPage', () => {
 
       expect(valueInput('Stock.HistoryRows')).toHaveAccessibleDescription('Value is required.')
       expect(valueInput('Stock.HistoryRows')).toBeInvalid()
-      expect(remarksInput('Catalog.DefaultPageSize')).toHaveAccessibleDescription('Remarks must be 500 characters or fewer.')
+      expect(remarksInput('Admin.ProductsPageSize')).toHaveAccessibleDescription('Remarks must be 500 characters or fewer.')
       expect(valueInput('Dashboard.LowStockListSize')).toHaveAccessibleDescription('Value must be 500 characters or fewer.')
       expect(api.callsTo(SAVE)).toHaveLength(0)
     })
@@ -396,6 +411,33 @@ describe('SystemConfigPage', () => {
       expect(within(dialog).getByLabelText('Remarks')).toBeInTheDocument()
       expect(within(dialog).getByRole('button', { name: 'Add' })).toBeInTheDocument()
       expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeInTheDocument()
+    })
+
+    it('stops the page behind from scrolling while open and restores it on close', async () => {
+      const user = userEvent.setup()
+      mockApi(settingsServer().routes)
+      await openPage()
+      document.body.style.overflow = 'auto'
+
+      await openDialog(user)
+      expect(document.body.style.overflow).toBe('hidden')
+      await user.keyboard('{Escape}')
+
+      expect(document.body.style.overflow).toBe('auto')
+      document.body.style.overflow = ''
+    })
+
+    it('restores body scrolling when the page is left while the dialog is open', async () => {
+      const user = userEvent.setup()
+      mockApi(settingsServer().routes)
+      const view = renderApp('/admin/system-config')
+      await screen.findByRole('table', { name: 'System settings' })
+      await openDialog(user)
+      expect(document.body.style.overflow).toBe('hidden')
+
+      view.unmount()
+
+      expect(document.body.style.overflow).toBe('')
     })
 
     it('closes on Escape and returns focus to the Add setting button', async () => {
@@ -545,7 +587,7 @@ describe('SystemConfigPage', () => {
       expect(api.callsTo(ADD)).toHaveLength(1)
       expect(api.callsTo(ADD)[0].body).toEqual({ name: 'Dashboard.Banner', value: 'hello', remarks: null })
       const names = within(screen.getByRole('table')).getAllByRole('rowheader').map((h) => h.textContent)
-      expect(names).toEqual(['Catalog.DefaultPageSize', 'Dashboard.Banner', 'Dashboard.LowStockListSize', 'Stock.HistoryRows'])
+      expect(names).toEqual(['Admin.ProductsPageSize', 'Dashboard.Banner', 'Dashboard.LowStockListSize', 'Stock.HistoryRows'])
       expect(valueInput('Dashboard.Banner')).toHaveValue('hello')
     })
 

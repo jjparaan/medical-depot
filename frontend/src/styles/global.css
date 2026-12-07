@@ -135,7 +135,7 @@ ul { margin: 0; padding: 0; list-style: none; }
 .settings-col--modified { width: 180px; }
 .settings-name { overflow-wrap: anywhere; }
 .settings-cell--modified { color: var(--color-muted); font-size: 0.875rem; }
-.settings-badge { margin-left: 0.5rem; vertical-align: middle; }
+.settings-badge { display: inline-block; margin-left: 0.5rem; padding: 0.1rem 0.5rem; border-radius: 999px; background: var(--color-warning-text); color: #fff; font-size: 0.75rem; font-weight: 600; vertical-align: middle; }
 /* An edited row is tinted and carries a "Modified" badge, so the cue is not colour-only. */
 .settings-row--modified th, .settings-row--modified td { background: var(--color-warning-bg); }
 .settings-row--modified th:first-child { box-shadow: inset 4px 0 0 var(--color-warning-text); }

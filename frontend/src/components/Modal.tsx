@@ -30,6 +30,10 @@ export function Modal({ labelledBy, onClose, returnFocusTo, children }: ModalPro
     if (!dialog) return
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
 
+    // Keep the page behind the dialog from scrolling while it is open; put back whatever was there.
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+
     const items = () => Array.from(dialog.querySelectorAll<HTMLElement>(focusable))
     items()[0]?.focus()
 
@@ -60,6 +64,7 @@ export function Modal({ labelledBy, onClose, returnFocusTo, children }: ModalPro
 
     return () => {
       document.removeEventListener('keydown', onKeyDown)
+      document.body.style.overflow = previousOverflow
       // Read at close time on purpose: the opener is not owned by this component, so its ref still points at the live button.
       const returnRef = returnFocusTo
       const target = returnRef?.current ?? opener

@@ -87,6 +87,7 @@ export function SystemConfigPage() {
       delete rest[setting.id]
       return rest
     })
+    setFormError(null)
     setStatus(null)
   }
 
@@ -184,7 +185,7 @@ export function SystemConfigPage() {
                   <tr key={setting.id} role="row" className={modified ? 'settings-row settings-row--modified' : 'settings-row'}>
                     <th role="rowheader" scope="row" data-label="Name" className="settings-cell settings-cell--name">
                       <span className="settings-name">{setting.name}</span>
-                      {modified && <span className="badge badge--rx settings-badge">Modified</span>}
+                      {modified && <span className="settings-badge">Modified</span>}
                     </th>
                     <td role="cell" data-label="Value" className="settings-cell">
                       <input
