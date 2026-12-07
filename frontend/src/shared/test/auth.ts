@@ -1,4 +1,4 @@
-import type { Me, PermissionKey, Role } from '../../api/types'
+import type { Me, PermissionKey, Role } from '@/features/auth'
 
 export const allPermissions: PermissionKey[] = ['dashboard', 'products', 'inquiries', 'users', 'system_config', 'roles']
 

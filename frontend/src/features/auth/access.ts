@@ -1,4 +1,4 @@
-import type { PermissionKey } from '../api/types'
+import type { PermissionKey } from './types'
 
 /** Where each permission's module lives and what its sidebar link says, in menu order (also the order a signed-in user is sent to their first screen). */
 export const modulePaths: { permission: PermissionKey; path: string; label: string }[] = [

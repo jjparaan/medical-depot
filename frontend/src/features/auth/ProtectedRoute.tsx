@@ -1,6 +1,6 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
-import type { PermissionKey } from '../api/types'
-import { ForbiddenPage } from '../pages/ForbiddenPage'
+import type { PermissionKey } from './types'
+import { ForbiddenPage } from './ForbiddenPage'
 import { useAuth } from './AuthContext'
 
 /** Layout route: lets signed-in users (optionally those holding a permission) through to its child routes. */

@@ -1,6 +1,6 @@
 import { Navigate } from 'react-router-dom'
-import { NO_ACCESS_PATH, defaultAdminPath } from '../../auth/access'
-import { useAuth } from '../../auth/AuthContext'
+import { NO_ACCESS_PATH, defaultAdminPath } from './access'
+import { useAuth } from './AuthContext'
 
 /** Shown inside the admin layout to a signed-in user whose roles currently hold no module. */
 export function NoAccessPage() {

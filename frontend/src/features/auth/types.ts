@@ -1,0 +1,15 @@
+export type Role = 'SuperAdmin' | 'Owner' | 'Staff' | 'Investor'
+/** A permission is a module: it grants the module's screens and its API. */
+export type PermissionKey = 'dashboard' | 'products' | 'inquiries' | 'users' | 'system_config' | 'roles'
+export interface Me {
+  id: string
+  username: string
+  fullName: string
+  roles: Role[]
+  /** Computed live by the server for this user's roles, in menu order. */
+  permissions: PermissionKey[]
+}
+export interface LoginResponse extends Me {
+  accessToken: string
+  expiresAt: string
+}

@@ -1,8 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
-import { api, setUnauthorizedHandler, tokenStore } from '@/shared/api/client'
-import type { LoginResponse, Me, PermissionKey } from '../api/types'
+import { setUnauthorizedHandler, tokenStore } from '@/shared/api/client'
+import { authApi } from './api'
+import type { Me, PermissionKey } from './types'
 
 interface AuthApi {
   user: Me | null
@@ -30,7 +31,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       queryClient.clear()
     })
     if (tokenStore.get()) {
-      api<Me>('/auth/me')
+      authApi.me()
         .then((me) => {
           if (!cancelled) setUser(me)
         })
@@ -48,7 +49,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [queryClient])
 
   const login = useCallback(async (username: string, password: string) => {
-    const response = await api<LoginResponse>('/auth/login', { method: 'POST', body: { username, password } })
+    const response = await authApi.login(username, password)
     tokenStore.set(response.accessToken)
     const me: Me = {
       id: response.id,
@@ -73,7 +74,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const refreshUser = useCallback(async () => {
     try {
-      setUser(await api<Me>('/auth/me'))
+      setUser(await authApi.me())
     } catch {
       // A 401 has already signed the user out; any other failure keeps what is on screen.
     }

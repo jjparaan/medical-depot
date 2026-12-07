@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { adminApi } from '../../api/admin'
-import { useAuth } from '../../auth/AuthContext'
+import { useAuth } from '@/features/auth'
 import { formatMoney } from '@/shared/lib/format'
 
 function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {

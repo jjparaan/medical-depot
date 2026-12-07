@@ -2,8 +2,8 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { ApiError } from '@/shared/api/client'
-import { canOpenAdminPath, defaultAdminPath } from '../../auth/access'
-import { useAuth } from '../../auth/AuthContext'
+import { canOpenAdminPath, defaultAdminPath } from './access'
+import { useAuth } from './AuthContext'
 import { Field } from '@/shared/components/Field'
 
 export function LoginPage() {

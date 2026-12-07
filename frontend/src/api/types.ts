@@ -1,22 +1,8 @@
 import type { ProductType } from '@/shared/api/types'
+import type { PermissionKey, Role } from '@/features/auth'
 
-export type Role = 'SuperAdmin' | 'Owner' | 'Staff' | 'Investor'
-/** A permission is a module: it grants the module's screens and its API. */
-export type PermissionKey = 'dashboard' | 'products' | 'inquiries' | 'users' | 'system_config' | 'roles'
 export type StockReason = 'Received' | 'Sold' | 'Adjustment' | 'Damaged' | 'Expired' | 'Returned'
 export type InquiryStatus = 'New' | 'Contacted' | 'Closed'
-export interface Me {
-  id: string
-  username: string
-  fullName: string
-  roles: Role[]
-  /** Computed live by the server for this user's roles, in menu order. */
-  permissions: PermissionKey[]
-}
-export interface LoginResponse extends Me {
-  accessToken: string
-  expiresAt: string
-}
 export interface UserSummary {
   id: string
   username: string
