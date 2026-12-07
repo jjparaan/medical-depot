@@ -3,10 +3,10 @@ import { useRef, useState } from 'react'
 import type { ChangeEvent, FormEvent, RefObject } from 'react'
 import { adminApi } from '../../api/admin'
 import type { CreateSettingInput, SettingUpdate, SystemSetting } from '../../api/types'
-import { Field, firstError } from '../../components/Field'
-import { Modal } from '../../components/Modal'
-import { splitErrors } from '../../lib/formErrors'
-import { formatLocalDateTime } from '../../lib/format'
+import { Field, firstError } from '@/shared/components/Field'
+import { Modal } from '@/shared/components/Modal'
+import { splitErrors } from '@/shared/lib/formErrors'
+import { formatLocalDateTime } from '@/shared/lib/format'
 
 const MAX_TEXT = 500
 const MAX_NAME = 100

@@ -2,10 +2,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { adminApi } from '../../api/admin'
-import { ApiError } from '../../api/client'
+import { ApiError } from '@/shared/api/client'
 import type { AdminProduct, StockMovementInput, StockReason } from '../../api/types'
-import { Field, firstError } from '../../components/Field'
-import { formatDateTime } from '../../lib/format'
+import { Field, firstError } from '@/shared/components/Field'
+import { formatDateTime } from '@/shared/lib/format'
 
 /** sign: +1 adds stock, -1 removes it, 0 means the user chooses (adjustments). */
 const reasons: { value: StockReason; sign: 1 | -1 | 0 }[] = [

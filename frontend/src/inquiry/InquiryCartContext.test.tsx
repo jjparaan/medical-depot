@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
-import { catalogProduct } from '../test/fixtures'
+import { catalogProduct } from '@/shared/test/fixtures'
 import { InquiryCartProvider, useInquiryCart } from './InquiryCartContext'
 
 const STORAGE_KEY = 'md.inquiry-cart'

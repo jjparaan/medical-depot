@@ -2,12 +2,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { adminApi } from '../../api/admin'
-import { ApiError } from '../../api/client'
+import { ApiError } from '@/shared/api/client'
 import type { PermissionInfo, PermissionKey, RoleAccess, RoleUpdate, RolesMatrix } from '../../api/types'
 import { useAuth } from '../../auth/AuthContext'
-import { firstError } from '../../components/Field'
-import { splitErrors } from '../../lib/formErrors'
-import { useMediaQuery } from '../../lib/useMediaQuery'
+import { firstError } from '@/shared/components/Field'
+import { splitErrors } from '@/shared/lib/formErrors'
+import { useMediaQuery } from '@/shared/lib/useMediaQuery'
 
 const ROLES_KEY = ['admin', 'roles']
 /** The access matrix needs room for five columns; below this each role becomes a card. Keep in step with the roles section of global.css. */

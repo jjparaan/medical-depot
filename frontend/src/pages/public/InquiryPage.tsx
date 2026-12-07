@@ -2,13 +2,13 @@ import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { ApiError } from '../../api/client'
+import { ApiError } from '@/shared/api/client'
 import { inquiryApi } from '../../api/inquiries'
 import type { InquiryCreated } from '../../api/types'
-import { Field, firstError } from '../../components/Field'
+import { Field, firstError } from '@/shared/components/Field'
 import { useInquiryCart } from '../../inquiry/InquiryCartContext'
-import { splitErrors } from '../../lib/formErrors'
-import { formatMoney } from '../../lib/format'
+import { splitErrors } from '@/shared/lib/formErrors'
+import { formatMoney } from '@/shared/lib/format'
 
 /** Keys rendered next to a field; any other 400 key (items, request, ...) becomes a form-level alert. */
 const fieldKeys = ['customerName', 'phone', 'email', 'message']

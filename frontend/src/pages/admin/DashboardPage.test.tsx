@@ -1,9 +1,9 @@
 import { screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import type { DashboardSummary } from '../../api/types'
-import { signedIn } from '../../test/auth'
-import { jsonResponse, mockApi } from '../../test/mockApi'
-import { renderApp } from '../../test/render'
+import { signedIn } from '@/shared/test/auth'
+import { jsonResponse, mockApi } from '@/shared/test/mockApi'
+import { renderApp } from '@/shared/test/render'
 
 const SUMMARY = 'GET /api/admin/dashboard/summary'
 

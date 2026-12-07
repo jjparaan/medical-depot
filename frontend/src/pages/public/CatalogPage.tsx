@@ -3,8 +3,8 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { catalogApi } from '../../api/catalog'
-import type { ProductType } from '../../api/types'
-import { Pagination } from '../../components/Pagination'
+import type { ProductType } from '@/shared/api/types'
+import { Pagination } from '@/shared/components/Pagination'
 import { ProductCard } from '../../components/ProductCard'
 
 export function CatalogPage() {

@@ -1,9 +1,9 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
-import { catalogCategory, catalogProduct, paged } from '../../test/fixtures'
-import { jsonResponse, mockApi } from '../../test/mockApi'
-import { renderApp } from '../../test/render'
+import { catalogCategory, catalogProduct, paged } from '@/shared/test/fixtures'
+import { jsonResponse, mockApi } from '@/shared/test/mockApi'
+import { renderApp } from '@/shared/test/render'
 
 const PRODUCTS = 'GET /api/catalog/products'
 

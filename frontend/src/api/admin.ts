@@ -1,5 +1,6 @@
-import { api } from './client'
-import type { AdminProduct, Category, CreateSettingInput, CreateUserInput, DashboardSummary, Inquiry, InquiryStatus, Paged, ProductInput, RoleUpdate, RolesMatrix, SettingUpdate, StockMovement, StockMovementInput, SystemSetting, UserSummary } from './types'
+import { api } from '@/shared/api/client'
+import type { AdminProduct, Category, CreateSettingInput, CreateUserInput, DashboardSummary, Inquiry, InquiryStatus, ProductInput, RoleUpdate, RolesMatrix, SettingUpdate, StockMovement, StockMovementInput, SystemSetting, UserSummary } from './types'
+import type { Paged } from '@/shared/api/types'
 
 export type AdminProductFilters = {
   search?: string

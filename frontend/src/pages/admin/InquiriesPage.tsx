@@ -2,8 +2,8 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { useState } from 'react'
 import { adminApi } from '../../api/admin'
 import type { InquiryStatus } from '../../api/types'
-import { Pagination } from '../../components/Pagination'
-import { formatDateTime } from '../../lib/format'
+import { Pagination } from '@/shared/components/Pagination'
+import { formatDateTime } from '@/shared/lib/format'
 
 const filters: { label: string; value: InquiryStatus | '' }[] = [
   { label: 'All', value: '' },

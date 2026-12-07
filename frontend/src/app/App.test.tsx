@@ -1,6 +1,6 @@
 import { screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import { renderApp } from './test/render'
+import { renderApp } from '@/shared/test/render'
 
 describe('App shell', () => {
   it('wraps pages in the public layout with navigation', () => {

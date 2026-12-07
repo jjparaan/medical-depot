@@ -1,18 +1,10 @@
+import type { ProductType } from '@/shared/api/types'
+
 export type Role = 'SuperAdmin' | 'Owner' | 'Staff' | 'Investor'
 /** A permission is a module: it grants the module's screens and its API. */
 export type PermissionKey = 'dashboard' | 'products' | 'inquiries' | 'users' | 'system_config' | 'roles'
-export type ProductType = 'Pharmacy' | 'MedicalEquipment'
 export type StockReason = 'Received' | 'Sold' | 'Adjustment' | 'Damaged' | 'Expired' | 'Returned'
 export type InquiryStatus = 'New' | 'Contacted' | 'Closed'
-
-export interface Paged<T> {
-  items: T[]
-  total: number
-  page: number
-  pageSize: number
-}
-
-// ---- auth & users ----
 export interface Me {
   id: string
   username: string
@@ -37,8 +29,6 @@ export interface CreateUserInput {
   password: string
   role: 'Staff' | 'Investor'
 }
-
-// ---- roles & access ----
 export interface PermissionInfo {
   key: PermissionKey
   label: string
@@ -62,8 +52,6 @@ export interface RoleUpdate {
   name: Role
   permissions: PermissionKey[]
 }
-
-// ---- system settings ----
 export interface SystemSetting {
   id: string
   name: string
@@ -82,8 +70,6 @@ export interface SettingUpdate {
   value: string
   remarks: string | null
 }
-
-// ---- public catalog ----
 export interface CatalogCategory {
   id: string
   name: string
@@ -105,8 +91,6 @@ export interface CatalogProduct {
   imageUrl: string | null
   inStock: boolean
 }
-
-// ---- inquiries ----
 export interface CreateInquiryRequest {
   customerName: string
   phone: string
@@ -134,8 +118,6 @@ export interface Inquiry {
   createdAt: string
   items: InquiryLine[]
 }
-
-// ---- staff catalog & stock ----
 export interface Category {
   id: string
   name: string
@@ -190,8 +172,6 @@ export interface StockMovementInput {
   reason: StockReason
   note: string | null
 }
-
-// ---- dashboard ----
 export interface LowStockItem {
   productId: string
   sku: string

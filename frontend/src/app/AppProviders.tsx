@@ -1,8 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useState } from 'react'
 import type { ReactNode } from 'react'
-import { AuthProvider } from './auth/AuthContext'
-import { InquiryCartProvider } from './inquiry/InquiryCartContext'
+import { AuthProvider } from '../auth/AuthContext'
+import { InquiryCartProvider } from '../inquiry/InquiryCartContext'
 
 function createQueryClient() {
   return new QueryClient({

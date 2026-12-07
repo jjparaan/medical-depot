@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { ApiError } from '../../api/client'
+import { ApiError } from '@/shared/api/client'
 import { canOpenAdminPath, defaultAdminPath } from '../../auth/access'
 import { useAuth } from '../../auth/AuthContext'
-import { Field } from '../../components/Field'
+import { Field } from '@/shared/components/Field'
 
 export function LoginPage() {
   const { login } = useAuth()

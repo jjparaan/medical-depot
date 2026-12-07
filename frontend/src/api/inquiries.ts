@@ -1,4 +1,4 @@
-import { api } from './client'
+import { api } from '@/shared/api/client'
 import type { CreateInquiryRequest, InquiryCreated } from './types'
 
 export const inquiryApi = {

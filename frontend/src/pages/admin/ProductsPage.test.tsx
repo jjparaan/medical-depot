@@ -1,10 +1,10 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
-import { adminCategory, adminProduct, paged } from '../../test/fixtures'
-import { signedIn } from '../../test/auth'
-import { mockApi } from '../../test/mockApi'
-import { renderApp } from '../../test/render'
+import { adminCategory, adminProduct, paged } from '@/shared/test/fixtures'
+import { signedIn } from '@/shared/test/auth'
+import { mockApi } from '@/shared/test/mockApi'
+import { renderApp } from '@/shared/test/render'
 
 const PRODUCTS = 'GET /api/admin/products'
 

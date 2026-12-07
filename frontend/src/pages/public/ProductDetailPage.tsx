@@ -2,9 +2,9 @@ import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { catalogApi } from '../../api/catalog'
-import { ApiError } from '../../api/client'
+import { ApiError } from '@/shared/api/client'
 import { useInquiryCart } from '../../inquiry/InquiryCartContext'
-import { formatMoney } from '../../lib/format'
+import { formatMoney } from '@/shared/lib/format'
 
 export function ProductDetailPage() {
   const { slug = '' } = useParams()

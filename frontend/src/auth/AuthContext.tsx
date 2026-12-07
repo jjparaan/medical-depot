@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
-import { api, setUnauthorizedHandler, tokenStore } from '../api/client'
+import { api, setUnauthorizedHandler, tokenStore } from '@/shared/api/client'
 import type { LoginResponse, Me, PermissionKey } from '../api/types'
 
 interface AuthApi {

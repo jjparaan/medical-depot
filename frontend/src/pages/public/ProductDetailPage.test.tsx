@@ -1,9 +1,9 @@
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
-import { catalogProduct } from '../../test/fixtures'
-import { jsonResponse, mockApi } from '../../test/mockApi'
-import { renderApp } from '../../test/render'
+import { catalogProduct } from '@/shared/test/fixtures'
+import { jsonResponse, mockApi } from '@/shared/test/mockApi'
+import { renderApp } from '@/shared/test/render'
 
 const SLUG = 'paracetamol-500mg-tablet'
 const DETAIL = `GET /api/catalog/products/${SLUG}`

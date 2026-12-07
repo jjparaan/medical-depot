@@ -3,9 +3,9 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { adminApi } from '../../api/admin'
-import { CheckField } from '../../components/Field'
-import { Pagination } from '../../components/Pagination'
-import { formatMoney } from '../../lib/format'
+import { CheckField } from '@/shared/components/Field'
+import { Pagination } from '@/shared/components/Pagination'
+import { formatMoney } from '@/shared/lib/format'
 
 export function ProductsPage() {
   const [search, setSearch] = useState('')

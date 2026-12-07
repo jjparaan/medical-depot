@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { jsonResponse, mockApi } from '../test/mockApi'
+import { jsonResponse, mockApi } from '@/shared/test/mockApi'
 import { ApiError, api, setUnauthorizedHandler, tokenStore } from './client'
 
 afterEach(() => setUnauthorizedHandler(null))

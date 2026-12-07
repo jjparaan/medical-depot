@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { allPermissions, defaultPermissions } from '../test/auth'
+import { allPermissions, defaultPermissions } from '@/shared/test/auth'
 import { NO_ACCESS_PATH, canOpenAdminPath, defaultAdminPath } from './access'
 
 describe('canOpenAdminPath', () => {

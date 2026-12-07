@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { modulePaths } from '../auth/access'
-import { useAuth } from '../auth/AuthContext'
-import { lockBodyScroll } from '../lib/scrollLock'
-import { useMediaQuery } from '../lib/useMediaQuery'
+import { modulePaths } from '../../auth/access'
+import { useAuth } from '../../auth/AuthContext'
+import { lockBodyScroll } from '@/shared/lib/scrollLock'
+import { useMediaQuery } from '@/shared/lib/useMediaQuery'
 
 /** Must match the breakpoint of the admin layout section in styles/global.css. */
 const DESKTOP_QUERY = '(min-width: 900px)'

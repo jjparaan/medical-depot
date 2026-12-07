@@ -1,11 +1,11 @@
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
-import { adminCategory, adminProduct } from '../../test/fixtures'
-import { signedIn } from '../../test/auth'
-import { jsonResponse, mockApi } from '../../test/mockApi'
-import type { MockRequest } from '../../test/mockApi'
-import { renderApp } from '../../test/render'
+import { adminCategory, adminProduct } from '@/shared/test/fixtures'
+import { signedIn } from '@/shared/test/auth'
+import { jsonResponse, mockApi } from '@/shared/test/mockApi'
+import type { MockRequest } from '@/shared/test/mockApi'
+import { renderApp } from '@/shared/test/render'
 
 function setup(extra: Record<string, (request: MockRequest) => unknown> = {}, categories = [adminCategory()]) {
   return mockApi({

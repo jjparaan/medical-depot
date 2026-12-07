@@ -1,5 +1,5 @@
-import { ApiError } from '../api/client'
-import { firstError } from '../components/Field'
+import { ApiError } from '@/shared/api/client'
+import { firstError } from '@/shared/components/Field'
 
 export interface SplitErrors {
   /** Server field errors, keyed like the API (camelCase). */

@@ -2,8 +2,8 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { AppProviders } from '../AppProviders'
-import { signedIn } from '../test/auth'
-import { jsonResponse, mockApi } from '../test/mockApi'
+import { signedIn } from '@/shared/test/auth'
+import { jsonResponse, mockApi } from '@/shared/test/mockApi'
 import { PublicLayout } from './PublicLayout'
 
 function renderLayout() {

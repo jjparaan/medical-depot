@@ -2,9 +2,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { adminApi } from '../../api/admin'
-import { ApiError } from '../../api/client'
+import { ApiError } from '@/shared/api/client'
 import type { CreateUserInput } from '../../api/types'
-import { Field, firstError } from '../../components/Field'
+import { Field, firstError } from '@/shared/components/Field'
 
 const emptyForm: CreateUserInput = { username: '', fullName: '', password: '', role: 'Staff' }
 const fieldKeys = ['username', 'fullName', 'password', 'role']

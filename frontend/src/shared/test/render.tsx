@@ -1,8 +1,8 @@
 import { render } from '@testing-library/react'
 import type { ReactElement } from 'react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { App } from '../App'
-import { AppProviders } from '../AppProviders'
+import { App } from '@/app/App'
+import { AppProviders } from '@/app/AppProviders'
 
 /** Renders the whole application (providers + routes) at the given URL. */
 export function renderApp(url = '/') {

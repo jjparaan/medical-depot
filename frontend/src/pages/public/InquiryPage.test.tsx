@@ -1,8 +1,8 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
-import { jsonResponse, mockApi } from '../../test/mockApi'
-import { renderApp } from '../../test/render'
+import { jsonResponse, mockApi } from '@/shared/test/mockApi'
+import { renderApp } from '@/shared/test/render'
 
 const line = (overrides: Record<string, unknown> = {}) => ({
   productId: '00000000-0000-4000-8000-0000000000b1',

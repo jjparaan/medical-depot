@@ -9,13 +9,17 @@ const workerArgs = nodeMajor >= 25 ? ['--no-experimental-webstorage'] : []
 
 export default defineConfig({
   plugins: [react()],
+  resolve: {
+    // `@/` -> `src/` (mirrored by `paths` in tsconfig.app.json). Root-relative so no Node typings are needed here.
+    alias: { '@': '/src' },
+  },
   server: {
     port: 5173,
     proxy: { '/api': 'http://localhost:5080' },
   },
   test: {
     environment: 'jsdom',
-    setupFiles: ['./src/test/setup.ts'],
+    setupFiles: ['./src/shared/test/setup.ts'],
     css: false,
     // The default 5s is too tight for the heaviest userEvent form tests when all files run in parallel on a busy
     // machine or CI runner (the slowest regularly took 3-5s, and one run hit the limit).

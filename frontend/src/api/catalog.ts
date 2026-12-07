@@ -1,5 +1,6 @@
-import { api } from './client'
-import type { CatalogCategory, CatalogProduct, Paged, ProductType } from './types'
+import { api } from '@/shared/api/client'
+import type { CatalogCategory, CatalogProduct } from './types'
+import type { Paged, ProductType } from '@/shared/api/types'
 
 export interface CatalogFilters {
   q?: string
