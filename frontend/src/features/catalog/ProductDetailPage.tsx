@@ -5,6 +5,7 @@ import { catalogApi } from './api'
 import { ApiError } from '@/shared/api/client'
 import { useInquiryCart } from '@/features/inquiry-cart'
 import { formatMoney } from '@/shared/lib/format'
+import { ProductImage } from './ProductImage'
 
 export function ProductDetailPage() {
   const { slug = '' } = useParams()
@@ -46,10 +47,18 @@ export function ProductDetailPage() {
       <Link to="/" className="tap-link">
         ← All products
       </Link>
-      <h1>{product.name}</h1>
-      <div className="product-card__image" style={{ maxWidth: '20rem' }}>
-        {product.imageUrl ? <img src={product.imageUrl} alt="" /> : <span aria-hidden="true">No image</span>}
-      </div>
+      <div className="product-detail">
+        <div className="product-detail__media">
+          <ProductImage
+            name={product.name}
+            categoryName={product.categoryName}
+            productType={product.productType}
+            imageUrl={product.imageUrl}
+            decorative
+          />
+        </div>
+        <div className="product-detail__info stack">
+          <h1>{product.name}</h1>
       {product.genericName && <p className="muted">{product.genericName}</p>}
       <p className="muted">
         {product.categoryName}
@@ -103,6 +112,8 @@ export function ProductDetailPage() {
           </>
         )}
       </p>
+        </div>
+      </div>
     </div>
   )
 }
