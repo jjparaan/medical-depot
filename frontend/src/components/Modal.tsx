@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import type { ReactNode, RefObject } from 'react'
+import { lockBodyScroll } from '../lib/scrollLock'
 
 const focusable = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
@@ -31,8 +32,7 @@ export function Modal({ labelledBy, onClose, returnFocusTo, children }: ModalPro
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
 
     // Keep the page behind the dialog from scrolling while it is open; put back whatever was there.
-    const previousOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
+    const unlockScroll = lockBodyScroll()
 
     const items = () => Array.from(dialog.querySelectorAll<HTMLElement>(focusable))
     items()[0]?.focus()
@@ -64,7 +64,7 @@ export function Modal({ labelledBy, onClose, returnFocusTo, children }: ModalPro
 
     return () => {
       document.removeEventListener('keydown', onKeyDown)
-      document.body.style.overflow = previousOverflow
+      unlockScroll()
       // Read at close time on purpose: the opener is not owned by this component, so its ref still points at the live button.
       const returnRef = returnFocusTo
       const target = returnRef?.current ?? opener

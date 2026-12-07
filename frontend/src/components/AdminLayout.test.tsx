@@ -1,0 +1,300 @@
+import { act, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { afterEach, describe, expect, it } from 'vitest'
+import type { Role } from '../api/types'
+import { ProtectedRoute } from '../auth/ProtectedRoute'
+import { AppProviders } from '../AppProviders'
+import { signedIn } from '../test/auth'
+import { mockApi } from '../test/mockApi'
+import { AdminLayout } from './AdminLayout'
+
+/** jsdom has no media queries, so a test says whether the viewport is wide (sidebar) or narrow (drawer). */
+function stubViewport(initial: 'desktop' | 'mobile') {
+  let matches = initial === 'desktop'
+  const listeners = new Set<() => void>()
+  Object.defineProperty(window, 'matchMedia', {
+    configurable: true,
+    writable: true,
+    value: (query: string) => ({
+      get matches() {
+        return matches
+      },
+      media: query,
+      addEventListener: (_type: string, listener: () => void) => listeners.add(listener),
+      removeEventListener: (_type: string, listener: () => void) => listeners.delete(listener),
+    }),
+  })
+  return {
+    resize(to: 'desktop' | 'mobile') {
+      matches = to === 'desktop'
+      act(() => listeners.forEach((listener) => listener()))
+    },
+  }
+}
+
+afterEach(() => {
+  delete (window as { matchMedia?: unknown }).matchMedia
+  document.body.style.overflow = ''
+})
+
+function renderAdmin(role: Role, url = '/admin', fullName?: string) {
+  mockApi({ ...signedIn(role, fullName) })
+  return render(
+    <AppProviders>
+      <MemoryRouter initialEntries={[url]}>
+        <Routes>
+          <Route path="/" element={<p>Shop page</p>} />
+          <Route path="admin/login" element={<p>Login page</p>} />
+          <Route path="admin" element={<ProtectedRoute />}>
+            <Route element={<AdminLayout />}>
+              <Route index element={<p>Admin home</p>} />
+              <Route path="dashboard" element={<p>Dashboard page</p>} />
+              <Route path="products" element={<p>Products page</p>} />
+              <Route path="inquiries" element={<p>Inquiries page</p>} />
+            </Route>
+          </Route>
+        </Routes>
+      </MemoryRouter>
+    </AppProviders>,
+  )
+}
+
+const adminNav = () => screen.findByRole('navigation', { name: 'Admin' })
+const linkNames = (nav: HTMLElement) => within(nav).getAllByRole('link').map((link) => link.textContent)
+const menuButton = () => screen.getByRole('button', { name: 'Menu' })
+const sidebar = () => document.getElementById('admin-sidebar')!
+
+describe('admin sidebar on a wide screen', () => {
+  it.each([
+    ['Owner', ['Dashboard', 'Products', 'Inquiries', 'Users', 'System Config', 'View shop']],
+    ['Staff', ['Products', 'Inquiries', 'View shop']],
+    ['Investor', ['Dashboard', 'View shop']],
+  ] as const)('shows exactly the links a %s may use, in order, and a Sign out button', async (role, expected) => {
+    stubViewport('desktop')
+    renderAdmin(role)
+
+    const nav = await adminNav()
+
+    expect(linkNames(nav)).toEqual(expected)
+    expect(within(nav).getByRole('button', { name: 'Sign out' })).toBeInTheDocument()
+    expect(within(nav).getByRole('link', { name: 'View shop' })).toHaveAttribute('href', '/')
+  })
+
+  it('is always shown (no Menu button, nothing hidden) and puts the brand in the top bar', async () => {
+    stubViewport('desktop')
+    renderAdmin('Staff')
+
+    await adminNav()
+
+    expect(screen.queryByRole('button', { name: 'Menu' })).not.toBeInTheDocument()
+    expect(sidebar()).not.toHaveAttribute('hidden')
+    expect(screen.getByRole('link', { name: 'Medical Depot Admin' })).toHaveAttribute('href', '/admin')
+  })
+
+  it('shows the signed-in user name and role at the bottom of the sidebar', async () => {
+    stubViewport('desktop')
+    renderAdmin('Staff', '/admin', 'Sam Santos')
+
+    const nav = await adminNav()
+
+    expect(within(nav).getByText('Sam Santos')).toBeInTheDocument()
+    expect(within(nav).getByText('Staff')).toBeInTheDocument()
+  })
+
+  it('marks the current page with aria-current', async () => {
+    stubViewport('desktop')
+    renderAdmin('Owner', '/admin/products')
+
+    const nav = await adminNav()
+
+    expect(within(nav).getByRole('link', { name: 'Products' })).toHaveAttribute('aria-current', 'page')
+    expect(within(nav).getByRole('link', { name: 'Dashboard' })).not.toHaveAttribute('aria-current')
+  })
+
+  it('keeps the page content next to the sidebar and works without matchMedia', async () => {
+    renderAdmin('Owner', '/admin/dashboard') // no stub at all: treated as a wide screen
+
+    const nav = await adminNav()
+
+    expect(nav).toBeVisible()
+    expect(screen.getByText('Dashboard page')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Menu' })).not.toBeInTheDocument()
+  })
+
+  it('signs out and returns to the login route', async () => {
+    const user = userEvent.setup()
+    stubViewport('desktop')
+    renderAdmin('Staff')
+
+    await user.click(within(await adminNav()).getByRole('button', { name: 'Sign out' }))
+
+    expect(await screen.findByText('Login page')).toBeInTheDocument()
+    expect(localStorage.getItem('md.token')).toBeNull()
+    expect(screen.queryByRole('navigation', { name: 'Admin' })).not.toBeInTheDocument()
+  })
+})
+
+describe('admin menu drawer on a narrow screen', () => {
+  it('starts closed: the Menu button is collapsed and no link is reachable', async () => {
+    stubViewport('mobile')
+    renderAdmin('Owner')
+
+    const button = await screen.findByRole('button', { name: 'Menu' })
+
+    expect(button).toHaveAttribute('aria-expanded', 'false')
+    expect(button).toHaveAttribute('aria-controls', 'admin-sidebar')
+    expect(sidebar()).toHaveAttribute('hidden')
+    expect(sidebar()).toHaveAttribute('data-open', 'false')
+    expect(screen.queryByRole('navigation', { name: 'Admin' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Products' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Sign out' })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Medical Depot Admin' })).toBeInTheDocument()
+    expect(document.body.style.overflow).toBe('')
+  })
+
+  it('opens from the Menu button with the same links, moves focus in and locks body scroll', async () => {
+    const user = userEvent.setup()
+    stubViewport('mobile')
+    renderAdmin('Staff')
+
+    await user.click(await screen.findByRole('button', { name: 'Menu' }))
+
+    expect(menuButton()).toHaveAttribute('aria-expanded', 'true')
+    expect(sidebar()).not.toHaveAttribute('hidden')
+    expect(sidebar()).toHaveAttribute('data-open', 'true')
+    const nav = screen.getByRole('navigation', { name: 'Admin' })
+    expect(linkNames(nav)).toEqual(['Products', 'Inquiries', 'View shop'])
+    expect(within(nav).getByRole('button', { name: 'Sign out' })).toBeInTheDocument()
+    expect(within(nav).getByRole('link', { name: 'Products' })).toHaveFocus()
+    expect(document.body.style.overflow).toBe('hidden')
+  })
+
+  it('closes when the Menu button is pressed again', async () => {
+    const user = userEvent.setup()
+    stubViewport('mobile')
+    renderAdmin('Staff')
+
+    await user.click(await screen.findByRole('button', { name: 'Menu' }))
+    await user.click(menuButton())
+
+    expect(menuButton()).toHaveAttribute('aria-expanded', 'false')
+    expect(sidebar()).toHaveAttribute('hidden')
+  })
+
+  it('closes on Escape, returns focus to the Menu button and releases body scroll', async () => {
+    const user = userEvent.setup()
+    stubViewport('mobile')
+    renderAdmin('Owner')
+    await user.click(await screen.findByRole('button', { name: 'Menu' }))
+
+    await user.keyboard('{Escape}')
+
+    expect(menuButton()).toHaveAttribute('aria-expanded', 'false')
+    expect(sidebar()).toHaveAttribute('hidden')
+    expect(screen.queryByRole('link', { name: 'Products' })).not.toBeInTheDocument()
+    expect(menuButton()).toHaveFocus()
+    expect(document.body.style.overflow).toBe('')
+  })
+
+  it('closes when a link is chosen, navigates there and gives focus back to the Menu button', async () => {
+    const user = userEvent.setup()
+    stubViewport('mobile')
+    renderAdmin('Owner')
+    await user.click(await screen.findByRole('button', { name: 'Menu' }))
+
+    await user.click(within(screen.getByRole('navigation', { name: 'Admin' })).getByRole('link', { name: 'Products' }))
+
+    expect(screen.getByText('Products page')).toBeInTheDocument()
+    expect(menuButton()).toHaveAttribute('aria-expanded', 'false')
+    expect(sidebar()).toHaveAttribute('hidden')
+    expect(menuButton()).toHaveFocus()
+    expect(document.body.style.overflow).toBe('')
+  })
+
+  it('also closes when the link points at the page that is already open', async () => {
+    const user = userEvent.setup()
+    stubViewport('mobile')
+    renderAdmin('Owner', '/admin/products')
+    await user.click(await screen.findByRole('button', { name: 'Menu' }))
+
+    await user.click(within(screen.getByRole('navigation', { name: 'Admin' })).getByRole('link', { name: 'Products' }))
+
+    expect(menuButton()).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('closes when View shop is chosen', async () => {
+    const user = userEvent.setup()
+    stubViewport('mobile')
+    renderAdmin('Staff')
+    await user.click(await screen.findByRole('button', { name: 'Menu' }))
+
+    await user.click(screen.getByRole('link', { name: 'View shop' }))
+
+    expect(await screen.findByText('Shop page')).toBeInTheDocument()
+    expect(document.body.style.overflow).toBe('')
+  })
+
+  it('closes on a backdrop click and with the Close menu button', async () => {
+    const user = userEvent.setup()
+    stubViewport('mobile')
+    renderAdmin('Owner')
+
+    await user.click(await screen.findByRole('button', { name: 'Menu' }))
+    await user.click(screen.getByTestId('admin-backdrop'))
+    expect(menuButton()).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByTestId('admin-backdrop')).not.toBeInTheDocument()
+    expect(menuButton()).toHaveFocus()
+
+    await user.click(menuButton())
+    await user.click(screen.getByRole('button', { name: 'Close menu' }))
+    expect(menuButton()).toHaveAttribute('aria-expanded', 'false')
+    expect(menuButton()).toHaveFocus()
+  })
+
+  it('keeps Tab inside the open drawer', async () => {
+    const user = userEvent.setup()
+    stubViewport('mobile')
+    renderAdmin('Staff')
+    await user.click(await screen.findByRole('button', { name: 'Menu' }))
+    const close = screen.getByRole('button', { name: 'Close menu' })
+    const signOut = screen.getByRole('button', { name: 'Sign out' })
+
+    signOut.focus()
+    await user.tab()
+    expect(close).toHaveFocus()
+    await user.tab({ shift: true })
+    expect(signOut).toHaveFocus()
+  })
+
+  it('releases body scroll when the layout unmounts while the drawer is open', async () => {
+    const user = userEvent.setup()
+    stubViewport('mobile')
+    const view = renderAdmin('Owner')
+    await user.click(await screen.findByRole('button', { name: 'Menu' }))
+    expect(document.body.style.overflow).toBe('hidden')
+
+    view.unmount()
+
+    expect(document.body.style.overflow).toBe('')
+  })
+
+  it('becomes the plain sidebar when the screen grows wide, and the drawer when it shrinks again', async () => {
+    const user = userEvent.setup()
+    const viewport = stubViewport('mobile')
+    renderAdmin('Owner')
+    await user.click(await screen.findByRole('button', { name: 'Menu' }))
+
+    viewport.resize('desktop')
+
+    expect(screen.queryByRole('button', { name: 'Menu' })).not.toBeInTheDocument()
+    expect(sidebar()).not.toHaveAttribute('hidden')
+    expect(screen.queryByTestId('admin-backdrop')).not.toBeInTheDocument()
+    expect(document.body.style.overflow).toBe('')
+
+    viewport.resize('mobile')
+
+    expect(menuButton()).toHaveAttribute('aria-expanded', 'false')
+    expect(sidebar()).toHaveAttribute('hidden')
+  })
+})

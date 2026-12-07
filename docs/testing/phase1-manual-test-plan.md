@@ -75,7 +75,7 @@ Do these in order. Each step points to the detailed test cases in section 2.
 | S6 | Investor | Sign in as Investor. See the dashboard (costs included), confirm nothing is editable and other pages are blocked | R1–R4 |
 | S7 | Consumer | Confirm the shop reflects staff changes (new product visible, hidden product gone, stock label correct, no leaks) | C10–C12, L1–L3 |
 | S8 | Anyone | Security and robustness checks | X1–X6 |
-| S9 | Phone view | Re-walk S1 and S5 at 375 px and 320 px, and System Config (S10) at 320 px | M1–M5, G14 |
+| S9 | Phone view | Re-walk S1 and S5 at 375 px and 320 px, and System Config (S10) at 320 px | M1–M12, G14 |
 | S10 | Owner | Open System Config: edit several settings and save, add a setting, lower the inquiry quantity limit and confirm the shop enforces it; confirm Staff and Investor cannot see it | G1–G15 |
 
 ---
@@ -117,7 +117,7 @@ Mark each **P**ass / **F**ail and note anything odd. "Expect" is what must happe
 | A1 | Open `/admin` while signed out | Redirected to the sign-in page | |
 | A2 | Sign in with a wrong password | "Invalid username or password." Same message for an unknown username | |
 | A2b | Sign in as `OWNER` (and ` Owner `) with the right password | Succeeds: usernames are not case sensitive | |
-| A3 | Click **Sign in** in the shop nav, sign in as Owner | Lands on the **Dashboard**; nav shows Dashboard, Products, Inquiries, Users, System Config, View shop, Sign out | |
+| A3 | Click **Sign in** in the shop nav, sign in as Owner | Lands on the **Dashboard**; the left sidebar shows Dashboard, Products, Inquiries, Users, System Config, then (after a divider) View shop, your name and role, and a Sign out button | |
 | A3b | While signed in as Owner, click **View shop** | The shop nav's last link reads **Back to admin** (not "Sign in"; it never flashes "Sign in" on a reload either). Click it → back on the **Dashboard**. Repeat as Staff (lands on Products) and Investor (lands on Dashboard) | |
 | A3c | **Sign out**, then open the shop | The last nav link reads **Sign in** again and goes to the login page | |
 | A4 | Fail the Owner password 5 times, then use the right one | Account is locked (still refused) for about 5 minutes. **Wait or skip**, then it works again | |
@@ -167,7 +167,7 @@ Signed in as **Owner**. (Numbered 2.6b so the existing section numbers stay stab
 | G9 | Add: Name `Shop.Banner Text` (a dot and a space), then `9lives` | Error under Name each time ("Use lowercase letters, digits and underscores, starting with a letter (e.g. shop_page_size)."); the hint "Lowercase letters, digits and underscores, e.g. shop_page_size." stays visible. Change to `Shop_BannerText` (capitals are fine), Value `Welcome`, Remarks blank, press **Enter** → dialog closes, "Setting added.", the row is named `shop_bannertext` (lower-cased) and appears in alphabetical position; any unsaved edits in the table are untouched | |
 | G10 | Add again with Name `SHOP_BANNERTEXT` (different case), and with `stock_history_rows` | Error under Name: a setting with this name already exists | |
 | G11 | Look for any Delete / Remove control, and try `DELETE /api/admin/settings` (e.g. from dev tools) | None in the UI; the API answers 404 or 405 | |
-| G12 | Sign in as **Staff**, then as **Investor**; check the nav and open `/admin/system-config` | No System Config link; the page shows "Access denied". `/api/admin/settings` returns 403 | |
+| G12 | Sign in as **Staff**, then as **Investor**; check the sidebar and open `/admin/system-config` | No System Config link; the page shows "Access denied". `/api/admin/settings` returns 403 | |
 | G13 | Behaviour check: as Owner set `inquiry_max_quantity_per_line` to `3`, save. In the shop add a product to the inquiry list with quantity `4` and send | The send is refused with "Quantity must be between 1 and 3 for each product." Quantity 3 is accepted. Set it back to `999` afterwards. (Optional: `shop_page_size` `2` makes the shop show 2 per page and `admin_products_page_size` `2` does the same for Products; `product_max_retail_price` `100` makes a price of `150` fail on save.) | |
 | G14 | At 320 px wide (browser dev tools, or a phone) open System Config as Owner, edit a Value, then tap **Add setting** | Rows are stacked cards with a visible label above Value, Remarks and Modified On; no horizontal page scroll; every input and button is at least 44 px tall; the edited card shows the tint and the **Modified** badge; the Add dialog fits the screen, its fields and buttons are all reachable and usable, and the page behind it does not scroll | |
 | G15 | Upgrade check (only on a database that ran an earlier build): apply the migrations, then open System Config | The seven built-ins now show their snake_case names (e.g. `shop_page_size`) with the values, remarks and Modified On they had before; no dotted duplicates; any custom rows you added keep their names | |
@@ -178,7 +178,7 @@ Sign out, sign in as **Staff** (`staff`).
 
 | ID | Steps | Expect | Result |
 |---|---|---|---|
-| P1 | Sign in as Staff | Lands on **Products**; nav shows Products and Inquiries only (no Dashboard, no Users) | |
+| P1 | Sign in as Staff | Lands on **Products**; the sidebar shows Products and Inquiries only (no Dashboard, no Users), then View shop and Sign out | |
 | P2 | Products list: search `oxi`; tick **Low stock only** | Search narrows; low-stock filter shows 4 products with red "Low stock: N" badges | |
 | P3 | **New product**, leave everything blank, save | Errors on SKU, name, category, price, cost price (each visible); nothing is saved. Category must say it is required | |
 | P4 | Enter price `abc` / negative / blank cost | Error text, no request; blank is **not** treated as 0 | |
@@ -211,7 +211,7 @@ Sign out, sign in as **Investor**.
 
 | ID | Steps | Expect | Result |
 |---|---|---|---|
-| R1 | Sign in as Investor | Lands on the **Dashboard**; nav shows Dashboard only (no Products, Inquiries, Users) | |
+| R1 | Sign in as Investor | Lands on the **Dashboard**; the sidebar shows Dashboard only (no Products, Inquiries, Users), then View shop and Sign out | |
 | R2 | Dashboard | Shows cost value **and** retail value (₱…); numbers reflect your S5 changes | |
 | R3 | Type `/admin/products`, `/admin/inquiries`, `/admin/users` in the address bar | Each shows "Access denied" (or equivalent) with no data | |
 | R4 | Sign out, sign in as Investor again after having visited `/admin/users` as Owner earlier in the same browser | Lands on the dashboard, **not** an Access-denied page | |
@@ -251,10 +251,17 @@ Open the browser dev tools → Network tab, then use the shop signed out.
 | ID | Steps | Expect | Result |
 |---|---|---|---|
 | M1 | Shop, product page, inquiry page, login | No horizontal scrolling; text readable | |
-| M2 | Tap targets: nav links, brand, category chips, checkboxes, table/card links | Comfortable to tap (≥ 44 px tall); nothing overlaps | |
+| M2 | Tap targets: shop nav links, the admin Menu button and drawer links, brand, category chips, checkboxes, table/card links | Comfortable to tap (≥ 44 px tall); nothing overlaps | |
 | M3 | Dashboard stat tiles with large values (after S5 the cost value is ₱90,925.00+) | Number stays inside its tile — no overflow at 320 px | |
 | M4 | Product form and stock panel | Fields stack, labels visible, error text visible | |
 | M5 | Keyboard only (Tab / Enter / Space) through login and the inquiry form | Every control reachable, visible focus, errors announced next to the field | |
+| M6 | Admin at 375 px and 320 px, as Owner: look at the top bar | Slim bar with "Medical Depot Admin" and a **Menu** button (no sidebar, no horizontal scroll). The Menu button is announced as collapsed | |
+| M7 | Tap **Menu** | A drawer slides in from the left (not wider than about 85% of the screen) over a dimmed backdrop, with Dashboard, Products, Inquiries, Users, System Config, View shop, your name and role, Sign out and a **Close menu** button. Focus is on the first link; the page behind does not scroll; Tab and Shift+Tab stay inside the drawer | |
+| M8 | With the drawer open press **Escape** (keyboard), tap the dimmed backdrop, tap **Close menu**, tap **Menu** again | Each closes the drawer, focus returns to the Menu button and the page scrolls again | |
+| M9 | Open the drawer and tap a link (also try the link of the page you are already on) | The drawer closes and you land on that page; the current page link is highlighted | |
+| M10 | Closed drawer, keyboard only: Tab from the Menu button | Focus goes straight to the page content; no hidden drawer link takes focus | |
+| M11 | Staff (2 links) and Investor (1 link) at 320 px | Same Menu button and drawer layout as Owner, just fewer links | |
+| M12 | Desktop (900 px or wider), every role in turn (Owner, Staff, Investor) | A fixed ~232 px sidebar is on the **left** for every role (never a top nav, no Menu button): role-filtered links, a divider, View shop, your name and role and Sign out at the bottom. The current page link is highlighted; hover and keyboard focus are visible; links are at least 44 px tall; the content to its right keeps a max width of about 1100 px. Narrow the window below 900 px and the sidebar becomes the Menu drawer | |
 
 ---
 

@@ -37,7 +37,6 @@ ul { margin: 0; padding: 0; list-style: none; }
 .site-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; }
 .site-nav a, .site-nav button { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 44px; padding: 0.5rem 0.75rem; border: 0; border-radius: 8px; background: transparent; color: #fff; font: inherit; text-decoration: none; cursor: pointer; }
 .site-nav a:hover, .site-nav a.active, .site-nav button:hover { background: rgba(255, 255, 255, 0.18); }
-.admin-bar { background: #0b3b38; }
 .site-footer { border-top: 1px solid var(--color-border); color: var(--color-muted); font-size: 0.875rem; padding: 1rem 0 2rem; }
 
 /* ---- helpers ---- */
@@ -153,3 +152,52 @@ ul { margin: 0; padding: 0; list-style: none; }
 
 .modal-backdrop { position: fixed; inset: 0; z-index: 50; display: flex; align-items: flex-start; justify-content: center; padding: 1rem; overflow-y: auto; background: rgba(20, 32, 43, 0.55); }
 .modal { width: 100%; max-width: 32rem; margin-top: max(0px, 6vh); }
+
+/* ---- admin layout: top bar + left sidebar (drawer below 900px) ----
+   The admin area always navigates from a left sidebar, whatever the role. The breakpoint must match DESKTOP_QUERY in
+   components/AdminLayout.tsx, which also drops the closed drawer from the tab order with the `hidden` attribute. */
+.admin-shell { --admin-topbar-height: 56px; --admin-sidebar-width: 232px; }
+.admin-topbar { position: sticky; top: 0; z-index: 40; display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; height: var(--admin-topbar-height); padding: 0 1rem; background: #0b3b38; color: #fff; }
+.admin-topbar .brand { min-width: 0; }
+.admin-menu-button { flex: none; min-width: 44px; min-height: 44px; padding: 0.5rem 1rem; border: 1px solid rgba(255, 255, 255, 0.55); border-radius: 8px; background: rgba(255, 255, 255, 0.12); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+.admin-menu-button:hover { background: rgba(255, 255, 255, 0.22); }
+.admin-menu-button:focus-visible, .admin-topbar .brand:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+
+.admin-body { display: block; }
+.admin-content { min-width: 0; }
+
+/* The sidebar itself (also the drawer's panel). */
+.admin-sidebar { display: flex; flex-direction: column; background: var(--color-surface); border-right: 1px solid var(--color-border); }
+.admin-sidebar[hidden] { display: none; } /* the display above would otherwise win over the browser's [hidden] rule */
+.admin-sidebar__head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.5rem 0.75rem 0.5rem 1rem; border-bottom: 1px solid var(--color-border); }
+.admin-sidebar__title { font-weight: 700; }
+.admin-sidebar__close { min-height: 44px; padding: 0.5rem 0.75rem; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-surface); color: var(--color-text); font: inherit; font-weight: 600; cursor: pointer; }
+.admin-sidebar__close:hover { background: #eef2f4; }
+.admin-nav { display: flex; flex: 1; flex-direction: column; gap: 0.25rem; padding: 0.75rem; }
+.admin-nav__list { display: flex; flex-direction: column; gap: 0.25rem; }
+.admin-nav a { display: flex; align-items: center; min-height: 44px; padding: 0.5rem 0.75rem; border-radius: 8px; color: var(--color-text); font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
+.admin-nav a:hover { background: #eef2f4; }
+.admin-nav a[aria-current='page'] { background: var(--color-primary); color: #fff; }
+.admin-nav a[aria-current='page']:hover { background: var(--color-primary-dark); }
+.admin-nav a:focus-visible, .admin-user__signout:focus-visible, .admin-sidebar__close:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 2px; }
+.admin-nav__divider { width: 100%; margin: 0.5rem 0; border: 0; border-top: 1px solid var(--color-border); }
+.admin-user { display: flex; flex-direction: column; gap: 0.25rem; margin-top: auto; padding: 0.75rem 0.25rem 0; border-top: 1px solid var(--color-border); }
+.admin-user__name { font-weight: 700; overflow-wrap: anywhere; }
+.admin-user__role { margin-bottom: 0.5rem; color: var(--color-muted); font-size: 0.875rem; }
+.admin-user__signout { min-height: 44px; padding: 0.5rem 0.75rem; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-surface); color: var(--color-text); font: inherit; font-weight: 600; cursor: pointer; }
+.admin-user__signout:hover { background: #eef2f4; }
+
+/* Below 900px: the sidebar is a drawer that slides in from the left over a dimmed backdrop (it is only rendered open). */
+@media (max-width: 899px) {
+  .admin-sidebar { position: fixed; top: 0; bottom: 0; left: 0; z-index: 60; width: min(85vw, 18rem); overflow-y: auto; box-shadow: 0 0 24px rgba(20, 32, 43, 0.35); animation: admin-drawer-in 0.2s ease-out; }
+  .admin-backdrop { position: fixed; inset: 0; z-index: 55; background: rgba(20, 32, 43, 0.55); }
+}
+@keyframes admin-drawer-in { from { transform: translateX(-100%); } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .admin-sidebar { animation: none; } }
+
+/* 900px and up: a fixed-width sidebar beside the content, sticky beneath the top bar; the page keeps its 1100px max width. */
+@media (min-width: 900px) {
+  .admin-body { display: flex; align-items: flex-start; }
+  .admin-sidebar { position: sticky; top: var(--admin-topbar-height); flex: none; width: var(--admin-sidebar-width); height: calc(100vh - var(--admin-topbar-height)); height: calc(100dvh - var(--admin-topbar-height)); overflow-y: auto; }
+  .admin-content { flex: 1 1 0; }
+}

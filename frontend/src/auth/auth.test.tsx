@@ -190,23 +190,25 @@ describe('route protection', () => {
   })
 })
 
-describe('admin navigation', () => {
+describe('admin navigation (sidebar)', () => {
   const linksFor = async (role: 'Owner' | 'Staff' | 'Investor') => {
     mockApi({ ...landingRoutes, ...signedIn(role) })
     renderApp('/admin')
     const nav = await screen.findByRole('navigation', { name: 'Admin' })
-    return (name: string) => within(nav).queryByRole('link', { name })
+    return Object.assign((name: string) => within(nav).queryByRole('link', { name }), { nav })
   }
 
   it('shows everything to the owner', async () => {
     const link = await linksFor('Owner')
-    for (const name of ['Dashboard', 'Products', 'Inquiries', 'Users', 'System Config']) expect(link(name)).toBeInTheDocument()
+    for (const name of ['Dashboard', 'Products', 'Inquiries', 'Users', 'System Config', 'View shop']) expect(link(name)).toBeInTheDocument()
+    expect(within(link.nav).getByRole('button', { name: 'Sign out' })).toBeInTheDocument()
   })
 
   it('shows products and inquiries to staff only', async () => {
     const link = await linksFor('Staff')
     expect(link('Products')).toBeInTheDocument()
     expect(link('Inquiries')).toBeInTheDocument()
+    expect(link('View shop')).toBeInTheDocument()
     expect(link('Dashboard')).not.toBeInTheDocument()
     expect(link('Users')).not.toBeInTheDocument()
     expect(link('System Config')).not.toBeInTheDocument()
@@ -215,6 +217,7 @@ describe('admin navigation', () => {
   it('shows the dashboard to investors only', async () => {
     const link = await linksFor('Investor')
     expect(link('Dashboard')).toBeInTheDocument()
+    expect(link('View shop')).toBeInTheDocument()
     expect(link('Products')).not.toBeInTheDocument()
     expect(link('Inquiries')).not.toBeInTheDocument()
     expect(link('System Config')).not.toBeInTheDocument()

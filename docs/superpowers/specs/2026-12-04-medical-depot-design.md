@@ -5,6 +5,7 @@
 **Amendment 2026-12-07:** sign-in changed from email to a case-insensitive username; accounts no longer have an email address.
 **Amendment 2026-12-07 (2):** added an Owner-only System Config module (sections 3.2-3.5): tunable settings stored in the database, with built-in settings the code reads at runtime.
 **Amendment 2026-12-07 (3):** setting names are lowercase snake_case grouped by area prefix (e.g. `shop_page_size`); the server lower-cases a new name and requires `^[a-z][a-z0-9_]*$`. The seven built-ins were renamed in place from their dotted names by a migration.
+**Amendment 2026-12-07 (4):** navigation position is fixed per area: the public site keeps a top bar; the admin area always uses a left sidebar for every role (a slide-in drawer opened by a Menu button on narrow screens). The public site's last nav link reads "Back to admin" instead of "Sign in" when a user is signed in.
 
 ## 1. Vision
 
