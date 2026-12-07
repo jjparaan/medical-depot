@@ -150,6 +150,42 @@ ul { margin: 0; padding: 0; list-style: none; }
   .settings-cell--modified { padding-top: 0; }
 }
 
+/* ---- roles: access matrix (720px and up; WIDE_QUERY in pages/admin/RolesPage.tsx) and per-role cards below ---- */
+.roles-toolbar { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; }
+.roles-errors { display: grid; gap: 0.25rem; margin: 0; padding: 0; list-style: none; }
+.roles-scroll { overflow-x: auto; }
+.roles-table { width: 100%; border-collapse: collapse; background: var(--color-surface); border: 1px solid var(--color-border); }
+.roles-table th, .roles-table td { padding: 0.5rem 0.5rem; border-bottom: 1px solid var(--color-border); vertical-align: middle; }
+.roles-table thead th { background: #eef2f4; font-size: 0.875rem; text-align: center; }
+.roles-table thead th:first-child, .roles-table tbody th { text-align: left; }
+.roles-table tbody th { padding-left: 0.75rem; font-weight: 600; }
+.roles-table td { text-align: center; }
+.roles-role-name { font-weight: 700; }
+.roles-role-count { display: block; color: var(--color-muted); font-size: 0.8rem; font-weight: 400; }
+.roles-module-desc { display: block; color: var(--color-muted); font-size: 0.875rem; font-weight: 400; }
+/* The checkbox sits in a 44px label so the whole square is a touch target. */
+.roles-target { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; cursor: pointer; }
+.roles-target input, .roles-check input { flex: none; width: 1.5rem; height: 1.5rem; margin: 0; }
+.roles-target input:disabled { cursor: not-allowed; }
+.roles-badge { display: inline-block; margin: 0.25rem 0.25rem 0 0; padding: 0.1rem 0.5rem; border-radius: 999px; font-size: 0.75rem; font-weight: 600; }
+.roles-badge--locked { border: 1px solid var(--color-muted); background: #e7edf1; color: var(--color-text); }
+.roles-badge--modified { background: var(--color-warning-text); color: #fff; }
+/* A changed cell is tinted, outlined and says "Changed", so the cue is not colour-only. */
+.roles-cell--changed { background: var(--color-warning-bg); box-shadow: inset 0 0 0 2px var(--color-warning-text); }
+.roles-changed { display: block; color: var(--color-warning-text); font-size: 0.75rem; font-weight: 600; }
+
+.roles-cards { display: grid; gap: 0.75rem; }
+.roles-card { min-width: 0; margin: 0; }
+.roles-card legend { padding: 0 0.25rem; }
+.roles-card--modified { border-color: var(--color-warning-text); border-left-width: 4px; }
+.roles-card__list { display: grid; gap: 0.25rem; margin: 0; padding: 0; list-style: none; }
+.roles-check { display: flex; align-items: flex-start; gap: 0.75rem; min-height: 44px; padding: 0 0 0.5rem; }
+.roles-check input { margin-top: 0.625rem; }
+.roles-check__text { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.roles-check__text label { display: flex; align-items: center; min-height: 44px; font-weight: 600; }
+.roles-check__text .roles-module-desc { margin-top: -0.5rem; }
+.roles-check--changed { background: var(--color-warning-bg); box-shadow: inset 4px 0 0 var(--color-warning-text); padding-left: 0.5rem; }
+
 .modal-backdrop { position: fixed; inset: 0; z-index: 50; display: flex; align-items: flex-start; justify-content: center; padding: 1rem; overflow-y: auto; background: rgba(20, 32, 43, 0.55); }
 .modal { width: 100%; max-width: 32rem; margin-top: max(0px, 6vh); }
 

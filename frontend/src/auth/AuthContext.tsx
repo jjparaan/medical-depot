@@ -2,14 +2,18 @@ import { useQueryClient } from '@tanstack/react-query'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { api, setUnauthorizedHandler, tokenStore } from '../api/client'
-import type { LoginResponse, Me, Role } from '../api/types'
+import type { LoginResponse, Me, PermissionKey } from '../api/types'
 
 interface AuthApi {
   user: Me | null
   loading: boolean
   login: (username: string, password: string) => Promise<Me>
   logout: () => void
-  hasRole: (...roles: Role[]) => boolean
+  /** What the signed-in user's roles allow right now (empty when signed out). */
+  permissions: PermissionKey[]
+  can: (permission: PermissionKey) => boolean
+  /** Re-reads the profile, so menus follow a change to the user's own role grants. Failures keep the current profile. */
+  refreshUser: () => Promise<void>
 }
 
 const AuthContext = createContext<AuthApi | null>(null)
@@ -46,7 +50,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(async (username: string, password: string) => {
     const response = await api<LoginResponse>('/auth/login', { method: 'POST', body: { username, password } })
     tokenStore.set(response.accessToken)
-    const me: Me = { id: response.id, username: response.username, fullName: response.fullName, roles: response.roles }
+    const me: Me = {
+      id: response.id,
+      username: response.username,
+      fullName: response.fullName,
+      roles: response.roles,
+      permissions: response.permissions,
+    }
     setUser(me)
     setLoading(false)
     return me
@@ -58,12 +68,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     queryClient.clear()
   }, [queryClient])
 
-  const hasRole = useCallback(
-    (...roles: Role[]) => user !== null && roles.some((role) => user.roles.includes(role)),
-    [user],
-  )
+  const permissions = useMemo(() => user?.permissions ?? [], [user])
+  const can = useCallback((permission: PermissionKey) => permissions.includes(permission), [permissions])
 
-  const value = useMemo(() => ({ user, loading, login, logout, hasRole }), [user, loading, login, logout, hasRole])
+  const refreshUser = useCallback(async () => {
+    try {
+      setUser(await api<Me>('/auth/me'))
+    } catch {
+      // A 401 has already signed the user out; any other failure keeps what is on screen.
+    }
+  }, [])
+
+  const value = useMemo(
+    () => ({ user, loading, login, logout, permissions, can, refreshUser }),
+    [user, loading, login, logout, permissions, can, refreshUser],
+  )
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
 

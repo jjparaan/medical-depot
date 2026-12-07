@@ -15,7 +15,7 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
 }
 
 export function DashboardPage() {
-  const { hasRole } = useAuth()
+  const { can } = useAuth()
   const summary = useQuery({ queryKey: ['admin', 'dashboard'], queryFn: adminApi.dashboard })
 
   if (summary.isPending) return <p role="status">Loading dashboard…</p>
@@ -28,8 +28,8 @@ export function DashboardPage() {
   }
 
   const data = summary.data
-  // Investors may see the dashboard but cannot open product pages, so only the owner gets links.
-  const canOpenProducts = hasRole('Owner')
+  // Product links need the products module (an investor sees the dashboard but not the product pages).
+  const canOpenProducts = can('products')
 
   return (
     <div className="stack">

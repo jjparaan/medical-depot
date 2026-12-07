@@ -1,31 +1,31 @@
-import type { Role } from '../api/types'
+import type { PermissionKey } from '../api/types'
 
-/** Role sets from the spec's access matrix (section 3.2); the route table in App.tsx uses them too. */
-export const staffRoles: Role[] = ['Owner', 'Staff']
-export const financialRoles: Role[] = ['Owner', 'Investor']
-export const ownerRoles: Role[] = ['Owner']
-
-/** Admin areas that are restricted to certain roles. Everything else under /admin is open to any signed-in user. */
-const restricted: { prefix: string; roles: Role[] }[] = [
-  { prefix: '/admin/products', roles: staffRoles },
-  { prefix: '/admin/inquiries', roles: staffRoles },
-  { prefix: '/admin/dashboard', roles: financialRoles },
-  { prefix: '/admin/users', roles: ownerRoles },
-  { prefix: '/admin/system-config', roles: ownerRoles },
+/** Where each permission's module lives and what its sidebar link says, in menu order (also the order a signed-in user is sent to their first screen). */
+export const modulePaths: { permission: PermissionKey; path: string; label: string }[] = [
+  { permission: 'dashboard', path: '/admin/dashboard', label: 'Dashboard' },
+  { permission: 'products', path: '/admin/products', label: 'Products' },
+  { permission: 'inquiries', path: '/admin/inquiries', label: 'Inquiries' },
+  { permission: 'users', path: '/admin/users', label: 'Users' },
+  { permission: 'system_config', path: '/admin/system-config', label: 'System Config' },
+  { permission: 'roles', path: '/admin/roles', label: 'Roles' },
 ]
+
+/** Where a user with no module at all is sent (inside the admin layout, so Sign out still works). */
+export const NO_ACCESS_PATH = '/admin/no-access'
 
 const isUnder = (path: string, prefix: string) => path === prefix || path.startsWith(`${prefix}/`)
 
-/** True when `path` is an admin page (not the login page) that a user with these roles may open. */
-export function canOpenAdminPath(path: string, roles: Role[]): boolean {
+/**
+ * True when `path` is an admin page (not the login page) that a user holding these permissions may open.
+ * Paths outside the modules (the /admin redirect, the no-access page) are open to any signed-in user.
+ */
+export function canOpenAdminPath(path: string, permissions: PermissionKey[]): boolean {
   if (!isUnder(path, '/admin') || isUnder(path, '/admin/login')) return false
-  const rule = restricted.find((r) => isUnder(path, r.prefix))
-  return !rule || rule.roles.some((role) => roles.includes(role))
+  const module = modulePaths.find((m) => isUnder(path, m.path))
+  return !module || permissions.includes(module.permission)
 }
 
-/** Where a signed-in user lands: staff work in Products, the owner and investors start on the Dashboard. */
-export function defaultAdminPath(roles: Role[]): string {
-  if (roles.includes('Owner') || roles.includes('Investor')) return '/admin/dashboard'
-  if (roles.includes('Staff')) return '/admin/products'
-  return '/admin/login'
+/** Where a signed-in user lands: the first module they hold, in menu order, or the no-access page when they hold none. */
+export function defaultAdminPath(permissions: PermissionKey[]): string {
+  return modulePaths.find((m) => permissions.includes(m.permission))?.path ?? NO_ACCESS_PATH
 }

@@ -33,7 +33,7 @@ describe('public layout sign-in link', () => {
     expect(within(mainNav()).queryByRole('link', { name: 'Back to admin' })).not.toBeInTheDocument()
   })
 
-  it.each(['Owner', 'Staff', 'Investor'] as const)('says "Back to admin" and still goes to /admin when a %s is signed in', async (role) => {
+  it.each(['SuperAdmin', 'Owner', 'Staff', 'Investor'] as const)('says "Back to admin" and still goes to /admin when a %s is signed in', async (role) => {
     mockApi({ ...signedIn(role) })
 
     renderLayout()

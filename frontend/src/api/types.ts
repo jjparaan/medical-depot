@@ -1,4 +1,6 @@
-export type Role = 'Owner' | 'Staff' | 'Investor'
+export type Role = 'SuperAdmin' | 'Owner' | 'Staff' | 'Investor'
+/** A permission is a module: it grants the module's screens and its API. */
+export type PermissionKey = 'dashboard' | 'products' | 'inquiries' | 'users' | 'system_config' | 'roles'
 export type ProductType = 'Pharmacy' | 'MedicalEquipment'
 export type StockReason = 'Received' | 'Sold' | 'Adjustment' | 'Damaged' | 'Expired' | 'Returned'
 export type InquiryStatus = 'New' | 'Contacted' | 'Closed'
@@ -16,6 +18,8 @@ export interface Me {
   username: string
   fullName: string
   roles: Role[]
+  /** Computed live by the server for this user's roles, in menu order. */
+  permissions: PermissionKey[]
 }
 export interface LoginResponse extends Me {
   accessToken: string
@@ -32,6 +36,29 @@ export interface CreateUserInput {
   fullName: string
   password: string
   role: 'Staff' | 'Investor'
+}
+
+// ---- roles & access ----
+export interface PermissionInfo {
+  key: PermissionKey
+  label: string
+  description: string
+}
+export interface RoleAccess {
+  name: Role
+  /** SuperAdmin: always has every permission and cannot be edited. */
+  locked: boolean
+  permissions: PermissionKey[]
+  userCount: number
+}
+export interface RolesMatrix {
+  permissions: PermissionInfo[]
+  roles: RoleAccess[]
+}
+/** One changed role in the bulk save. */
+export interface RoleUpdate {
+  name: Role
+  permissions: PermissionKey[]
 }
 
 // ---- system settings ----

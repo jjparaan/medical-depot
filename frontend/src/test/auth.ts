@@ -1,7 +1,20 @@
-import type { Me, Role } from '../api/types'
+import type { Me, PermissionKey, Role } from '../api/types'
 
-/** Pretends a user with the given role is signed in: stores a token and returns the /auth/me route for mockApi. */
-export function signedIn(role: Role, fullName = `Test ${role}`) {
+export const allPermissions: PermissionKey[] = ['dashboard', 'products', 'inquiries', 'users', 'system_config', 'roles']
+
+/** What each role holds out of the box (the server's default grants; SuperAdmin holds everything). */
+export const defaultPermissions: Record<Role, PermissionKey[]> = {
+  SuperAdmin: allPermissions,
+  Owner: ['dashboard', 'products', 'inquiries', 'users'],
+  Staff: ['products', 'inquiries'],
+  Investor: ['dashboard'],
+}
+
+/**
+ * Pretends a user with the given role is signed in: stores a token and returns the /auth/me route for mockApi.
+ * `permissions` defaults to the role's default grants; pass a list to model a changed (or emptied) role.
+ */
+export function signedIn(role: Role, fullName = `Test ${role}`, permissions: PermissionKey[] = defaultPermissions[role]) {
   localStorage.setItem('md.token', 'test-token')
   return {
     'GET /api/auth/me': (): Me => ({
@@ -9,6 +22,7 @@ export function signedIn(role: Role, fullName = `Test ${role}`) {
       username: role.toLowerCase(),
       fullName,
       roles: [role],
+      permissions,
     }),
   }
 }

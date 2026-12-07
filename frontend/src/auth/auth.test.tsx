@@ -3,7 +3,8 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
 import { AppProviders } from '../AppProviders'
-import { signedIn } from '../test/auth'
+import type { PermissionKey, Role } from '../api/types'
+import { defaultPermissions, signedIn } from '../test/auth'
 import { jsonResponse, mockApi } from '../test/mockApi'
 import { renderApp } from '../test/render'
 import { ProtectedRoute } from './ProtectedRoute'
@@ -37,6 +38,7 @@ describe('sign in', () => {
         username: 'staff',
         fullName: 'Sam Staff',
         roles: ['Staff'],
+        permissions: ['products', 'inquiries'],
       }),
     })
     renderApp('/admin/login')
@@ -50,7 +52,7 @@ describe('sign in', () => {
     expect(api.calls[0].body).toEqual({ username: 'staff', password: 'Passw0rd!x' })
   })
 
-  async function signInAfterBeingSentAwayFrom(path: string, role: 'Owner' | 'Staff' | 'Investor') {
+  async function signInAfterBeingSentAwayFrom(path: string, role: Role) {
     const user = userEvent.setup()
     mockApi({
       ...landingRoutes,
@@ -61,6 +63,7 @@ describe('sign in', () => {
         username: role.toLowerCase(),
         fullName: `Test ${role}`,
         roles: [role],
+        permissions: defaultPermissions[role],
       }),
       'GET /api/admin/users': () => [],
     })
@@ -170,15 +173,15 @@ describe('route protection', () => {
     expect(localStorage.getItem('md.token')).toBeNull()
   })
 
-  it('refuses roles that are not allowed on a protected route', async () => {
+  it('refuses users without the permission on a protected route', async () => {
     mockApi({ ...signedIn('Staff') })
 
     render(
       <AppProviders>
         <MemoryRouter initialEntries={['/secret']}>
           <Routes>
-            <Route element={<ProtectedRoute roles={['Owner']} />}>
-              <Route path="/secret" element={<p>Owner secret</p>} />
+            <Route element={<ProtectedRoute permission="users" />}>
+              <Route path="/secret" element={<p>Users secret</p>} />
             </Route>
           </Routes>
         </MemoryRouter>
@@ -186,22 +189,35 @@ describe('route protection', () => {
     )
 
     expect(await screen.findByText(/don.t have access/i)).toBeInTheDocument()
-    expect(screen.queryByText('Owner secret')).not.toBeInTheDocument()
+    expect(screen.queryByText('Users secret')).not.toBeInTheDocument()
   })
 })
 
 describe('admin navigation (sidebar)', () => {
-  const linksFor = async (role: 'Owner' | 'Staff' | 'Investor') => {
-    mockApi({ ...landingRoutes, ...signedIn(role) })
+  const linksFor = async (role: Role, permissions?: PermissionKey[]) => {
+    mockApi({ ...landingRoutes, ...signedIn(role, undefined, permissions) })
     renderApp('/admin')
     const nav = await screen.findByRole('navigation', { name: 'Admin' })
     return Object.assign((name: string) => within(nav).queryByRole('link', { name }), { nav })
   }
 
-  it('shows everything to the owner', async () => {
-    const link = await linksFor('Owner')
-    for (const name of ['Dashboard', 'Products', 'Inquiries', 'Users', 'System Config', 'View shop']) expect(link(name)).toBeInTheDocument()
+  it('shows every module to the superadmin', async () => {
+    const link = await linksFor('SuperAdmin')
+    for (const name of ['Dashboard', 'Products', 'Inquiries', 'Users', 'System Config', 'Roles', 'View shop']) expect(link(name)).toBeInTheDocument()
     expect(within(link.nav).getByRole('button', { name: 'Sign out' })).toBeInTheDocument()
+  })
+
+  it('shows the owner everything except System Config and Roles', async () => {
+    const link = await linksFor('Owner')
+    for (const name of ['Dashboard', 'Products', 'Inquiries', 'Users', 'View shop']) expect(link(name)).toBeInTheDocument()
+    expect(link('System Config')).not.toBeInTheDocument()
+    expect(link('Roles')).not.toBeInTheDocument()
+  })
+
+  it('follows the permissions, not the role name (an emptied role sees no module links)', async () => {
+    const link = await linksFor('Staff', [])
+    expect(link('View shop')).toBeInTheDocument()
+    for (const name of ['Dashboard', 'Products', 'Inquiries', 'Users', 'System Config', 'Roles']) expect(link(name)).not.toBeInTheDocument()
   })
 
   it('shows products and inquiries to staff only', async () => {
@@ -212,6 +228,7 @@ describe('admin navigation (sidebar)', () => {
     expect(link('Dashboard')).not.toBeInTheDocument()
     expect(link('Users')).not.toBeInTheDocument()
     expect(link('System Config')).not.toBeInTheDocument()
+    expect(link('Roles')).not.toBeInTheDocument()
   })
 
   it('shows the dashboard to investors only', async () => {
@@ -221,5 +238,92 @@ describe('admin navigation (sidebar)', () => {
     expect(link('Products')).not.toBeInTheDocument()
     expect(link('Inquiries')).not.toBeInTheDocument()
     expect(link('System Config')).not.toBeInTheDocument()
+  })
+})
+
+describe('login landing', () => {
+  it.each([
+    ['SuperAdmin', 'Dashboard'],
+    ['Owner', 'Dashboard'],
+    ['Investor', 'Dashboard'],
+    ['Staff', 'Products'],
+  ] as const)('lands a %s on the %s screen', async (role, heading) => {
+    await signInAfterBeingSentAwayFromLogin(role)
+
+    expect(await screen.findByRole('heading', { name: heading })).toBeInTheDocument()
+  })
+
+  it('lands a user whose role holds no module on the no-access page, still inside the admin layout', async () => {
+    const user = userEvent.setup()
+    mockApi({
+      'POST /api/auth/login': () => ({
+        accessToken: 'jwt-123',
+        expiresAt: '2030-01-01T00:00:00Z',
+        id: 'u1',
+        username: 'staff',
+        fullName: 'Test Staff',
+        roles: ['Staff'],
+        permissions: [],
+      }),
+    })
+    renderApp('/admin/login')
+    await user.type(screen.getByLabelText('Username'), 'staff')
+    await user.type(screen.getByLabelText('Password'), 'Passw0rd!x')
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+
+    expect(await screen.findByText('Your role has no access to any module yet. Ask your administrator.')).toBeInTheDocument()
+    const nav = screen.getByRole('navigation', { name: 'Admin' })
+    expect(within(nav).getByRole('button', { name: 'Sign out' })).toBeInTheDocument()
+    expect(within(nav).queryByRole('link', { name: 'Products' })).not.toBeInTheDocument()
+  })
+
+  async function signInAfterBeingSentAwayFromLogin(role: Role) {
+    const user = userEvent.setup()
+    mockApi({
+      ...landingRoutes,
+      'POST /api/auth/login': () => ({
+        accessToken: 'jwt-123',
+        expiresAt: '2030-01-01T00:00:00Z',
+        id: 'u1',
+        username: role.toLowerCase(),
+        fullName: `Test ${role}`,
+        roles: [role],
+        permissions: defaultPermissions[role],
+      }),
+    })
+    renderApp('/admin/login')
+    await user.type(screen.getByLabelText('Username'), role.toLowerCase())
+    await user.type(screen.getByLabelText('Password'), 'Passw0rd!x')
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+  }
+})
+
+describe('module access by permission', () => {
+  it.each(['/admin/system-config', '/admin/roles'])('shows the owner "Access denied" at %s', async (path) => {
+    const api = mockApi({ ...signedIn('Owner') })
+
+    renderApp(path)
+
+    expect(await screen.findByRole('heading', { name: 'Access denied' })).toBeInTheDocument()
+    expect(api.calls.filter((call) => call.url.pathname.startsWith('/api/admin'))).toHaveLength(0)
+  })
+
+  it('lets a role that was granted a module open it, and refuses one that lost it', async () => {
+    mockApi({ ...landingRoutes, ...signedIn('Staff', undefined, ['inquiries', 'dashboard']), 'GET /api/admin/inquiries': () => ({ items: [], total: 0, page: 1, pageSize: 20 }) })
+
+    renderApp('/admin/products')
+
+    expect(await screen.findByRole('heading', { name: 'Access denied' })).toBeInTheDocument()
+  })
+
+  it('sends a user with no module from /admin to the no-access page, and a user who has one away from it', async () => {
+    mockApi({ ...signedIn('Investor', undefined, []) })
+    const first = renderApp('/admin')
+    expect(await screen.findByRole('heading', { name: 'No access yet' })).toBeInTheDocument()
+    first.unmount()
+
+    mockApi({ ...landingRoutes, ...signedIn('Investor') })
+    renderApp('/admin/no-access')
+    expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
   })
 })

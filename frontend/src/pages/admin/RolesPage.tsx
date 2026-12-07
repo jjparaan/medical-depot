@@ -1,0 +1,273 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
+import type { FormEvent } from 'react'
+import { adminApi } from '../../api/admin'
+import type { PermissionInfo, PermissionKey, RoleAccess, RoleUpdate, RolesMatrix } from '../../api/types'
+import { useAuth } from '../../auth/AuthContext'
+import { firstError } from '../../components/Field'
+import { splitErrors } from '../../lib/formErrors'
+import { useMediaQuery } from '../../lib/useMediaQuery'
+
+const ROLES_KEY = ['admin', 'roles']
+/** The access matrix needs room for five columns; below this each role becomes a card. Keep in step with the roles section of global.css. */
+const WIDE_QUERY = '(min-width: 720px)'
+
+const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`
+const usersLabel = (count: number) => plural(count, 'user', 'users')
+const errorId = (role: string) => `role-${role}-error`
+
+const sameSet = (a: PermissionKey[], b: PermissionKey[]) => a.length === b.length && a.every((key) => b.includes(key))
+
+export function RolesPage() {
+  const queryClient = useQueryClient()
+  const { user, refreshUser } = useAuth()
+  const wide = useMediaQuery(WIDE_QUERY)
+  // Only roles with unsaved edits have a draft: the full list of permissions that role should end up with.
+  const [drafts, setDrafts] = useState<Record<string, PermissionKey[]>>({})
+  const [roleErrors, setRoleErrors] = useState<Record<string, string>>({})
+  const [formError, setFormError] = useState<string | null>(null)
+  const [status, setStatus] = useState<string | null>(null)
+
+  const matrix = useQuery({ queryKey: ROLES_KEY, queryFn: adminApi.roles })
+
+  const granted = (role: RoleAccess) => drafts[role.name] ?? role.permissions
+  const roleChanged = (role: RoleAccess) => drafts[role.name] !== undefined && !sameSet(drafts[role.name], role.permissions)
+  const cellChanged = (role: RoleAccess, key: PermissionKey) =>
+    drafts[role.name] !== undefined && drafts[role.name].includes(key) !== role.permissions.includes(key)
+
+  const changedRoles = (matrix.data?.roles ?? []).filter((role) => !role.locked && roleChanged(role))
+
+  const save = useMutation({
+    mutationFn: (roles: RoleUpdate[]) => adminApi.updateRoles(roles),
+    onSuccess: (updated, sent) => {
+      queryClient.setQueryData<RolesMatrix>(ROLES_KEY, updated)
+      setDrafts({})
+      setRoleErrors({})
+      setFormError(null)
+      setStatus(`Saved ${plural(sent.length, 'role', 'roles')}.`)
+      // The menu follows the signed-in user's own grants, so re-read them when one of their roles changed.
+      if (user && sent.some((role) => user.roles.includes(role.name))) void refreshUser()
+    },
+    onError: (error, sent) => {
+      setStatus(null)
+      // The server reports errors by position in the request, which is the list of changed roles we sent.
+      const keys = sent.flatMap((_, index) => [`roles[${index}].name`, `roles[${index}].permissions`])
+      const { fieldErrors, formMessage } = splitErrors(error, keys, 'Could not save the roles. Please try again.')
+      const next: Record<string, string> = {}
+      sent.forEach((role, index) => {
+        const message = firstError(fieldErrors, `roles[${index}].name`) ?? firstError(fieldErrors, `roles[${index}].permissions`)
+        if (message) next[role.name] = message
+      })
+      setRoleErrors(next)
+      setFormError(formMessage)
+    },
+  })
+  const saving = save.isPending
+
+  function toggle(role: RoleAccess, permissions: PermissionInfo[], key: PermissionKey, checked: boolean) {
+    if (role.locked || saving) return
+    const wanted = granted(role).filter((k) => k !== key).concat(checked ? [key] : [])
+    // Registry order, so the draft compares and saves the same way whatever order the boxes were ticked in.
+    const next = permissions.map((p) => p.key).filter((k) => wanted.includes(k))
+    setDrafts((current) => {
+      const rest = { ...current }
+      if (sameSet(next, role.permissions)) delete rest[role.name]
+      else rest[role.name] = next
+      return rest
+    })
+    setRoleErrors((current) => {
+      const rest = { ...current }
+      delete rest[role.name]
+      return rest
+    })
+    setFormError(null)
+    setStatus(null)
+  }
+
+  function discard() {
+    setDrafts({})
+    setRoleErrors({})
+    setFormError(null)
+    setStatus(null)
+  }
+
+  function onSubmit(event: FormEvent) {
+    event.preventDefault()
+    if (saving || changedRoles.length === 0) return
+    setStatus(null)
+    setFormError(null)
+    setRoleErrors({})
+    save.mutate(changedRoles.map((role) => ({ name: role.name, permissions: drafts[role.name] })))
+  }
+
+  const dirty = changedRoles.length > 0
+  const data = matrix.data
+
+  return (
+    <div className="stack">
+      <h1>Roles</h1>
+      <p className="muted">
+        Choose which modules each role can open. Changes apply immediately. SuperAdmin always has full access and cannot be
+        changed.
+      </p>
+
+      {matrix.isPending && <p role="status">Loading roles…</p>}
+      {matrix.isError && (
+        <div role="alert" className="alert alert--error">
+          Could not load roles. Please try again.
+        </div>
+      )}
+
+      {data && (
+        <form className="stack" onSubmit={onSubmit} noValidate>
+          <div className="roles-toolbar">
+            <button type="button" className="btn" onClick={discard} disabled={!dirty || saving}>
+              Discard
+            </button>
+            <button type="submit" className="btn btn-primary" disabled={!dirty || saving}>
+              Save
+            </button>
+          </div>
+
+          {status && (
+            <div role="status" className="alert alert--success">
+              {status}
+            </div>
+          )}
+          {formError && (
+            <div role="alert" className="alert alert--error">
+              {formError}
+            </div>
+          )}
+          {Object.keys(roleErrors).length > 0 && (
+            <ul className="roles-errors" aria-label="Role errors">
+              {data.roles
+                .filter((role) => roleErrors[role.name])
+                .map((role) => (
+                  <li key={role.name} id={errorId(role.name)} className="field-error">
+                    {role.name}: {roleErrors[role.name]}
+                  </li>
+                ))}
+            </ul>
+          )}
+
+          {wide ? (
+            <MatrixTable data={data} granted={granted} roleChanged={roleChanged} cellChanged={cellChanged} errors={roleErrors} onToggle={toggle} />
+          ) : (
+            <RoleCards data={data} granted={granted} roleChanged={roleChanged} cellChanged={cellChanged} errors={roleErrors} onToggle={toggle} />
+          )}
+        </form>
+      )}
+    </div>
+  )
+}
+
+interface LayoutProps {
+  data: RolesMatrix
+  granted: (role: RoleAccess) => PermissionKey[]
+  roleChanged: (role: RoleAccess) => boolean
+  cellChanged: (role: RoleAccess, key: PermissionKey) => boolean
+  errors: Record<string, string>
+  onToggle: (role: RoleAccess, permissions: PermissionInfo[], key: PermissionKey, checked: boolean) => void
+}
+
+/** The a11y attributes a role's checkboxes share when that role has a save error. */
+const invalidProps = (errors: Record<string, string>, role: RoleAccess) =>
+  errors[role.name] ? { 'aria-invalid': true, 'aria-describedby': errorId(role.name) } : {}
+
+/** Wide screens: modules down the side, one column per role. */
+function MatrixTable({ data, granted, roleChanged, cellChanged, errors, onToggle }: LayoutProps) {
+  return (
+    <div className="roles-scroll">
+      <table className="roles-table" aria-label="Role access matrix">
+        <thead>
+          <tr>
+            <th scope="col">Module</th>
+            {data.roles.map((role) => (
+              <th key={role.name} scope="col">
+                <span className="roles-role-name">{role.name}</span>
+                <span className="roles-role-count">{usersLabel(role.userCount)}</span>
+                {role.locked && <span className="roles-badge roles-badge--locked">Locked</span>}
+                {roleChanged(role) && <span className="roles-badge roles-badge--modified">Modified</span>}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {data.permissions.map((permission) => (
+            <tr key={permission.key}>
+              <th scope="row">
+                {permission.label}
+                <span className="roles-module-desc">{permission.description}</span>
+              </th>
+              {data.roles.map((role) => {
+                const changed = cellChanged(role, permission.key)
+                return (
+                  <td key={role.name} className={changed ? 'roles-cell roles-cell--changed' : 'roles-cell'}>
+                    <label className="roles-target">
+                      <input
+                        type="checkbox"
+                        aria-label={`${role.name} can access ${permission.label}`}
+                        checked={role.locked || granted(role).includes(permission.key)}
+                        disabled={role.locked}
+                        onChange={(event) => onToggle(role, data.permissions, permission.key, event.target.checked)}
+                        {...invalidProps(errors, role)}
+                      />
+                    </label>
+                    {changed && <span className="roles-changed">Changed</span>}
+                  </td>
+                )
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+/** Narrow screens: one card per role with its modules as a checkbox list. */
+function RoleCards({ data, granted, roleChanged, cellChanged, errors, onToggle }: LayoutProps) {
+  return (
+    <div className="roles-cards">
+      {data.roles.map((role) => (
+        <fieldset key={role.name} className={roleChanged(role) ? 'card roles-card roles-card--modified' : 'card roles-card'}>
+          <legend>
+            <span className="roles-role-name">{role.name}</span>{' '}
+            <span className="roles-role-count">{usersLabel(role.userCount)}</span>
+            {role.locked && <span className="roles-badge roles-badge--locked">Locked</span>}
+            {roleChanged(role) && <span className="roles-badge roles-badge--modified">Modified</span>}
+          </legend>
+          {role.locked && <p className="muted">Always has full access.</p>}
+          <ul className="roles-card__list">
+            {data.permissions.map((permission) => {
+              const id = `role-${role.name}-${permission.key}`
+              const changed = cellChanged(role, permission.key)
+              return (
+                <li key={permission.key} className={changed ? 'roles-check roles-check--changed' : 'roles-check'}>
+                  <input
+                    id={id}
+                    type="checkbox"
+                    checked={role.locked || granted(role).includes(permission.key)}
+                    disabled={role.locked}
+                    onChange={(event) => onToggle(role, data.permissions, permission.key, event.target.checked)}
+                    {...(errors[role.name]
+                      ? { 'aria-invalid': true, 'aria-describedby': `${id}-desc ${errorId(role.name)}` }
+                      : { 'aria-describedby': `${id}-desc` })}
+                  />
+                  <div className="roles-check__text">
+                    <label htmlFor={id}>{permission.label}</label>
+                    <span id={`${id}-desc`} className="roles-module-desc">
+                      {permission.description}
+                    </span>
+                    {changed && <span className="roles-changed">Changed</span>}
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        </fieldset>
+      ))}
+    </div>
+  )
+}

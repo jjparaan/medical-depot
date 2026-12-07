@@ -1,0 +1,524 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { PermissionKey, RoleUpdate, RolesMatrix } from '../../api/types'
+import { signedIn } from '../../test/auth'
+import { rolesMatrix } from '../../test/fixtures'
+import { jsonResponse, mockApi } from '../../test/mockApi'
+import type { MockRequest } from '../../test/mockApi'
+import { renderApp } from '../../test/render'
+
+const ROLES = 'GET /api/admin/roles'
+const SAVE = 'PUT /api/admin/roles'
+
+/** jsdom has no media queries: say how wide the viewport is, and every `(min-width: Npx)` query answers accordingly. */
+function stubViewport(width: number) {
+  Object.defineProperty(window, 'matchMedia', {
+    configurable: true,
+    writable: true,
+    value: (query: string) => ({
+      matches: width >= Number(/min-width:\s*(\d+)px/.exec(query)?.[1] ?? 0),
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }),
+  })
+}
+
+afterEach(() => {
+  delete (window as { matchMedia?: unknown }).matchMedia
+})
+
+/** An in-memory API: GET returns the matrix, PUT replaces the sent roles' grants and returns the matrix. */
+function rolesServer(initial: RolesMatrix = rolesMatrix()) {
+  const matrix: RolesMatrix = structuredClone(initial)
+  return {
+    matrix,
+    routes: {
+      ...signedIn('SuperAdmin'),
+      [ROLES]: () => matrix,
+      [SAVE]: (request: MockRequest) => {
+        for (const item of (request.body as { roles: RoleUpdate[] }).roles)
+          matrix.roles.find((r) => r.name === item.name)!.permissions = item.permissions
+        return matrix
+      },
+    },
+  }
+}
+
+const box = (role: string, module: string) => screen.getByRole('checkbox', { name: `${role} can access ${module}` })
+const save = () => screen.getByRole('button', { name: 'Save' })
+const discard = () => screen.getByRole('button', { name: 'Discard' })
+
+async function openPage() {
+  renderApp('/admin/roles')
+  await screen.findByRole('table', { name: 'Role access matrix' })
+}
+
+describe('RolesPage matrix', () => {
+  it('shows the heading, the helper text and one checkbox per role and module', async () => {
+    mockApi(rolesServer().routes)
+
+    await openPage()
+
+    expect(screen.getByRole('heading', { name: 'Roles' })).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Choose which modules each role can open. Changes apply immediately. SuperAdmin always has full access and cannot be changed.',
+      ),
+    ).toBeInTheDocument()
+    const table = screen.getByRole('table', { name: 'Role access matrix' })
+    const headers = within(table).getAllByRole('columnheader').map((h) => h.textContent ?? '')
+    expect(headers[0]).toBe('Module')
+    expect(headers.slice(1).map((h) => h.replace(/\d+ users?.*/, ''))).toEqual(['SuperAdmin', 'Owner', 'Staff', 'Investor'])
+    const rows = within(table).getAllByRole('row').slice(1)
+    expect(rows.map((row) => within(row).getByRole('rowheader').textContent)).toEqual([
+      'DashboardStock and inquiry summary figures.',
+      'ProductsProducts, categories and stock movements.',
+      'InquiriesCustomer inquiries and their status.',
+      'UsersStaff and investor accounts.',
+      'System ConfigSystem settings that tune the shop.',
+      'RolesWhich modules each role can open.',
+    ])
+    expect(within(table).getAllByRole('checkbox')).toHaveLength(24)
+  })
+
+  it('ticks the default grants of each role', async () => {
+    mockApi(rolesServer().routes)
+
+    await openPage()
+
+    for (const module of ['Dashboard', 'Products', 'Inquiries', 'Users']) expect(box('Owner', module)).toBeChecked()
+    for (const module of ['System Config', 'Roles']) expect(box('Owner', module)).not.toBeChecked()
+    expect(box('Staff', 'Products')).toBeChecked()
+    expect(box('Staff', 'Inquiries')).toBeChecked()
+    expect(box('Staff', 'Dashboard')).not.toBeChecked()
+    expect(box('Investor', 'Dashboard')).toBeChecked()
+    expect(box('Investor', 'Products')).not.toBeChecked()
+  })
+
+  it('shows how many users each role has', async () => {
+    mockApi(rolesServer().routes)
+
+    await openPage()
+
+    const table = screen.getByRole('table', { name: 'Role access matrix' })
+    expect(within(table).getByRole('columnheader', { name: /Staff/ })).toHaveTextContent('3 users')
+    expect(within(table).getByRole('columnheader', { name: /Owner/ })).toHaveTextContent('1 user')
+    expect(within(table).getByRole('columnheader', { name: /Owner/ })).not.toHaveTextContent('1 users')
+  })
+
+  it('shows the SuperAdmin column checked, disabled and marked Locked in text', async () => {
+    const user = userEvent.setup()
+    const api = mockApi(rolesServer().routes)
+    await openPage()
+
+    for (const module of ['Dashboard', 'Products', 'Inquiries', 'Users', 'System Config', 'Roles']) {
+      expect(box('SuperAdmin', module)).toBeChecked()
+      expect(box('SuperAdmin', module)).toBeDisabled()
+    }
+    expect(within(screen.getByRole('columnheader', { name: /SuperAdmin/ })).getByText('Locked')).toBeVisible()
+    expect(screen.getAllByText('Locked')).toHaveLength(1)
+
+    await user.click(box('SuperAdmin', 'Roles'))
+    expect(box('SuperAdmin', 'Roles')).toBeChecked()
+    expect(save()).toBeDisabled()
+    expect(api.callsTo(SAVE)).toHaveLength(0)
+  })
+
+  it('keeps Save and Discard disabled until something changes', async () => {
+    const user = userEvent.setup()
+    mockApi(rolesServer().routes)
+    await openPage()
+
+    expect(save()).toBeDisabled()
+    expect(discard()).toBeDisabled()
+
+    await user.click(box('Staff', 'Users'))
+    expect(save()).toBeEnabled()
+    expect(discard()).toBeEnabled()
+
+    await user.click(box('Staff', 'Users')) // back to what is stored
+    expect(save()).toBeDisabled()
+  })
+
+  it('marks changed cells and roles with text, not only colour, and clears the marks when an edit is undone', async () => {
+    const user = userEvent.setup()
+    mockApi(rolesServer().routes)
+    await openPage()
+    const staffHeader = () => screen.getByRole('columnheader', { name: /Staff/ })
+
+    expect(screen.queryByText('Changed')).not.toBeInTheDocument()
+    expect(screen.queryByText('Modified')).not.toBeInTheDocument()
+
+    await user.click(box('Staff', 'Users'))
+    await user.click(box('Staff', 'Products'))
+
+    expect(screen.getAllByText('Changed')).toHaveLength(2)
+    expect(within(staffHeader()).getByText('Modified')).toBeInTheDocument()
+    expect(within(screen.getByRole('columnheader', { name: /Owner/ })).queryByText('Modified')).not.toBeInTheDocument()
+
+    await user.click(box('Staff', 'Users'))
+    await user.click(box('Staff', 'Products'))
+
+    expect(screen.queryByText('Changed')).not.toBeInTheDocument()
+    expect(within(staffHeader()).queryByText('Modified')).not.toBeInTheDocument()
+  })
+
+  it('sends one PUT with only the changed roles when two cells are edited, then says how many were saved', async () => {
+    const user = userEvent.setup()
+    const server = rolesServer()
+    const api = mockApi(server.routes)
+    await openPage()
+
+    await user.click(box('Staff', 'Users'))
+    await user.click(box('Investor', 'Inquiries'))
+    await user.click(save())
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Saved 2 roles.')
+    expect(api.callsTo(SAVE)).toHaveLength(1)
+    expect(api.callsTo(SAVE)[0].body).toEqual({
+      roles: [
+        { name: 'Staff', permissions: ['products', 'inquiries', 'users'] },
+        { name: 'Investor', permissions: ['dashboard', 'inquiries'] },
+      ],
+    })
+    expect(box('Staff', 'Users')).toBeChecked()
+    expect(save()).toBeDisabled()
+    expect(screen.queryByText('Changed')).not.toBeInTheDocument()
+  })
+
+  it('sends the permissions in registry order whatever order the boxes were ticked in', async () => {
+    const user = userEvent.setup()
+    const api = mockApi(rolesServer().routes)
+    await openPage()
+
+    await user.click(box('Investor', 'Roles'))
+    await user.click(box('Investor', 'Products'))
+    await user.click(save())
+
+    await screen.findByRole('status')
+    expect((api.callsTo(SAVE)[0].body as { roles: RoleUpdate[] }).roles).toEqual([
+      { name: 'Investor', permissions: ['dashboard', 'products', 'roles'] },
+    ])
+  })
+
+  it('says "Saved 1 role." for one role and can save a role that was emptied', async () => {
+    const user = userEvent.setup()
+    const api = mockApi(rolesServer().routes)
+    await openPage()
+
+    await user.click(box('Investor', 'Dashboard'))
+    await user.click(save())
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Saved 1 role.')
+    expect(api.callsTo(SAVE)[0].body).toEqual({ roles: [{ name: 'Investor', permissions: [] }] })
+    expect(box('Investor', 'Dashboard')).not.toBeChecked()
+  })
+
+  it('saves when Enter is pressed on a checkbox, and sends nothing when nothing changed', async () => {
+    const user = userEvent.setup()
+    const api = mockApi(rolesServer().routes)
+    await openPage()
+
+    box('Staff', 'Users').focus()
+    await user.keyboard('{Enter}')
+    expect(api.callsTo(SAVE)).toHaveLength(0)
+
+    await user.keyboard(' ') // Space ticks the focused checkbox
+    expect(box('Staff', 'Users')).toBeChecked()
+    await user.keyboard('{Enter}')
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Saved 1 role.')
+    expect(api.callsTo(SAVE)).toHaveLength(1)
+  })
+
+  it('Discard puts every edit back', async () => {
+    const user = userEvent.setup()
+    const api = mockApi(rolesServer().routes)
+    await openPage()
+    await user.click(box('Staff', 'Users'))
+    await user.click(box('Owner', 'Dashboard'))
+
+    await user.click(discard())
+
+    expect(box('Staff', 'Users')).not.toBeChecked()
+    expect(box('Owner', 'Dashboard')).toBeChecked()
+    expect(save()).toBeDisabled()
+    expect(api.callsTo(SAVE)).toHaveLength(0)
+  })
+
+  it('disables the buttons and sends a single request while a save is in flight', async () => {
+    const user = userEvent.setup()
+    const api = mockApi(rolesServer().routes)
+    const original = vi.mocked(fetch).getMockImplementation()!
+    let finish: () => void = () => {}
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      if (init?.method === 'PUT') await new Promise<void>((resolve) => (finish = resolve))
+      return original(input, init)
+    })
+    await openPage()
+    await user.click(box('Staff', 'Users'))
+
+    await user.click(save())
+    await waitFor(() => expect(save()).toBeDisabled())
+    expect(discard()).toBeDisabled()
+    await user.click(box('Staff', 'Roles')) // ignored while saving
+    expect(box('Staff', 'Roles')).not.toBeChecked()
+    finish()
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Saved 1 role.')
+    expect(api.callsTo(SAVE)).toHaveLength(1)
+  })
+
+  describe('server errors', () => {
+    it('shows an error naming the right role, using the index of the roles that were sent', async () => {
+      const user = userEvent.setup()
+      const server = rolesServer()
+      mockApi({
+        ...server.routes,
+        [SAVE]: () => jsonResponse(400, { errors: { 'roles[1].permissions': ["Unknown permission 'x'."] } }),
+      })
+      await openPage()
+      await user.click(box('Staff', 'Users')) // sent as roles[0]
+      await user.click(box('Investor', 'Inquiries')) // sent as roles[1]
+
+      await user.click(save())
+
+      const errors = await screen.findByRole('list', { name: 'Role errors' })
+      expect(errors).toHaveTextContent("Investor: Unknown permission 'x'.")
+      expect(errors).not.toHaveTextContent('Staff')
+      expect(box('Investor', 'Inquiries')).toHaveAttribute('aria-invalid', 'true')
+      expect(box('Investor', 'Inquiries')).toHaveAccessibleDescription("Investor: Unknown permission 'x'.")
+      expect(box('Staff', 'Users')).not.toHaveAttribute('aria-invalid')
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument() // every problem is shown next to its role
+      expect(box('Staff', 'Users')).toBeChecked() // edits are kept for a retry
+    })
+
+    it('maps a role-name error to that role too, and clears it when that role is edited', async () => {
+      const user = userEvent.setup()
+      mockApi({
+        ...rolesServer().routes,
+        [SAVE]: () => jsonResponse(400, { errors: { 'roles[0].name': ['Role not found.'] } }),
+      })
+      await openPage()
+      await user.click(box('Owner', 'Roles'))
+      await user.click(save())
+      expect(await screen.findByRole('list', { name: 'Role errors' })).toHaveTextContent('Owner: Role not found.')
+
+      await user.click(box('Owner', 'Roles'))
+
+      expect(screen.queryByRole('list', { name: 'Role errors' })).not.toBeInTheDocument()
+    })
+
+    it.each([
+      ['an unmapped 400', () => jsonResponse(400, { errors: { roles: ['Provide at least one role to update.'] } }), /provide at least one role/i],
+      ['a 400 with no errors', () => jsonResponse(400, {}), /could not save the roles/i],
+      ['a server error', () => jsonResponse(500, { title: 'Boom' }), /could not save the roles/i],
+      [
+        'a network failure',
+        () => {
+          throw new TypeError('Failed to fetch')
+        },
+        /could not save the roles/i,
+      ],
+    ])('shows a form-level alert for %s and keeps the edits', async (_name, respond, message) => {
+      const user = userEvent.setup()
+      mockApi({ ...rolesServer().routes, [SAVE]: respond })
+      await openPage()
+      await user.click(box('Staff', 'Users'))
+
+      await user.click(save())
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(message)
+      expect(screen.queryByRole('status')).not.toBeInTheDocument()
+      expect(box('Staff', 'Users')).toBeChecked()
+      expect(save()).toBeEnabled()
+    })
+
+    it('clears the alert as soon as something is edited, and a retry can succeed', async () => {
+      const user = userEvent.setup()
+      let fail = true
+      const server = rolesServer()
+      mockApi({
+        ...server.routes,
+        [SAVE]: (request: MockRequest) => (fail ? jsonResponse(500, {}) : server.routes[SAVE](request)),
+      })
+      await openPage()
+      await user.click(box('Staff', 'Users'))
+      await user.click(save())
+      await screen.findByRole('alert')
+
+      fail = false
+      await user.click(box('Staff', 'Roles'))
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      await user.click(save())
+
+      expect(await screen.findByRole('status')).toHaveTextContent('Saved 1 role.')
+    })
+  })
+
+  describe('loading', () => {
+    it('shows an alert when the roles cannot be loaded', async () => {
+      mockApi({ ...signedIn('SuperAdmin'), [ROLES]: () => jsonResponse(500, {}) })
+
+      renderApp('/admin/roles')
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Could not load roles.')
+      expect(screen.queryByRole('table')).not.toBeInTheDocument()
+    })
+  })
+
+  describe('the signed-in user\'s own grants', () => {
+    /** An Owner who was granted the Roles module, with /auth/me answering from a variable the test can change. */
+    function ownerWithRoles() {
+      let permissions: PermissionKey[] = ['dashboard', 'products', 'inquiries', 'users', 'roles']
+      const server = rolesServer()
+      server.matrix.roles.find((r) => r.name === 'Owner')!.permissions = [...permissions]
+      const api = mockApi({
+        ...server.routes,
+        'GET /api/auth/me': () => ({ id: 'u1', username: 'owner', fullName: 'Test Owner', roles: ['Owner'], permissions }),
+        [SAVE]: (request: MockRequest) => {
+          const sent = (request.body as { roles: RoleUpdate[] }).roles.find((r) => r.name === 'Owner')
+          if (sent) permissions = sent.permissions
+          return server.routes[SAVE](request)
+        },
+      })
+      localStorage.setItem('md.token', 'test-token')
+      return api
+    }
+
+    it('re-reads /api/auth/me after saving a change to a role the user holds, so the menu follows', async () => {
+      const user = userEvent.setup()
+      const api = ownerWithRoles()
+      renderApp('/admin/roles')
+      await screen.findByRole('table', { name: 'Role access matrix' })
+      const nav = screen.getByRole('navigation', { name: 'Admin' })
+      expect(within(nav).getByRole('link', { name: 'Users' })).toBeInTheDocument()
+      expect(api.callsTo('GET /api/auth/me')).toHaveLength(1)
+
+      await user.click(box('Owner', 'Users'))
+      await user.click(save())
+
+      await screen.findByRole('status')
+      await waitFor(() => expect(api.callsTo('GET /api/auth/me')).toHaveLength(2))
+      await waitFor(() => expect(within(nav).queryByRole('link', { name: 'Users' })).not.toBeInTheDocument())
+      expect(within(nav).getByRole('link', { name: 'Roles' })).toBeInTheDocument()
+    })
+
+    it('does not re-read the profile when only another role changed', async () => {
+      const user = userEvent.setup()
+      const api = ownerWithRoles()
+      renderApp('/admin/roles')
+      await screen.findByRole('table', { name: 'Role access matrix' })
+
+      await user.click(box('Staff', 'Users'))
+      await user.click(save())
+
+      await screen.findByRole('status')
+      expect(api.callsTo('GET /api/auth/me')).toHaveLength(1)
+    })
+  })
+})
+
+describe('RolesPage on a narrow screen', () => {
+  it('shows one fieldset per role instead of the table', async () => {
+    stubViewport(375)
+    mockApi(rolesServer().routes)
+
+    renderApp('/admin/roles')
+
+    expect(await screen.findByRole('group', { name: /^SuperAdmin/ })).toBeInTheDocument()
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+    const groups = screen.getAllByRole('group')
+    expect(groups.map((g) => g.querySelector('legend .roles-role-name')?.textContent)).toEqual(['SuperAdmin', 'Owner', 'Staff', 'Investor'])
+    const staff = screen.getByRole('group', { name: /^Staff/ })
+    expect(staff).toHaveAccessibleName(expect.stringContaining('3 users'))
+    expect(within(staff).getAllByRole('checkbox')).toHaveLength(6)
+    expect(within(staff).getByRole('checkbox', { name: 'Products' })).toBeChecked()
+    expect(within(staff).getByRole('checkbox', { name: 'Products' })).toHaveAccessibleDescription('Products, categories and stock movements.')
+    expect(within(staff).getByRole('checkbox', { name: 'Users' })).not.toBeChecked()
+  })
+
+  it('locks the SuperAdmin card with a visible cue', async () => {
+    stubViewport(320)
+    mockApi(rolesServer().routes)
+    renderApp('/admin/roles')
+
+    const superAdmin = await screen.findByRole('group', { name: /^SuperAdmin/ })
+
+    expect(within(superAdmin).getByText('Locked')).toBeVisible()
+    for (const checkbox of within(superAdmin).getAllByRole('checkbox')) {
+      expect(checkbox).toBeChecked()
+      expect(checkbox).toBeDisabled()
+    }
+  })
+
+  it('edits, marks the change, and saves one PUT with only the changed roles', async () => {
+    stubViewport(375)
+    const user = userEvent.setup()
+    const api = mockApi(rolesServer().routes)
+    renderApp('/admin/roles')
+    const staff = await screen.findByRole('group', { name: /^Staff/ })
+    const investor = screen.getByRole('group', { name: /^Investor/ })
+
+    await user.click(within(staff).getByRole('checkbox', { name: 'Users' }))
+    await user.click(within(investor).getByRole('checkbox', { name: 'Inquiries' }))
+
+    expect(within(staff).getByText('Modified')).toBeInTheDocument()
+    expect(within(staff).getByText('Changed')).toBeInTheDocument()
+    expect(within(screen.getByRole('group', { name: /^Owner/ })).queryByText('Modified')).not.toBeInTheDocument()
+
+    await user.click(save())
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Saved 2 roles.')
+    expect(api.callsTo(SAVE)).toHaveLength(1)
+    expect(api.callsTo(SAVE)[0].body).toEqual({
+      roles: [
+        { name: 'Staff', permissions: ['products', 'inquiries', 'users'] },
+        { name: 'Investor', permissions: ['dashboard', 'inquiries'] },
+      ],
+    })
+  })
+
+  it('shows a role error on the right card', async () => {
+    stubViewport(375)
+    const user = userEvent.setup()
+    mockApi({
+      ...rolesServer().routes,
+      [SAVE]: () => jsonResponse(400, { errors: { 'roles[1].permissions': ['Nope.'] } }),
+    })
+    renderApp('/admin/roles')
+    const staff = await screen.findByRole('group', { name: /^Staff/ })
+    await user.click(within(staff).getByRole('checkbox', { name: 'Users' }))
+    await user.click(within(screen.getByRole('group', { name: /^Investor/ })).getByRole('checkbox', { name: 'Inquiries' }))
+
+    await user.click(save())
+
+    expect(await screen.findByRole('list', { name: 'Role errors' })).toHaveTextContent('Investor: Nope.')
+    expect(within(screen.getByRole('group', { name: /^Investor/ })).getByRole('checkbox', { name: 'Inquiries' })).toHaveAttribute('aria-invalid', 'true')
+    expect(within(staff).getByRole('checkbox', { name: 'Users' })).not.toHaveAttribute('aria-invalid')
+  })
+})
+
+describe('RolesPage access', () => {
+  it.each(['Staff', 'Investor'] as const)('denies %s the page', async (role) => {
+    const api = mockApi({ ...signedIn(role), [ROLES]: () => rolesMatrix() })
+
+    renderApp('/admin/roles')
+
+    expect(await screen.findByRole('heading', { name: 'Access denied' })).toBeInTheDocument()
+    expect(api.callsTo(ROLES)).toHaveLength(0)
+  })
+
+  it('puts a Roles link after System Config in the superadmin navigation', async () => {
+    mockApi(rolesServer().routes)
+
+    renderApp('/admin/roles')
+
+    const nav = await screen.findByRole('navigation', { name: 'Admin' })
+    const links = within(nav).getAllByRole('link').map((link) => link.textContent)
+    expect(links.indexOf('Roles')).toBe(links.indexOf('System Config') + 1)
+    expect(within(nav).getByRole('link', { name: 'Roles' })).toHaveAttribute('href', '/admin/roles')
+  })
+})

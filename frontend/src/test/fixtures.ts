@@ -1,4 +1,4 @@
-import type { AdminProduct, CatalogCategory, CatalogProduct, Category, Paged, SystemSetting } from '../api/types'
+import type { AdminProduct, CatalogCategory, CatalogProduct, Category, Paged, RolesMatrix, SystemSetting } from '../api/types'
 
 export function catalogProduct(overrides: Partial<CatalogProduct> = {}): CatalogProduct {
   return {
@@ -74,4 +74,24 @@ export function systemSettings(): SystemSetting[] {
     systemSetting({ id: 's2', name: 'dashboard_low_stock_list_size', value: '10', remarks: 'Low-stock rows.', modifiedOn: '2026-12-05T01:00:00Z' }),
     systemSetting({ id: 's3', name: 'stock_history_rows', value: '200', remarks: null, modifiedOn: '2026-12-06T09:30:00Z' }),
   ]
+}
+
+/** The access matrix the API returns with the default grants (SuperAdmin first, all four roles). */
+export function rolesMatrix(): RolesMatrix {
+  return {
+    permissions: [
+      { key: 'dashboard', label: 'Dashboard', description: 'Stock and inquiry summary figures.' },
+      { key: 'products', label: 'Products', description: 'Products, categories and stock movements.' },
+      { key: 'inquiries', label: 'Inquiries', description: 'Customer inquiries and their status.' },
+      { key: 'users', label: 'Users', description: 'Staff and investor accounts.' },
+      { key: 'system_config', label: 'System Config', description: 'System settings that tune the shop.' },
+      { key: 'roles', label: 'Roles', description: 'Which modules each role can open.' },
+    ],
+    roles: [
+      { name: 'SuperAdmin', locked: true, permissions: ['dashboard', 'products', 'inquiries', 'users', 'system_config', 'roles'], userCount: 1 },
+      { name: 'Owner', locked: false, permissions: ['dashboard', 'products', 'inquiries', 'users'], userCount: 1 },
+      { name: 'Staff', locked: false, permissions: ['products', 'inquiries'], userCount: 3 },
+      { name: 'Investor', locked: false, permissions: ['dashboard'], userCount: 1 },
+    ],
+  }
 }

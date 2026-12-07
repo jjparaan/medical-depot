@@ -1,5 +1,5 @@
 import { api } from './client'
-import type { AdminProduct, Category, CreateSettingInput, CreateUserInput, DashboardSummary, Inquiry, InquiryStatus, Paged, ProductInput, SettingUpdate, StockMovement, StockMovementInput, SystemSetting, UserSummary } from './types'
+import type { AdminProduct, Category, CreateSettingInput, CreateUserInput, DashboardSummary, Inquiry, InquiryStatus, Paged, ProductInput, RoleUpdate, RolesMatrix, SettingUpdate, StockMovement, StockMovementInput, SystemSetting, UserSummary } from './types'
 
 export type AdminProductFilters = {
   search?: string
@@ -32,6 +32,10 @@ export const adminApi = {
 
   users: () => api<UserSummary[]>('/admin/users'),
   createUser: (input: CreateUserInput) => api<UserSummary>('/admin/users', { method: 'POST', body: input }),
+
+  // The four roles are fixed: the matrix can be read and saved, never created into or deleted from.
+  roles: () => api<RolesMatrix>('/admin/roles'),
+  updateRoles: (roles: RoleUpdate[]) => api<RolesMatrix>('/admin/roles', { method: 'PUT', body: { roles } }),
 
   // No delete: settings can be added and edited, never removed.
   settings: () => api<SystemSetting[]>('/admin/settings'),

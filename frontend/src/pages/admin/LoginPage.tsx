@@ -22,8 +22,8 @@ export function LoginPage() {
     setBusy(true)
     try {
       const me = await login(username.trim(), password)
-      // Return to the page they were sent away from only if this account may open it; otherwise this role's default screen.
-      navigate(from && canOpenAdminPath(from, me.roles) ? from : defaultAdminPath(me.roles), { replace: true })
+      // Return to the page they were sent away from only if this account may open it; otherwise the first module they hold.
+      navigate(from && canOpenAdminPath(from, me.permissions) ? from : defaultAdminPath(me.permissions), { replace: true })
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 401) setError('Invalid username or password.')
       else if (caught instanceof ApiError && caught.status === 400) setError('Enter your username and password.')

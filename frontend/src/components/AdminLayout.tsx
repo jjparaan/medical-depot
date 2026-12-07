@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { modulePaths } from '../auth/access'
 import { useAuth } from '../auth/AuthContext'
 import { lockBodyScroll } from '../lib/scrollLock'
 import { useMediaQuery } from '../lib/useMediaQuery'
@@ -15,7 +16,7 @@ const focusable = 'a[href], button:not([disabled])'
  * content; on narrower screens it is a drawer that a Menu button in the top bar slides in over a dimmed backdrop.
  */
 export function AdminLayout() {
-  const { user, logout, hasRole } = useAuth()
+  const { user, logout, can } = useAuth()
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const isDesktop = useMediaQuery(DESKTOP_QUERY)
@@ -122,30 +123,13 @@ export function AdminLayout() {
             }}
           >
             <ul className="admin-nav__list">
-              {hasRole('Owner', 'Investor') && (
-                <li>
-                  <NavLink to="/admin/dashboard">Dashboard</NavLink>
-                </li>
-              )}
-              {hasRole('Owner', 'Staff') && (
-                <li>
-                  <NavLink to="/admin/products">Products</NavLink>
-                </li>
-              )}
-              {hasRole('Owner', 'Staff') && (
-                <li>
-                  <NavLink to="/admin/inquiries">Inquiries</NavLink>
-                </li>
-              )}
-              {hasRole('Owner') && (
-                <li>
-                  <NavLink to="/admin/users">Users</NavLink>
-                </li>
-              )}
-              {hasRole('Owner') && (
-                <li>
-                  <NavLink to="/admin/system-config">System Config</NavLink>
-                </li>
+              {modulePaths.map(
+                (module) =>
+                  can(module.permission) && (
+                    <li key={module.permission}>
+                      <NavLink to={module.path}>{module.label}</NavLink>
+                    </li>
+                  ),
               )}
             </ul>
             <hr className="admin-nav__divider" />

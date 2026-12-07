@@ -1,5 +1,4 @@
 import { Route, Routes } from 'react-router-dom'
-import { financialRoles, ownerRoles, staffRoles } from './auth/access'
 import { ProtectedRoute } from './auth/ProtectedRoute'
 import { AdminLayout } from './components/AdminLayout'
 import { PublicLayout } from './components/PublicLayout'
@@ -8,8 +7,10 @@ import { AdminHome } from './pages/admin/AdminHome'
 import { DashboardPage } from './pages/admin/DashboardPage'
 import { InquiriesPage } from './pages/admin/InquiriesPage'
 import { LoginPage } from './pages/admin/LoginPage'
+import { NoAccessPage } from './pages/admin/NoAccessPage'
 import { ProductFormPage } from './pages/admin/ProductFormPage'
 import { ProductsPage } from './pages/admin/ProductsPage'
+import { RolesPage } from './pages/admin/RolesPage'
 import { SystemConfigPage } from './pages/admin/SystemConfigPage'
 import { UsersPage } from './pages/admin/UsersPage'
 import { CatalogPage } from './pages/public/CatalogPage'
@@ -30,18 +31,26 @@ export function App() {
       <Route path="admin" element={<ProtectedRoute />}>
         <Route element={<AdminLayout />}>
           <Route index element={<AdminHome />} />
-          <Route element={<ProtectedRoute roles={staffRoles} />}>
+          <Route path="no-access" element={<NoAccessPage />} />
+          <Route element={<ProtectedRoute permission="products" />}>
             <Route path="products" element={<ProductsPage />} />
             <Route path="products/new" element={<ProductFormPage />} />
             <Route path="products/:id" element={<ProductFormPage />} />
+          </Route>
+          <Route element={<ProtectedRoute permission="inquiries" />}>
             <Route path="inquiries" element={<InquiriesPage />} />
           </Route>
-          <Route element={<ProtectedRoute roles={financialRoles} />}>
+          <Route element={<ProtectedRoute permission="dashboard" />}>
             <Route path="dashboard" element={<DashboardPage />} />
           </Route>
-          <Route element={<ProtectedRoute roles={ownerRoles} />}>
+          <Route element={<ProtectedRoute permission="users" />}>
             <Route path="users" element={<UsersPage />} />
+          </Route>
+          <Route element={<ProtectedRoute permission="system_config" />}>
             <Route path="system-config" element={<SystemConfigPage />} />
+          </Route>
+          <Route element={<ProtectedRoute permission="roles" />}>
+            <Route path="roles" element={<RolesPage />} />
           </Route>
         </Route>
       </Route>

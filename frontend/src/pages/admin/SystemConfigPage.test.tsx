@@ -19,7 +19,7 @@ function settingsServer(initial: SystemSetting[] = systemSettings()) {
   return {
     rows,
     routes: {
-      ...signedIn('Owner'),
+      ...signedIn('SuperAdmin'),
       [SETTINGS]: () => rows,
       [SAVE]: (request: MockRequest) => {
         for (const item of (request.body as { items: SettingUpdate[] }).items) {
@@ -380,7 +380,7 @@ describe('SystemConfigPage', () => {
     })
 
     it('shows an alert when the list cannot be loaded', async () => {
-      mockApi({ ...signedIn('Owner'), [SETTINGS]: () => jsonResponse(500, { title: 'Boom' }) })
+      mockApi({ ...signedIn('SuperAdmin'), [SETTINGS]: () => jsonResponse(500, { title: 'Boom' }) })
 
       renderApp('/admin/system-config')
 
@@ -665,7 +665,7 @@ describe('SystemConfigPage', () => {
   })
 
   describe('access', () => {
-    it.each(['Staff', 'Investor'] as const)('denies %s the page', async (role) => {
+    it.each(['Owner', 'Staff', 'Investor'] as const)('denies %s the page', async (role) => {
       const api = mockApi({ ...signedIn(role), [SETTINGS]: () => systemSettings() })
 
       renderApp('/admin/system-config')
@@ -674,7 +674,7 @@ describe('SystemConfigPage', () => {
       expect(api.callsTo(SETTINGS)).toHaveLength(0)
     })
 
-    it('puts a System Config link after Users in the owner navigation', async () => {
+    it('puts a System Config link after Users in the superadmin navigation', async () => {
       mockApi({ ...settingsServer().routes })
 
       renderApp('/admin/system-config')
