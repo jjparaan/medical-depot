@@ -16,6 +16,9 @@ public enum ResultKind
 
     /// <summary>The caller could not be authenticated; <see cref="Result{T}.Message"/> says why (HTTP 401).</summary>
     Unauthorized,
+
+    /// <summary>The caller is signed in but may not do this; <see cref="Result{T}.Message"/> says why (HTTP 403).</summary>
+    Forbidden,
 }
 
 /// <summary>
@@ -44,7 +47,7 @@ public sealed class Result<T>
 
     public ValidationErrors Errors => _errors ?? throw new InvalidOperationException($"A {Kind} result has no validation errors.");
 
-    /// <summary>The human-readable reason for a <see cref="ResultKind.Conflict"/> or <see cref="ResultKind.Unauthorized"/> result.</summary>
+    /// <summary>The human-readable reason for a <see cref="ResultKind.Conflict"/>, <see cref="ResultKind.Unauthorized"/> or <see cref="ResultKind.Forbidden"/> result.</summary>
     public string? Message { get; }
 
     public static Result<T> Success(T value) => new(ResultKind.Success, value, null, null);
@@ -56,6 +59,8 @@ public sealed class Result<T>
     public static Result<T> Conflict(string message) => new(ResultKind.Conflict, default, null, message);
 
     public static Result<T> Unauthorized(string message) => new(ResultKind.Unauthorized, default, null, message);
+
+    public static Result<T> Forbidden(string message) => new(ResultKind.Forbidden, default, null, message);
 
     public static implicit operator Result<T>(T value) => Success(value);
 

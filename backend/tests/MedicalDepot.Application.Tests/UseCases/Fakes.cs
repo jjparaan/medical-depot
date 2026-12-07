@@ -30,6 +30,32 @@ internal sealed class FakeIdentityService : IIdentityService
         return Task.FromResult(new CreateUserOutcome(account, []));
     }
 
+    public List<IdentityFailure> NextResetFailures { get; } = [];
+    public List<(string Id, string Password)> PasswordResets { get; } = [];
+
+    public Task<UserAccount?> FindUserAsync(string id) =>
+        Task.FromResult<UserAccount?>(Users.Select(u => u.Account).FirstOrDefault(a => a.Id == id));
+
+    public Task<UserAccount?> UpdateUserAsync(string id, string fullName, string role, bool isActive)
+    {
+        var index = Users.FindIndex(u => u.Account.Id == id);
+        if (index < 0) return Task.FromResult<UserAccount?>(null);
+        var updated = Users[index].Account with { FullName = fullName, Roles = [role], IsActive = isActive };
+        Users[index] = (updated, Users[index].Password);
+        return Task.FromResult<UserAccount?>(updated);
+    }
+
+    public Task<IReadOnlyList<IdentityFailure>?> ResetPasswordAsync(string id, string newPassword)
+    {
+        if (!Users.Any(u => u.Account.Id == id)) return Task.FromResult<IReadOnlyList<IdentityFailure>?>(null);
+        if (NextResetFailures.Count > 0) return Task.FromResult<IReadOnlyList<IdentityFailure>?>(NextResetFailures.ToList());
+        PasswordResets.Add((id, newPassword));
+        return Task.FromResult<IReadOnlyList<IdentityFailure>?>([]);
+    }
+
+    public Task<bool> IsSessionCurrentAsync(string id, string securityStamp) =>
+        Task.FromResult(Users.Any(u => u.Account.Id == id && u.Account.IsActive && u.Account.SecurityStamp == securityStamp));
+
     public Task<IReadOnlyDictionary<string, int>> CountUsersByRoleAsync() =>
         Task.FromResult<IReadOnlyDictionary<string, int>>(Users.SelectMany(u => u.Account.Roles).GroupBy(r => r).ToDictionary(g => g.Key, g => g.Count()));
 }

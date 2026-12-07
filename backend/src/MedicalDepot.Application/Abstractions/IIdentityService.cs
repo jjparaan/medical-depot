@@ -1,7 +1,8 @@
 namespace MedicalDepot.Application.Abstractions;
 
 /// <summary>An account as the use cases see it: no password hash, no Identity types.</summary>
-public sealed record UserAccount(string Id, string Username, string FullName, string[] Roles);
+public sealed record UserAccount(
+    string Id, string Username, string FullName, string[] Roles, bool IsActive = true, string SecurityStamp = "");
 
 /// <summary>Why the identity store refused an operation (e.g. code <c>PasswordTooShort</c>).</summary>
 public sealed record IdentityFailure(string Code, string Description);
@@ -27,6 +28,28 @@ public interface IIdentityService
 
     /// <summary>Creates an account (the store applies its password and username rules) and gives it <paramref name="role"/>.</summary>
     Task<CreateUserOutcome> CreateUserAsync(string username, string fullName, string password, string role);
+
+    /// <summary>The account with this id, or null.</summary>
+    Task<UserAccount?> FindUserAsync(string id);
+
+    /// <summary>
+    /// Changes the full name, the single role and the active flag of an account. A change of role or of the active flag ends
+    /// the account's current sign-ins (its security stamp changes). Returns the updated account, or null when it does not exist.
+    /// </summary>
+    Task<UserAccount?> UpdateUserAsync(string id, string fullName, string role, bool isActive);
+
+    /// <summary>
+    /// Sets a new password without needing the old one and ends the account's current sign-ins. Empty when it worked, otherwise
+    /// the store's reasons (e.g. code <c>PasswordTooShort</c>); null when the account does not exist.
+    /// </summary>
+    Task<IReadOnlyList<IdentityFailure>?> ResetPasswordAsync(string id, string newPassword);
+
+    /// <summary>
+    /// Whether a signed-in session is still allowed: the account exists, is active and its security stamp is the one the
+    /// session was issued with. Checked on every authenticated request so that deactivating an account, changing its role or
+    /// resetting its password ends the session at once instead of when the token expires.
+    /// </summary>
+    Task<bool> IsSessionCurrentAsync(string id, string securityStamp);
 
     /// <summary>How many accounts hold each role, by role name (roles nobody holds are absent).</summary>
     Task<IReadOnlyDictionary<string, int>> CountUsersByRoleAsync();

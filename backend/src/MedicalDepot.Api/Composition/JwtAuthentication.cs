@@ -1,4 +1,5 @@
 using System.Text;
+using MedicalDepot.Application.Abstractions;
 using MedicalDepot.Infrastructure.Identity;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.Options;
@@ -21,6 +22,19 @@ public static class JwtAuthentication
             {
                 var jwt = jwtOptions.Value;
                 bearer.MapInboundClaims = false;
+                bearer.Events = new JwtBearerEvents
+                {
+                    // A valid signature is not enough: the account must still exist, be active and keep the security stamp the
+                    // token was issued with, so deactivating it, changing its role or resetting its password ends the session now.
+                    OnTokenValidated = async context =>
+                    {
+                        var id = context.Principal?.FindFirst("sub")?.Value;
+                        var stamp = context.Principal?.FindFirst("stamp")?.Value;
+                        var identity = context.HttpContext.RequestServices.GetRequiredService<IIdentityService>();
+                        if (id is null || stamp is null || !await identity.IsSessionCurrentAsync(id, stamp))
+                            context.Fail("The session has ended.");
+                    },
+                };
                 bearer.TokenValidationParameters = new TokenValidationParameters
                 {
                     ValidateIssuer = true,

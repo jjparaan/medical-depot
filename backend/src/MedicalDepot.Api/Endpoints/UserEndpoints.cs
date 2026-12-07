@@ -12,11 +12,20 @@ public static class UserEndpoints
         var group = app.MapGroup("/api/admin/users").RequirePermission(Permissions.Users);
         group.MapGet("/", List);
         group.MapPost("/", Create);
+        group.MapPut("/{id}", Update);
+        group.MapPost("/{id}/password", ResetPassword);
         return app;
     }
 
     private static async Task<IResult> List(ClaimsPrincipal caller, ListUsers listUsers) =>
         (await listUsers.ExecuteAsync(caller.ToCurrentUser())).ToOk();
+
+    private static async Task<IResult> Update(string id, UpdateUserRequest request, ClaimsPrincipal caller, UpdateUser updateUser) =>
+        (await updateUser.ExecuteAsync(id, request, caller.ToCurrentUser())).ToOk();
+
+    private static async Task<IResult> ResetPassword(
+        string id, ResetUserPasswordRequest request, ClaimsPrincipal caller, ResetUserPassword resetUserPassword) =>
+        (await resetUserPassword.ExecuteAsync(id, request, caller.ToCurrentUser())).ToHttp(_ => Results.NoContent());
 
     private static async Task<IResult> Create(CreateUserRequest request, CreateUser createUser) =>
         (await createUser.ExecuteAsync(request)).ToCreated(user => $"/api/admin/users/{user.Id}");

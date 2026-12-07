@@ -31,6 +31,6 @@ public sealed class CreateUser(IIdentityService identity)
             return errors;
         }
 
-        return new UserDto(outcome.User!.Id, username, fullName, [request.Role]);
+        return new UserDto(outcome.User!.Id, username, fullName, [request.Role], IsActive: true, CanManage: true);
     }
 }

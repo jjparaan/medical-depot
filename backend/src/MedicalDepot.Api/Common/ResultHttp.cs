@@ -16,6 +16,7 @@ public static class ResultHttp
         ResultKind.NotFound => Results.NotFound(),
         ResultKind.Conflict => Results.Problem(title: result.Message, statusCode: StatusCodes.Status409Conflict),
         ResultKind.Unauthorized => Results.Problem(title: result.Message, statusCode: StatusCodes.Status401Unauthorized),
+        ResultKind.Forbidden => Results.Problem(title: result.Message, statusCode: StatusCodes.Status403Forbidden),
         _ => throw new InvalidOperationException($"Unhandled result kind {result.Kind}."),
     };
 

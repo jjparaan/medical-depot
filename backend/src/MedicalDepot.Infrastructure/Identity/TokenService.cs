@@ -6,7 +6,7 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace MedicalDepot.Infrastructure.Identity;
 
-/// <summary>Issues HMAC-SHA256 signed JWTs carrying <c>sub</c>, <c>username</c>, <c>name</c> and one <c>role</c> per role.</summary>
+/// <summary>Issues HMAC-SHA256 signed JWTs carrying <c>sub</c>, <c>username</c>, <c>name</c>, <c>stamp</c> (the security stamp) and one <c>role</c> per role.</summary>
 public sealed class TokenService(IOptions<JwtOptions> options, TimeProvider clock) : ITokenService
 {
     public AccessToken Create(UserAccount user)
@@ -28,6 +28,8 @@ public sealed class TokenService(IOptions<JwtOptions> options, TimeProvider cloc
                 ["username"] = user.Username,
                 ["name"] = user.FullName,
                 ["role"] = user.Roles.ToArray(),
+                // Checked on every request: the session ends when the account is deactivated, changes role or gets a new password.
+                ["stamp"] = user.SecurityStamp,
             },
         };
 
