@@ -1,5 +1,6 @@
 using MedicalDepot.Api.Data;
 using Microsoft.AspNetCore.Identity;
+using MedicalDepot.Domain.Auth;
 
 namespace MedicalDepot.Api.Auth;
 

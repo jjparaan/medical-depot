@@ -1,6 +1,6 @@
-using MedicalDepot.Api.Catalog;
+using MedicalDepot.Domain.Catalog;
 
-namespace MedicalDepot.Api.Inventory;
+namespace MedicalDepot.Domain.Inventory;
 
 public enum StockReason
 {

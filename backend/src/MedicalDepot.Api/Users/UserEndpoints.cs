@@ -4,6 +4,7 @@ using MedicalDepot.Api.Common;
 using MedicalDepot.Api.Data;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using MedicalDepot.Domain.Auth;
 
 namespace MedicalDepot.Api.Users;
 

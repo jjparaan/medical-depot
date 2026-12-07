@@ -7,6 +7,10 @@ using MedicalDepot.Api.Inquiries;
 using MedicalDepot.Api.Settings;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
+using MedicalDepot.Domain.Auth;
+using MedicalDepot.Domain.Catalog;
+using MedicalDepot.Domain.Inquiries;
+using MedicalDepot.Domain.Settings;
 
 namespace MedicalDepot.Api.Tests;
 

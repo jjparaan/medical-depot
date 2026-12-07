@@ -25,7 +25,7 @@ namespace MedicalDepot.Api.Data.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
-            modelBuilder.Entity("MedicalDepot.Api.Catalog.Category", b =>
+            modelBuilder.Entity("MedicalDepot.Domain.Catalog.Category", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -52,7 +52,7 @@ namespace MedicalDepot.Api.Data.Migrations
                     b.ToTable("Categories");
                 });
 
-            modelBuilder.Entity("MedicalDepot.Api.Catalog.Product", b =>
+            modelBuilder.Entity("MedicalDepot.Domain.Catalog.Product", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -202,7 +202,7 @@ namespace MedicalDepot.Api.Data.Migrations
                     b.ToTable("AspNetUsers", (string)null);
                 });
 
-            modelBuilder.Entity("MedicalDepot.Api.Inventory.StockMovement", b =>
+            modelBuilder.Entity("MedicalDepot.Domain.Inventory.StockMovement", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -370,9 +370,9 @@ namespace MedicalDepot.Api.Data.Migrations
                     b.ToTable("AspNetUserTokens", (string)null);
                 });
 
-            modelBuilder.Entity("MedicalDepot.Api.Catalog.Product", b =>
+            modelBuilder.Entity("MedicalDepot.Domain.Catalog.Product", b =>
                 {
-                    b.HasOne("MedicalDepot.Api.Catalog.Category", "Category")
+                    b.HasOne("MedicalDepot.Domain.Catalog.Category", "Category")
                         .WithMany()
                         .HasForeignKey("CategoryId")
                         .OnDelete(DeleteBehavior.Restrict)
@@ -381,9 +381,9 @@ namespace MedicalDepot.Api.Data.Migrations
                     b.Navigation("Category");
                 });
 
-            modelBuilder.Entity("MedicalDepot.Api.Inventory.StockMovement", b =>
+            modelBuilder.Entity("MedicalDepot.Domain.Inventory.StockMovement", b =>
                 {
-                    b.HasOne("MedicalDepot.Api.Catalog.Product", "Product")
+                    b.HasOne("MedicalDepot.Domain.Catalog.Product", "Product")
                         .WithMany()
                         .HasForeignKey("ProductId")
                         .OnDelete(DeleteBehavior.Restrict)

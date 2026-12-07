@@ -1,5 +1,6 @@
 using MedicalDepot.Api.Catalog;
-using MedicalDepot.Api.Inventory;
+using MedicalDepot.Domain.Catalog;
+using MedicalDepot.Domain.Inventory;
 
 namespace MedicalDepot.Api.Tests;
 

@@ -1,4 +1,4 @@
-namespace MedicalDepot.Api.Auth;
+namespace MedicalDepot.Domain.Auth;
 
 public static class Roles
 {

@@ -1,10 +1,14 @@
 using MedicalDepot.Api.Auth;
 using MedicalDepot.Api.Catalog;
 using MedicalDepot.Api.Inquiries;
-using MedicalDepot.Api.Inventory;
 using MedicalDepot.Api.Settings;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using MedicalDepot.Domain.Auth;
+using MedicalDepot.Domain.Catalog;
+using MedicalDepot.Domain.Inquiries;
+using MedicalDepot.Domain.Inventory;
+using MedicalDepot.Domain.Settings;
 
 namespace MedicalDepot.Api.Data;
 

@@ -1,4 +1,4 @@
-namespace MedicalDepot.Api.Settings;
+namespace MedicalDepot.Domain.Settings;
 
 /// <summary>One tunable system setting. The name is fixed once created; only the value and remarks change.</summary>
 public class SystemSetting

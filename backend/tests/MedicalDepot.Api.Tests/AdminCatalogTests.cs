@@ -2,6 +2,11 @@ using System.Net;
 using MedicalDepot.Api.Auth;
 using MedicalDepot.Api.Catalog;
 using MedicalDepot.Api.Common;
+using MedicalDepot.Domain.Auth;
+using MedicalDepot.Domain.Catalog;
+using MedicalDepot.Domain.Common;
+using MedicalDepot.Domain.Inventory;
+using Inventory = MedicalDepot.Domain.Inventory;
 
 namespace MedicalDepot.Api.Tests;
 

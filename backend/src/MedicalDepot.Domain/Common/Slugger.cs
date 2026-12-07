@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 
-namespace MedicalDepot.Api.Common;
+namespace MedicalDepot.Domain.Common;
 
 public static partial class Slugger
 {

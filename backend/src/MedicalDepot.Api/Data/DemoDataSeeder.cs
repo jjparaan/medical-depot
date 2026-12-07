@@ -1,8 +1,11 @@
 using MedicalDepot.Api.Catalog;
 using MedicalDepot.Api.Common;
 using MedicalDepot.Api.Inquiries;
-using MedicalDepot.Api.Inventory;
 using Microsoft.EntityFrameworkCore;
+using MedicalDepot.Domain.Catalog;
+using MedicalDepot.Domain.Common;
+using MedicalDepot.Domain.Inquiries;
+using MedicalDepot.Domain.Inventory;
 
 namespace MedicalDepot.Api.Data;
 

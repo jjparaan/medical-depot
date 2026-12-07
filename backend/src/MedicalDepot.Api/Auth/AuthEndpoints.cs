@@ -3,6 +3,7 @@ using MedicalDepot.Api.Common;
 using MedicalDepot.Api.Data;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.RateLimiting;
+using MedicalDepot.Domain.Auth;
 
 namespace MedicalDepot.Api.Auth;
 

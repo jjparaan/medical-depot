@@ -4,6 +4,10 @@ using MedicalDepot.Api.Data;
 using MedicalDepot.Api.Settings;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using MedicalDepot.Domain.Auth;
+using MedicalDepot.Domain.Catalog;
+using MedicalDepot.Domain.Common;
+using MedicalDepot.Domain.Settings;
 
 namespace MedicalDepot.Api.Catalog;
 

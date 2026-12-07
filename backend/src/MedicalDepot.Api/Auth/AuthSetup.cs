@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
+using MedicalDepot.Domain.Auth;
 
 namespace MedicalDepot.Api.Auth;
 
@@ -56,7 +57,7 @@ public static class AuthSetup
         services.AddAuthorization(options =>
         {
             foreach (var permission in Permissions.All)
-                options.AddPolicy(Permissions.PolicyName(permission.Key), p => p
+                options.AddPolicy(PermissionPolicy.Name(permission.Key), p => p
                     .RequireAuthenticatedUser()
                     .AddRequirements(new PermissionRequirement(permission.Key)));
         });

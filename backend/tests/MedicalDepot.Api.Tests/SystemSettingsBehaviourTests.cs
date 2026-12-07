@@ -4,8 +4,13 @@ using MedicalDepot.Api.Catalog;
 using MedicalDepot.Api.Common;
 using MedicalDepot.Api.Dashboard;
 using MedicalDepot.Api.Inquiries;
-using MedicalDepot.Api.Inventory;
 using MedicalDepot.Api.Settings;
+using MedicalDepot.Api.Endpoints;
+using MedicalDepot.Domain.Auth;
+using MedicalDepot.Domain.Catalog;
+using MedicalDepot.Domain.Inquiries;
+using MedicalDepot.Domain.Inventory;
+using MedicalDepot.Domain.Settings;
 
 namespace MedicalDepot.Api.Tests;
 

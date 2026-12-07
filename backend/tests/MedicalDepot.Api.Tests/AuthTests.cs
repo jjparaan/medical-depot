@@ -2,6 +2,7 @@ using System.Net;
 using MedicalDepot.Api.Auth;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
+using MedicalDepot.Domain.Auth;
 
 namespace MedicalDepot.Api.Tests;
 

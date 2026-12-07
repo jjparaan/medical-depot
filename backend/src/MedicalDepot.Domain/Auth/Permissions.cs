@@ -1,4 +1,4 @@
-namespace MedicalDepot.Api.Auth;
+namespace MedicalDepot.Domain.Auth;
 
 /// <param name="SuperAdminOnly">
 /// Reserved for the SuperAdmin role: it cannot be granted to any other role, and a stored grant of it to another role is ignored.
@@ -32,7 +32,4 @@ public static class Permissions
 
     /// <summary>True for a module only the SuperAdmin role may hold (System Config, Roles).</summary>
     public static bool IsSuperAdminOnly(string key) => All.Any(p => p.Key == key && p.SuperAdminOnly);
-
-    /// <summary>The name of the authorization policy that requires <paramref name="key"/>.</summary>
-    public static string PolicyName(string key) => "permission:" + key;
 }

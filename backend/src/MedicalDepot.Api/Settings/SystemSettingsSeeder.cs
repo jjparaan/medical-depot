@@ -2,6 +2,7 @@ using System.Globalization;
 using MedicalDepot.Api.Data;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using MedicalDepot.Domain.Settings;
 
 namespace MedicalDepot.Api.Settings;
 

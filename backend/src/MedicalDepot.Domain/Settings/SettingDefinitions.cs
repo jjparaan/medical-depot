@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace MedicalDepot.Api.Settings;
+namespace MedicalDepot.Domain.Settings;
 
 /// <summary>Names of the built-in settings (the ones the code actually reads).</summary>
 public static class SettingNames
@@ -59,7 +59,7 @@ public sealed record SettingDefinition(
     private static string Format(decimal value) => value.ToString("N0", CultureInfo.InvariantCulture);
 }
 
-/// <summary>The built-in settings registry. <see cref="SystemSettingsSeeder"/> inserts any that are missing at startup.</summary>
+/// <summary>The built-in settings registry. The infrastructure seeder inserts any that are missing at startup.</summary>
 public static class SettingDefinitions
 {
     public static readonly IReadOnlyList<SettingDefinition> All =

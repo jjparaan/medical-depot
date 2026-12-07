@@ -5,6 +5,7 @@ using System.Text.Json;
 using MedicalDepot.Api.Auth;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using MedicalDepot.Domain.Auth;
 
 namespace MedicalDepot.Api.Tests;
 

@@ -1,4 +1,4 @@
-namespace MedicalDepot.Api.Catalog;
+namespace MedicalDepot.Domain.Catalog;
 
 public class Category
 {

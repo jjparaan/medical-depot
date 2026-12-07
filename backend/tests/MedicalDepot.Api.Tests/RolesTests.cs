@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
+using MedicalDepot.Domain.Auth;
 
 namespace MedicalDepot.Api.Tests;
 

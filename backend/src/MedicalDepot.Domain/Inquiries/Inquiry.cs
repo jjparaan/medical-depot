@@ -1,4 +1,4 @@
-namespace MedicalDepot.Api.Inquiries;
+namespace MedicalDepot.Domain.Inquiries;
 
 public enum InquiryStatus
 {

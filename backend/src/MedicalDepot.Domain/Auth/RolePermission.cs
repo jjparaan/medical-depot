@@ -1,4 +1,4 @@
-namespace MedicalDepot.Api.Auth;
+namespace MedicalDepot.Domain.Auth;
 
 /// <summary>
 /// One stored grant: <see cref="RoleName"/> may use the module <see cref="Permission"/>. SuperAdmin never has rows:

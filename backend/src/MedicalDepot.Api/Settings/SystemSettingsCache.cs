@@ -1,6 +1,7 @@
 using System.Globalization;
 using MedicalDepot.Api.Data;
 using Microsoft.EntityFrameworkCore;
+using MedicalDepot.Domain.Settings;
 
 namespace MedicalDepot.Api.Settings;
 

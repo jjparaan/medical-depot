@@ -3,6 +3,9 @@ using MedicalDepot.Api.Data;
 using MedicalDepot.Api.Inquiries;
 using MedicalDepot.Api.Settings;
 using Microsoft.EntityFrameworkCore;
+using MedicalDepot.Domain.Auth;
+using MedicalDepot.Domain.Inquiries;
+using MedicalDepot.Domain.Settings;
 
 namespace MedicalDepot.Api.Dashboard;
 
