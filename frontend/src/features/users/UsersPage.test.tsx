@@ -4,7 +4,7 @@ import type { QueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
-import type { UserSummary } from './types'
+import type { User } from './types'
 import { signedIn } from '@/shared/test/auth'
 import { jsonResponse, mockApi } from '@/shared/test/mockApi'
 import type { MockRequest } from '@/shared/test/mockApi'
@@ -14,7 +14,7 @@ import { UsersPage } from './UsersPage'
 
 const USERS = 'GET /api/admin/users'
 
-const owner: UserSummary = { id: 'u0', username: 'owner', fullName: 'Olivia Owner', roles: ['Owner'] }
+const owner: User = { id: 'u0', username: 'owner', fullName: 'Olivia Owner', roles: ['Owner'], isActive: true, canManage: false }
 
 async function fillForm(user: ReturnType<typeof userEvent.setup>) {
   await user.type(await screen.findByLabelText('Full name'), 'Sam Staff')
@@ -36,7 +36,7 @@ describe('UsersPage', () => {
     let client: QueryClient | undefined
     mockApi({
       [USERS]: () => [owner],
-      'POST /api/admin/users': () => ({ id: 'u9', username: 'sam', fullName: 'Sam Staff', roles: ['Staff'] }),
+      'POST /api/admin/users': () => ({ id: 'u9', username: 'sam', fullName: 'Sam Staff', roles: ['Staff'], isActive: true, canManage: true }),
     })
     render(
       <AppProviders>
@@ -56,7 +56,7 @@ describe('UsersPage', () => {
   })
 
   it('lists users with their roles', async () => {
-    mockApi({ ...signedIn('Owner'), [USERS]: () => [owner, { ...owner, id: 'u1', username: 'ivy', fullName: 'Ivy Investor', roles: ['Investor'] }] })
+    mockApi({ ...signedIn('Owner'), [USERS]: () => [owner, { ...owner, id: 'u1', username: 'ivy', fullName: 'Ivy Investor', roles: ['Investor'], canManage: true }] })
 
     renderApp('/admin/users')
 
@@ -76,7 +76,7 @@ describe('UsersPage', () => {
       [USERS]: () => users,
       'POST /api/admin/users': (request: MockRequest) => {
         const input = request.body as { username: string; fullName: string; role: 'Staff' | 'Investor' }
-        const created: UserSummary = { id: 'u9', username: input.username, fullName: input.fullName, roles: [input.role] }
+        const created: User = { id: 'u9', username: input.username, fullName: input.fullName, roles: [input.role], isActive: true, canManage: true }
         users.push(created)
         return created
       },
@@ -102,7 +102,7 @@ describe('UsersPage', () => {
     const api = mockApi({
       ...signedIn('Owner'),
       [USERS]: () => [owner],
-      'POST /api/admin/users': () => ({ id: 'u9', username: 'x', fullName: 'x', roles: ['Investor'] }),
+      'POST /api/admin/users': () => ({ id: 'u9', username: 'x', fullName: 'x', roles: ['Investor'], isActive: true, canManage: true }),
     })
     renderApp('/admin/users')
 
@@ -243,7 +243,7 @@ describe('UsersPage', () => {
       [USERS]: () => [owner],
       'POST /api/admin/users': () => {
         if (fail) throw new TypeError('Failed to fetch')
-        return { id: 'u9', username: 'sam', fullName: 'Sam Staff', roles: ['Staff'] }
+        return { id: 'u9', username: 'sam', fullName: 'Sam Staff', roles: ['Staff'], isActive: true, canManage: true }
       },
     })
     renderApp('/admin/users')
@@ -267,7 +267,7 @@ describe('UsersPage', () => {
     const api = mockApi({
       ...signedIn('Owner'),
       [USERS]: () => [owner],
-      'POST /api/admin/users': () => ({ id: 'u9', username: 'sam', fullName: 'Sam Staff', roles: ['Staff'] }),
+      'POST /api/admin/users': () => ({ id: 'u9', username: 'sam', fullName: 'Sam Staff', roles: ['Staff'], isActive: true, canManage: true }),
     })
     // mockApi handlers are synchronous, so hold the POST open by wrapping the mocked fetch.
     const mockedFetch = vi.mocked(globalThis.fetch)

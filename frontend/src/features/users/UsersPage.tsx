@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { usersApi } from './api'
 import { ApiError } from '@/shared/api/client'
-import type { CreateUserInput } from './types'
+import { EditUserModal } from './EditUserModal'
+import type { CreateUserInput, User } from './types'
 import { Field, firstError } from '@/shared/components/Field'
 
 const emptyForm: CreateUserInput = { username: '', fullName: '', password: '', role: 'Staff' }
@@ -23,6 +24,8 @@ export function UsersPage() {
   const [form, setForm] = useState<CreateUserInput>(emptyForm)
   const [errors, setErrors] = useState<Record<string, string[]>>({})
   const [added, setAdded] = useState(false)
+  const [editing, setEditing] = useState<User | null>(null)
+  const editOpener = useRef<HTMLElement | null>(null)
 
   const users = useQuery({ queryKey: ['admin', 'users'], queryFn: usersApi.users })
 
@@ -67,7 +70,7 @@ export function UsersPage() {
       {users.data && (
         <ul className="stack" aria-label="Users">
           {users.data.map((user) => (
-            <li key={user.id} className="card row row--between">
+            <li key={user.id} className={`card row row--between${user.isActive ? '' : ' user-row--inactive'}`}>
               <span>
                 <strong>{user.fullName}</strong> <span className="muted">{user.username}</span>
               </span>
@@ -77,10 +80,37 @@ export function UsersPage() {
                     {role}
                   </span>
                 ))}
+                <span className={`badge ${user.isActive ? 'badge--good' : 'badge--bad'}`}>{user.isActive ? 'Active' : 'Inactive'}</span>
+                {user.canManage && (
+                  <button
+                    type="button"
+                    className="btn"
+                    aria-label={`Edit ${user.fullName}`}
+                    onClick={(event) => {
+                      editOpener.current = event.currentTarget
+                      setEditing(user)
+                    }}
+                  >
+                    Edit
+                  </button>
+                )}
               </span>
             </li>
           ))}
         </ul>
+      )}
+
+      {editing && (
+        <EditUserModal
+          key={editing.id}
+          user={editing}
+          returnFocusTo={editOpener}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null)
+            void queryClient.invalidateQueries({ queryKey: ['admin'] })
+          }}
+        />
       )}
 
       <form className="card stack" onSubmit={onSubmit} noValidate>
