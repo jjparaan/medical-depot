@@ -16,30 +16,30 @@ internal static class SettingsApi
 {
     public const string Url = "/api/admin/settings";
 
-    public static async Task<List<SystemSettingDto>> ListAsync(HttpClient owner) =>
-        await (await owner.GetAsync(Url)).ReadAsAsync<List<SystemSettingDto>>();
+    public static async Task<List<SystemSettingDto>> ListAsync(HttpClient superAdmin) =>
+        await (await superAdmin.GetAsync(Url)).ReadAsAsync<List<SystemSettingDto>>();
 
-    public static async Task<SystemSettingDto> GetAsync(HttpClient owner, string name) =>
-        (await ListAsync(owner)).Single(s => s.Name == name);
+    public static async Task<SystemSettingDto> GetAsync(HttpClient superAdmin, string name) =>
+        (await ListAsync(superAdmin)).Single(s => s.Name == name);
 
-    public static Task<HttpResponseMessage> PutAsync(HttpClient owner, params object[] items) =>
-        owner.PutJsonAsync(Url, new { items });
+    public static Task<HttpResponseMessage> PutAsync(HttpClient superAdmin, params object[] items) =>
+        superAdmin.PutJsonAsync(Url, new { items });
 
     public static object Item(Guid id, string? value, string? remarks = null) => new { id, value, remarks };
 
     /// <summary>Changes one setting's value through the API and returns a handle that puts the previous value back.</summary>
-    public static async Task<IAsyncDisposable> OverrideAsync(HttpClient owner, string name, string value)
+    public static async Task<IAsyncDisposable> OverrideAsync(HttpClient superAdmin, string name, string value)
     {
-        var current = await GetAsync(owner, name);
-        var response = await PutAsync(owner, Item(current.Id, value, current.Remarks));
+        var current = await GetAsync(superAdmin, name);
+        var response = await PutAsync(superAdmin, Item(current.Id, value, current.Remarks));
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        return new Restore(owner, current);
+        return new Restore(superAdmin, current);
     }
 
-    private sealed class Restore(HttpClient owner, SystemSettingDto original) : IAsyncDisposable
+    private sealed class Restore(HttpClient superAdmin, SystemSettingDto original) : IAsyncDisposable
     {
         public async ValueTask DisposeAsync() =>
-            (await PutAsync(owner, Item(original.Id, original.Value, original.Remarks))).EnsureSuccessStatusCode();
+            (await PutAsync(superAdmin, Item(original.Id, original.Value, original.Remarks))).EnsureSuccessStatusCode();
     }
 
     /// <summary>The validation errors of a 400 response, keyed like the API (e.g. "items[1].value").</summary>
@@ -56,9 +56,9 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
 {
     private static string NewName() => "custom_setting_" + Guid.NewGuid().ToString("N")[..10];
 
-    private static async Task<SystemSettingDto> CreateAsync(HttpClient owner, string? name = null, string value = "v", string? remarks = null)
+    private static async Task<SystemSettingDto> CreateAsync(HttpClient superAdmin, string? name = null, string value = "v", string? remarks = null)
     {
-        var response = await owner.PostJsonAsync(SettingsApi.Url, new { name = name ?? NewName(), value, remarks });
+        var response = await superAdmin.PostJsonAsync(SettingsApi.Url, new { name = name ?? NewName(), value, remarks });
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return await response.ReadAsAsync<SystemSettingDto>();
     }
@@ -95,25 +95,25 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task The_superadmin_can_list_create_and_update()
     {
-        var owner = await factory.ClientAsync(Roles.SuperAdmin);
+        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
 
-        Assert.Equal(HttpStatusCode.OK, (await owner.GetAsync(SettingsApi.Url)).StatusCode);
-        var created = await CreateAsync(owner);
-        Assert.Equal(HttpStatusCode.OK, (await SettingsApi.PutAsync(owner, SettingsApi.Item(created.Id, "changed"))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await superAdmin.GetAsync(SettingsApi.Url)).StatusCode);
+        var created = await CreateAsync(superAdmin);
+        Assert.Equal(HttpStatusCode.OK, (await SettingsApi.PutAsync(superAdmin, SettingsApi.Item(created.Id, "changed"))).StatusCode);
     }
 
     [Fact]
     public async Task There_is_no_delete_route()
     {
-        var owner = await factory.ClientAsync(Roles.SuperAdmin);
-        var created = await CreateAsync(owner);
+        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
+        var created = await CreateAsync(superAdmin);
 
-        var collection = await owner.DeleteAsync(SettingsApi.Url);
-        var single = await owner.DeleteAsync($"{SettingsApi.Url}/{created.Id}");
+        var collection = await superAdmin.DeleteAsync(SettingsApi.Url);
+        var single = await superAdmin.DeleteAsync($"{SettingsApi.Url}/{created.Id}");
 
         Assert.Contains(collection.StatusCode, new[] { HttpStatusCode.NotFound, HttpStatusCode.MethodNotAllowed });
         Assert.Contains(single.StatusCode, new[] { HttpStatusCode.NotFound, HttpStatusCode.MethodNotAllowed });
-        Assert.Contains(await SettingsApi.ListAsync(owner), s => s.Id == created.Id);
+        Assert.Contains(await SettingsApi.ListAsync(superAdmin), s => s.Id == created.Id);
     }
 
     // ---- list ----
@@ -121,9 +121,9 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task The_list_contains_the_seven_built_ins_with_their_defaults_ordered_by_name()
     {
-        var owner = await factory.ClientAsync(Roles.SuperAdmin);
+        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
 
-        var list = await SettingsApi.ListAsync(owner);
+        var list = await SettingsApi.ListAsync(superAdmin);
 
         foreach (var definition in SettingDefinitions.All)
         {
@@ -159,10 +159,10 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task Creating_a_setting_returns_201_and_the_new_row()
     {
-        var owner = await factory.ClientAsync(Roles.SuperAdmin);
+        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
         var name = NewName();
 
-        var response = await owner.PostJsonAsync(SettingsApi.Url, new { name = $"  {name}  ", value = "  hello  ", remarks = "  why  " });
+        var response = await superAdmin.PostJsonAsync(SettingsApi.Url, new { name = $"  {name}  ", value = "  hello  ", remarks = "  why  " });
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var created = await response.ReadAsAsync<SystemSettingDto>();
@@ -171,15 +171,15 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal("why", created.Remarks);
         Assert.NotEqual(Guid.Empty, created.Id);
         Assert.True(created.ModifiedOn > DateTimeOffset.UtcNow.AddMinutes(-5));
-        Assert.Contains(await SettingsApi.ListAsync(owner), s => s.Id == created.Id && s.Value == "hello");
+        Assert.Contains(await SettingsApi.ListAsync(superAdmin), s => s.Id == created.Id && s.Value == "hello");
     }
 
     [Fact]
     public async Task Blank_remarks_are_stored_as_null()
     {
-        var owner = await factory.ClientAsync(Roles.SuperAdmin);
+        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
 
-        var created = await CreateAsync(owner, remarks: "   ");
+        var created = await CreateAsync(superAdmin, remarks: "   ");
 
         Assert.Null(created.Remarks);
     }
@@ -187,10 +187,10 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task A_name_that_differs_only_by_case_is_a_duplicate()
     {
-        var owner = await factory.ClientAsync(Roles.SuperAdmin);
-        var created = await CreateAsync(owner);
+        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
+        var created = await CreateAsync(superAdmin);
 
-        var response = await owner.PostJsonAsync(SettingsApi.Url, new { name = created.Name.ToUpperInvariant(), value = "x" });
+        var response = await superAdmin.PostJsonAsync(SettingsApi.Url, new { name = created.Name.ToUpperInvariant(), value = "x" });
 
         var errors = await SettingsApi.ErrorsAsync(response);
         Assert.Contains("already exists", errors["name"][0]);
@@ -199,9 +199,9 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task A_built_in_name_is_a_duplicate_in_any_case()
     {
-        var owner = await factory.ClientAsync(Roles.SuperAdmin);
+        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
 
-        var response = await owner.PostJsonAsync(SettingsApi.Url, new { name = "INQUIRY_MAX_QUANTITY_PER_LINE", value = "5" });
+        var response = await superAdmin.PostJsonAsync(SettingsApi.Url, new { name = "INQUIRY_MAX_QUANTITY_PER_LINE", value = "5" });
 
         var errors = await SettingsApi.ErrorsAsync(response);
         Assert.Contains("already exists", errors["name"][0]);
@@ -210,23 +210,23 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task A_name_is_lower_cased_on_create()
     {
-        var owner = await factory.ClientAsync(Roles.SuperAdmin);
+        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
         var suffix = Guid.NewGuid().ToString("N")[..8];
 
-        var response = await owner.PostJsonAsync(SettingsApi.Url, new { name = $"  Shop_Foo_{suffix.ToUpperInvariant()}  ", value = "x" });
+        var response = await superAdmin.PostJsonAsync(SettingsApi.Url, new { name = $"  Shop_Foo_{suffix.ToUpperInvariant()}  ", value = "x" });
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var created = await response.ReadAsAsync<SystemSettingDto>();
         Assert.Equal($"shop_foo_{suffix}", created.Name);
-        Assert.Contains(await SettingsApi.ListAsync(owner), s => s.Id == created.Id && s.Name == $"shop_foo_{suffix}");
+        Assert.Contains(await SettingsApi.ListAsync(superAdmin), s => s.Id == created.Id && s.Name == $"shop_foo_{suffix}");
     }
 
     [Fact]
     public async Task A_rejected_name_gets_the_snake_case_hint()
     {
-        var owner = await factory.ClientAsync(Roles.SuperAdmin);
+        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
 
-        var errors = await SettingsApi.ErrorsAsync(await owner.PostJsonAsync(SettingsApi.Url, new { name = "Shop.PageSize2", value = "x" }));
+        var errors = await SettingsApi.ErrorsAsync(await superAdmin.PostJsonAsync(SettingsApi.Url, new { name = "Shop.PageSize2", value = "x" }));
 
         Assert.Equal("Use lowercase letters, digits and underscores, starting with a letter (e.g. shop_page_size).", errors["name"][0]);
     }
@@ -247,9 +247,9 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [InlineData("trailing\nnewline\n")]
     public async Task A_name_that_does_not_match_the_pattern_is_rejected(string name)
     {
-        var owner = await factory.ClientAsync(Roles.SuperAdmin);
+        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
 
-        var response = await owner.PostJsonAsync(SettingsApi.Url, new { name, value = "x" });
+        var response = await superAdmin.PostJsonAsync(SettingsApi.Url, new { name, value = "x" });
 
         var errors = await SettingsApi.ErrorsAsync(response);
         Assert.Contains("name", errors.Keys);
@@ -263,10 +263,10 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [InlineData("MixedCase_Name")]
     public async Task Valid_names_are_accepted(string name)
     {
-        var owner = await factory.ClientAsync(Roles.SuperAdmin);
+        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
         var unique = $"{name}_{Guid.NewGuid():N}"[..(name.Length + 9)];
 
-        var response = await owner.PostJsonAsync(SettingsApi.Url, new { name = unique, value = "x" });
+        var response = await superAdmin.PostJsonAsync(SettingsApi.Url, new { name = unique, value = "x" });
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
     }
@@ -274,13 +274,13 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task Name_value_and_remarks_have_length_limits_and_the_value_is_required()
     {
-        var owner = await factory.ClientAsync(Roles.SuperAdmin);
+        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
 
-        var longName = await SettingsApi.ErrorsAsync(await owner.PostJsonAsync(SettingsApi.Url, new { name = new string('a', 101), value = "x" }));
-        var longValue = await SettingsApi.ErrorsAsync(await owner.PostJsonAsync(SettingsApi.Url, new { name = NewName(), value = new string('v', 501) }));
-        var longRemarks = await SettingsApi.ErrorsAsync(await owner.PostJsonAsync(SettingsApi.Url, new { name = NewName(), value = "x", remarks = new string('r', 501) }));
-        var emptyValue = await SettingsApi.ErrorsAsync(await owner.PostJsonAsync(SettingsApi.Url, new { name = NewName(), value = "   " }));
-        var missingName = await SettingsApi.ErrorsAsync(await owner.PostJsonAsync(SettingsApi.Url, new { name = "", value = "x" }));
+        var longName = await SettingsApi.ErrorsAsync(await superAdmin.PostJsonAsync(SettingsApi.Url, new { name = new string('a', 101), value = "x" }));
+        var longValue = await SettingsApi.ErrorsAsync(await superAdmin.PostJsonAsync(SettingsApi.Url, new { name = NewName(), value = new string('v', 501) }));
+        var longRemarks = await SettingsApi.ErrorsAsync(await superAdmin.PostJsonAsync(SettingsApi.Url, new { name = NewName(), value = "x", remarks = new string('r', 501) }));
+        var emptyValue = await SettingsApi.ErrorsAsync(await superAdmin.PostJsonAsync(SettingsApi.Url, new { name = NewName(), value = "   " }));
+        var missingName = await SettingsApi.ErrorsAsync(await superAdmin.PostJsonAsync(SettingsApi.Url, new { name = "", value = "x" }));
 
         Assert.Contains("name", longName.Keys);
         Assert.Contains("value", longValue.Keys);
@@ -288,7 +288,7 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Contains("value", emptyValue.Keys);
         Assert.Contains("name", missingName.Keys);
         // Exactly at the limits is fine.
-        var atLimits = await owner.PostJsonAsync(SettingsApi.Url,
+        var atLimits = await superAdmin.PostJsonAsync(SettingsApi.Url,
             new { name = new string('b', 100), value = new string('v', 500), remarks = new string('r', 500) });
         Assert.Equal(HttpStatusCode.Created, atLimits.StatusCode);
     }
@@ -296,9 +296,9 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task All_field_errors_are_reported_together()
     {
-        var owner = await factory.ClientAsync(Roles.SuperAdmin);
+        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
 
-        var errors = await SettingsApi.ErrorsAsync(await owner.PostJsonAsync(SettingsApi.Url, new { name = "bad name", value = "", remarks = new string('r', 501) }));
+        var errors = await SettingsApi.ErrorsAsync(await superAdmin.PostJsonAsync(SettingsApi.Url, new { name = "bad name", value = "", remarks = new string('r', 501) }));
 
         Assert.Equal(new[] { "name", "remarks", "value" }, errors.Keys.OrderBy(k => k));
     }
@@ -308,11 +308,11 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task A_bulk_update_changes_value_and_remarks_and_returns_the_full_list()
     {
-        var owner = await factory.ClientAsync(Roles.SuperAdmin);
-        var a = await CreateAsync(owner, value: "a1", remarks: "ra");
-        var b = await CreateAsync(owner, value: "b1");
+        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
+        var a = await CreateAsync(superAdmin, value: "a1", remarks: "ra");
+        var b = await CreateAsync(superAdmin, value: "b1");
 
-        var response = await SettingsApi.PutAsync(owner,
+        var response = await SettingsApi.PutAsync(superAdmin,
             SettingsApi.Item(a.Id, "  a2  ", "  new remark  "),
             SettingsApi.Item(b.Id, "b1", "added"));
 
@@ -329,10 +329,10 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task Clearing_the_remarks_stores_null()
     {
-        var owner = await factory.ClientAsync(Roles.SuperAdmin);
-        var a = await CreateAsync(owner, remarks: "something");
+        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
+        var a = await CreateAsync(superAdmin, remarks: "something");
 
-        var list = await (await SettingsApi.PutAsync(owner, SettingsApi.Item(a.Id, a.Value, ""))).ReadAsAsync<List<SystemSettingDto>>();
+        var list = await (await SettingsApi.PutAsync(superAdmin, SettingsApi.Item(a.Id, a.Value, ""))).ReadAsAsync<List<SystemSettingDto>>();
 
         Assert.Null(list.Single(s => s.Id == a.Id).Remarks);
     }
@@ -342,14 +342,14 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     {
         var clock = new MutableClock(new DateTimeOffset(DateTime.UtcNow.Ticks / TimeSpan.TicksPerSecond * TimeSpan.TicksPerSecond, TimeSpan.Zero));
         using var host = factory.WithWebHostBuilder(b => b.ConfigureServices(s => s.AddSingleton<TimeProvider>(clock)));
-        var owner = await SuperAdminOnAsync(host);
-        var valueChanged = await CreateAsync(owner, value: "1", remarks: "r");
-        var remarksChanged = await CreateAsync(owner, value: "1", remarks: "r");
-        var untouched = await CreateAsync(owner, value: "1", remarks: "r");
-        var sameAfterTrim = await CreateAsync(owner, value: "1", remarks: "r");
+        var superAdmin = await SuperAdminOnAsync(host);
+        var valueChanged = await CreateAsync(superAdmin, value: "1", remarks: "r");
+        var remarksChanged = await CreateAsync(superAdmin, value: "1", remarks: "r");
+        var untouched = await CreateAsync(superAdmin, value: "1", remarks: "r");
+        var sameAfterTrim = await CreateAsync(superAdmin, value: "1", remarks: "r");
         clock.Advance(TimeSpan.FromHours(1));
 
-        var response = await SettingsApi.PutAsync(owner,
+        var response = await SettingsApi.PutAsync(superAdmin,
             SettingsApi.Item(valueChanged.Id, "2", "r"),
             SettingsApi.Item(remarksChanged.Id, "1", "r2"),
             SettingsApi.Item(untouched.Id, "1", "r"),
@@ -368,18 +368,18 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task One_invalid_row_saves_nothing()
     {
-        var owner = await factory.ClientAsync(Roles.SuperAdmin);
-        var good = await CreateAsync(owner, value: "keep", remarks: "keep");
-        var bad = await CreateAsync(owner, value: "keep2");
-        var before = await SettingsApi.GetAsync(owner, good.Name);
+        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
+        var good = await CreateAsync(superAdmin, value: "keep", remarks: "keep");
+        var bad = await CreateAsync(superAdmin, value: "keep2");
+        var before = await SettingsApi.GetAsync(superAdmin, good.Name);
 
-        var response = await SettingsApi.PutAsync(owner,
+        var response = await SettingsApi.PutAsync(superAdmin,
             SettingsApi.Item(good.Id, "changed", "changed"),
             SettingsApi.Item(bad.Id, "   "));
 
         var errors = await SettingsApi.ErrorsAsync(response);
         Assert.Equal(new[] { "items[1].value" }, errors.Keys);
-        var list = await SettingsApi.ListAsync(owner);
+        var list = await SettingsApi.ListAsync(superAdmin);
         var after = list.Single(s => s.Id == good.Id);
         Assert.Equal("keep", after.Value);
         Assert.Equal("keep", after.Remarks);
@@ -389,12 +389,12 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task Errors_are_keyed_by_the_index_in_the_request_array()
     {
-        var owner = await factory.ClientAsync(Roles.SuperAdmin);
-        var a = await CreateAsync(owner);
-        var b = await CreateAsync(owner);
-        var c = await CreateAsync(owner);
+        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
+        var a = await CreateAsync(superAdmin);
+        var b = await CreateAsync(superAdmin);
+        var c = await CreateAsync(superAdmin);
 
-        var errors = await SettingsApi.ErrorsAsync(await SettingsApi.PutAsync(owner,
+        var errors = await SettingsApi.ErrorsAsync(await SettingsApi.PutAsync(superAdmin,
             SettingsApi.Item(a.Id, "fine"),
             SettingsApi.Item(b.Id, "", "ok"),
             SettingsApi.Item(c.Id, "fine", new string('r', 501)),
@@ -414,22 +414,22 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [InlineData("1,5")]
     public async Task A_built_in_whole_number_setting_rejects_out_of_range_and_non_integer_values(string value)
     {
-        var owner = await factory.ClientAsync(Roles.SuperAdmin);
-        var setting = await SettingsApi.GetAsync(owner, SettingNames.InquiryMaxQuantityPerLine);
+        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
+        var setting = await SettingsApi.GetAsync(superAdmin, SettingNames.InquiryMaxQuantityPerLine);
 
-        var errors = await SettingsApi.ErrorsAsync(await SettingsApi.PutAsync(owner, SettingsApi.Item(setting.Id, value)));
+        var errors = await SettingsApi.ErrorsAsync(await SettingsApi.PutAsync(superAdmin, SettingsApi.Item(setting.Id, value)));
 
         Assert.Equal("Enter a whole number from 1 to 999.", errors["items[0].value"][0]);
-        Assert.Equal(setting.Value, (await SettingsApi.GetAsync(owner, setting.Name)).Value);
+        Assert.Equal(setting.Value, (await SettingsApi.GetAsync(superAdmin, setting.Name)).Value);
     }
 
     [Fact]
     public async Task A_built_in_message_states_its_own_range()
     {
-        var owner = await factory.ClientAsync(Roles.SuperAdmin);
-        var perMinute = await SettingsApi.GetAsync(owner, SettingNames.InquiryMaxPerMinutePerVisitor);
+        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
+        var perMinute = await SettingsApi.GetAsync(superAdmin, SettingNames.InquiryMaxPerMinutePerVisitor);
 
-        var errors = await SettingsApi.ErrorsAsync(await SettingsApi.PutAsync(owner, SettingsApi.Item(perMinute.Id, "1001")));
+        var errors = await SettingsApi.ErrorsAsync(await SettingsApi.PutAsync(superAdmin, SettingsApi.Item(perMinute.Id, "1001")));
 
         Assert.Equal("Enter a whole number from 1 to 1,000.", errors["items[0].value"][0]);
     }
@@ -441,10 +441,10 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [InlineData("1,000")]
     public async Task A_built_in_decimal_setting_rejects_out_of_range_and_unparsable_values(string value)
     {
-        var owner = await factory.ClientAsync(Roles.SuperAdmin);
-        var setting = await SettingsApi.GetAsync(owner, SettingNames.ProductMaxRetailPrice);
+        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
+        var setting = await SettingsApi.GetAsync(superAdmin, SettingNames.ProductMaxRetailPrice);
 
-        var errors = await SettingsApi.ErrorsAsync(await SettingsApi.PutAsync(owner, SettingsApi.Item(setting.Id, value)));
+        var errors = await SettingsApi.ErrorsAsync(await SettingsApi.PutAsync(superAdmin, SettingsApi.Item(setting.Id, value)));
 
         Assert.Equal("Enter a number from 1 to 1,000,000,000.", errors["items[0].value"][0]);
     }
@@ -452,21 +452,21 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task Built_in_values_are_stored_in_canonical_form()
     {
-        var owner = await factory.ClientAsync(Roles.SuperAdmin);
-        await using var whole = await SettingsApi.OverrideAsync(owner, SettingNames.DashboardLowStockListSize, "007");
-        await using var price = await SettingsApi.OverrideAsync(owner, SettingNames.ProductMaxRetailPrice, "2500.50");
+        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
+        await using var whole = await SettingsApi.OverrideAsync(superAdmin, SettingNames.DashboardLowStockListSize, "007");
+        await using var price = await SettingsApi.OverrideAsync(superAdmin, SettingNames.ProductMaxRetailPrice, "2500.50");
 
-        Assert.Equal("7", (await SettingsApi.GetAsync(owner, SettingNames.DashboardLowStockListSize)).Value);
-        Assert.Equal("2500.50", (await SettingsApi.GetAsync(owner, SettingNames.ProductMaxRetailPrice)).Value);
+        Assert.Equal("7", (await SettingsApi.GetAsync(superAdmin, SettingNames.DashboardLowStockListSize)).Value);
+        Assert.Equal("2500.50", (await SettingsApi.GetAsync(superAdmin, SettingNames.ProductMaxRetailPrice)).Value);
     }
 
     [Fact]
     public async Task Custom_settings_accept_any_text()
     {
-        var owner = await factory.ClientAsync(Roles.SuperAdmin);
-        var setting = await CreateAsync(owner, value: "1");
+        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
+        var setting = await CreateAsync(superAdmin, value: "1");
 
-        var response = await SettingsApi.PutAsync(owner, SettingsApi.Item(setting.Id, "not a number, 0, -5, or anything"));
+        var response = await SettingsApi.PutAsync(superAdmin, SettingsApi.Item(setting.Id, "not a number, 0, -5, or anything"));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
@@ -474,13 +474,13 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task An_unknown_or_missing_id_is_reported_on_that_item()
     {
-        var owner = await factory.ClientAsync(Roles.SuperAdmin);
-        var known = await CreateAsync(owner);
+        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
+        var known = await CreateAsync(superAdmin);
 
-        var unknown = await SettingsApi.ErrorsAsync(await SettingsApi.PutAsync(owner, SettingsApi.Item(Guid.NewGuid(), "x")));
-        var missing = await SettingsApi.ErrorsAsync(await SettingsApi.PutAsync(owner, new { value = "x" }));
-        var empty = await SettingsApi.ErrorsAsync(await SettingsApi.PutAsync(owner, SettingsApi.Item(Guid.Empty, "x")));
-        var nullItem = await SettingsApi.ErrorsAsync(await owner.PutAsync(SettingsApi.Url,
+        var unknown = await SettingsApi.ErrorsAsync(await SettingsApi.PutAsync(superAdmin, SettingsApi.Item(Guid.NewGuid(), "x")));
+        var missing = await SettingsApi.ErrorsAsync(await SettingsApi.PutAsync(superAdmin, new { value = "x" }));
+        var empty = await SettingsApi.ErrorsAsync(await SettingsApi.PutAsync(superAdmin, SettingsApi.Item(Guid.Empty, "x")));
+        var nullItem = await SettingsApi.ErrorsAsync(await superAdmin.PutAsync(SettingsApi.Url,
             JsonContent.Create(new { items = new object?[] { new { id = known.Id, value = "y" }, null } })));
 
         Assert.Equal("Setting not found.", unknown["items[0].id"][0]);
@@ -488,28 +488,28 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Contains("items[0].id", empty.Keys);
         Assert.Contains("items[1].id", nullItem.Keys);
         // The valid first row of the last request was not saved either.
-        Assert.Equal(known.Value, (await SettingsApi.GetAsync(owner, known.Name)).Value);
+        Assert.Equal(known.Value, (await SettingsApi.GetAsync(superAdmin, known.Name)).Value);
     }
 
     [Fact]
     public async Task A_malformed_id_is_reported_on_that_item_not_as_a_whole_request_failure()
     {
-        var owner = await factory.ClientAsync(Roles.SuperAdmin);
-        var known = await CreateAsync(owner, value: "keep");
+        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
+        var known = await CreateAsync(superAdmin, value: "keep");
 
-        var response = await owner.PutAsync(SettingsApi.Url, new StringContent(
+        var response = await superAdmin.PutAsync(SettingsApi.Url, new StringContent(
             $$"""{"items":[{"id":"{{known.Id}}","value":"changed"},{"id":"not-a-guid","value":"x"}]}""",
             System.Text.Encoding.UTF8, "application/json"));
 
         var errors = await SettingsApi.ErrorsAsync(response);
         Assert.Equal(new[] { "items[1].id" }, errors.Keys);
-        Assert.Equal("keep", (await SettingsApi.GetAsync(owner, known.Name)).Value);
+        Assert.Equal("keep", (await SettingsApi.GetAsync(superAdmin, known.Name)).Value);
     }
 
     [Fact]
     public async Task A_leftover_custom_row_named_like_a_retired_built_in_is_just_a_custom_setting()
     {
-        var owner = await factory.ClientAsync(Roles.SuperAdmin);
+        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
         // "Catalog.DefaultPageSize" was a built-in before it was split into shop_page_size and admin_products_page_size. Such a row
         // cannot be created through the API any more (dotted names are rejected), so it is inserted the way the old build left it.
         var staleId = Guid.NewGuid();
@@ -522,9 +522,9 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
             });
             await db.SaveChangesAsync();
         });
-        var stale = await SettingsApi.GetAsync(owner, "Catalog.DefaultPageSize");
+        var stale = await SettingsApi.GetAsync(superAdmin, "Catalog.DefaultPageSize");
 
-        var response = await SettingsApi.PutAsync(owner, SettingsApi.Item(stale.Id, "still free text"));
+        var response = await SettingsApi.PutAsync(superAdmin, SettingsApi.Item(stale.Id, "still free text"));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var shop = await factory.CreateClient().GetAsync("/api/catalog/products");
@@ -536,41 +536,41 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     {
         var cache = new FlakyCache();
         using var host = factory.WithWebHostBuilder(b => b.ConfigureServices(s => s.AddSingleton<SystemSettingsCache>(cache)));
-        var owner = await SuperAdminOnAsync(host);
-        var existing = await CreateAsync(owner, value: "before");
+        var superAdmin = await SuperAdminOnAsync(host);
+        var existing = await CreateAsync(superAdmin, value: "before");
         cache.FailRefresh = true;
 
-        var created = await owner.PostJsonAsync(SettingsApi.Url, new { name = NewName(), value = "v" });
-        var updated = await SettingsApi.PutAsync(owner, SettingsApi.Item(existing.Id, "after"));
+        var created = await superAdmin.PostJsonAsync(SettingsApi.Url, new { name = NewName(), value = "v" });
+        var updated = await SettingsApi.PutAsync(superAdmin, SettingsApi.Item(existing.Id, "after"));
 
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
         cache.FailRefresh = false;
-        Assert.Equal("after", (await SettingsApi.GetAsync(owner, existing.Name)).Value); // the writes really were committed
+        Assert.Equal("after", (await SettingsApi.GetAsync(superAdmin, existing.Name)).Value); // the writes really were committed
     }
 
     [Fact]
     public async Task Duplicate_ids_are_rejected_on_the_repeat()
     {
-        var owner = await factory.ClientAsync(Roles.SuperAdmin);
-        var a = await CreateAsync(owner, value: "keep");
+        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
+        var a = await CreateAsync(superAdmin, value: "keep");
 
-        var errors = await SettingsApi.ErrorsAsync(await SettingsApi.PutAsync(owner,
+        var errors = await SettingsApi.ErrorsAsync(await SettingsApi.PutAsync(superAdmin,
             SettingsApi.Item(a.Id, "one"),
             SettingsApi.Item(a.Id, "two")));
 
         Assert.Equal(new[] { "items[1].id" }, errors.Keys);
-        Assert.Equal("keep", (await SettingsApi.GetAsync(owner, a.Name)).Value);
+        Assert.Equal("keep", (await SettingsApi.GetAsync(superAdmin, a.Name)).Value);
     }
 
     [Fact]
     public async Task Empty_or_missing_items_is_an_items_error()
     {
-        var owner = await factory.ClientAsync(Roles.SuperAdmin);
+        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
 
-        var empty = await SettingsApi.ErrorsAsync(await owner.PutJsonAsync(SettingsApi.Url, new { items = Array.Empty<object>() }));
-        var missing = await SettingsApi.ErrorsAsync(await owner.PutJsonAsync(SettingsApi.Url, new { }));
-        var nullItems = await SettingsApi.ErrorsAsync(await owner.PutAsync(SettingsApi.Url, JsonContent.Create(new { items = (object?)null })));
+        var empty = await SettingsApi.ErrorsAsync(await superAdmin.PutJsonAsync(SettingsApi.Url, new { items = Array.Empty<object>() }));
+        var missing = await SettingsApi.ErrorsAsync(await superAdmin.PutJsonAsync(SettingsApi.Url, new { }));
+        var nullItems = await SettingsApi.ErrorsAsync(await superAdmin.PutAsync(SettingsApi.Url, JsonContent.Create(new { items = (object?)null })));
 
         Assert.Contains("items", empty.Keys);
         Assert.Contains("items", missing.Keys);
@@ -580,10 +580,10 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task The_name_cannot_be_changed_through_a_bulk_update()
     {
-        var owner = await factory.ClientAsync(Roles.SuperAdmin);
-        var a = await CreateAsync(owner);
+        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
+        var a = await CreateAsync(superAdmin);
 
-        var list = await (await owner.PutJsonAsync(SettingsApi.Url, new { items = new[] { new { id = a.Id, name = "Renamed", value = "v2" } } }))
+        var list = await (await superAdmin.PutJsonAsync(SettingsApi.Url, new { items = new[] { new { id = a.Id, name = "Renamed", value = "v2" } } }))
             .ReadAsAsync<List<SystemSettingDto>>();
 
         var row = list.Single(s => s.Id == a.Id);
@@ -596,15 +596,15 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task Seeding_again_does_not_overwrite_an_edited_value_but_restores_a_missing_built_in()
     {
-        var owner = await factory.ClientAsync(Roles.SuperAdmin);
-        var setting = await SettingsApi.GetAsync(owner, SettingNames.StockHistoryRows);
-        await using var edited = await SettingsApi.OverrideAsync(owner, SettingNames.StockHistoryRows, "50");
+        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
+        var setting = await SettingsApi.GetAsync(superAdmin, SettingNames.StockHistoryRows);
+        await using var edited = await SettingsApi.OverrideAsync(superAdmin, SettingNames.StockHistoryRows, "50");
         var config = factory.Services.GetRequiredService<IConfiguration>();
 
         await SeedAsync(config);
         await SeedAsync(config);
 
-        var after = await SettingsApi.ListAsync(owner);
+        var after = await SettingsApi.ListAsync(superAdmin);
         Assert.Equal("50", after.Single(s => s.Name == SettingNames.StockHistoryRows).Value);
         Assert.Equal(setting.Id, after.Single(s => s.Name == SettingNames.StockHistoryRows).Id);
         Assert.Equal(SettingDefinitions.All.Count, after.Count(s => SettingDefinitions.All.Any(d => d.Name == s.Name)));
@@ -613,9 +613,9 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
         await factory.WithDbAsync(async db =>
             await db.SystemSettings.Where(s => s.NormalizedName == "DASHBOARD_LOW_STOCK_LIST_SIZE").ExecuteDeleteAsync());
         await SeedAsync(config);
-        var reseeded = await SettingsApi.GetAsync(owner, SettingNames.DashboardLowStockListSize);
+        var reseeded = await SettingsApi.GetAsync(superAdmin, SettingNames.DashboardLowStockListSize);
         Assert.Equal("10", reseeded.Value);
-        Assert.Equal("50", (await SettingsApi.GetAsync(owner, SettingNames.StockHistoryRows)).Value);
+        Assert.Equal("50", (await SettingsApi.GetAsync(superAdmin, SettingNames.StockHistoryRows)).Value);
     }
 
     private async Task SeedAsync(IConfiguration config)
@@ -659,28 +659,28 @@ public class SystemSettingsSeederConfigTests(ApiFactory factory) : IClassFixture
     public async Task The_configured_inquiry_rate_limit_only_supplies_the_initial_value()
     {
         // ApiFactory configures RateLimiting:InquiriesPerMinute=1000, which became the seeded value.
-        var owner = await factory.ClientAsync(Roles.SuperAdmin);
-        Assert.Equal("1000", (await SettingsApi.GetAsync(owner, SettingNames.InquiryMaxPerMinutePerVisitor)).Value);
+        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
+        Assert.Equal("1000", (await SettingsApi.GetAsync(superAdmin, SettingNames.InquiryMaxPerMinutePerVisitor)).Value);
 
         // A different configured value does not overwrite it on the next start...
         var config = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { ["RateLimiting:InquiriesPerMinute"] = "7" }).Build();
         using (var scope = factory.Services.CreateScope())
             await SystemSettingsSeeder.SeedAsync(scope.ServiceProvider, config);
-        Assert.Equal("1000", (await SettingsApi.GetAsync(owner, SettingNames.InquiryMaxPerMinutePerVisitor)).Value);
+        Assert.Equal("1000", (await SettingsApi.GetAsync(superAdmin, SettingNames.InquiryMaxPerMinutePerVisitor)).Value);
 
         // ...but is used when the row does not exist yet (out-of-range values are clamped).
         await factory.WithDbAsync(db => db.SystemSettings.Where(s => s.NormalizedName == "INQUIRY_MAX_PER_MINUTE_PER_VISITOR").ExecuteDeleteAsync());
         using (var scope = factory.Services.CreateScope())
             await SystemSettingsSeeder.SeedAsync(scope.ServiceProvider, config);
-        Assert.Equal("7", (await SettingsApi.GetAsync(owner, SettingNames.InquiryMaxPerMinutePerVisitor)).Value);
+        Assert.Equal("7", (await SettingsApi.GetAsync(superAdmin, SettingNames.InquiryMaxPerMinutePerVisitor)).Value);
 
         await factory.WithDbAsync(db => db.SystemSettings.Where(s => s.NormalizedName == "INQUIRY_MAX_PER_MINUTE_PER_VISITOR").ExecuteDeleteAsync());
         var huge = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { ["RateLimiting:InquiriesPerMinute"] = "99999" }).Build();
         using (var scope = factory.Services.CreateScope())
             await SystemSettingsSeeder.SeedAsync(scope.ServiceProvider, huge);
-        Assert.Equal("1000", (await SettingsApi.GetAsync(owner, SettingNames.InquiryMaxPerMinutePerVisitor)).Value);
+        Assert.Equal("1000", (await SettingsApi.GetAsync(superAdmin, SettingNames.InquiryMaxPerMinutePerVisitor)).Value);
     }
 }
 
@@ -732,11 +732,11 @@ public class SystemSettingsCacheTests(ApiFactory factory) : IClassFixture<ApiFac
     [Fact]
     public async Task The_cache_is_refreshed_after_every_write()
     {
-        var owner = await factory.ClientAsync(Roles.SuperAdmin);
+        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
         var cache = factory.Services.GetRequiredService<SystemSettingsCache>();
         var before = cache.GetInt(SettingNames.StockHistoryRows);
 
-        await using (await SettingsApi.OverrideAsync(owner, SettingNames.StockHistoryRows, "123"))
+        await using (await SettingsApi.OverrideAsync(superAdmin, SettingNames.StockHistoryRows, "123"))
             Assert.Equal(123, cache.GetInt(SettingNames.StockHistoryRows));
 
         Assert.Equal(before, cache.GetInt(SettingNames.StockHistoryRows));

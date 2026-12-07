@@ -132,6 +132,29 @@ public class UserTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Contains(users, u => u.Username == ApiFactory.OwnerUsername);
     }
 
+    [Fact]
+    public async Task The_owner_does_not_see_superadmin_accounts_in_the_list()
+    {
+        var owner = await factory.ClientAsync(Roles.Owner);
+
+        var users = await (await owner.GetAsync("/api/admin/users")).ReadAsAsync<List<UserDto>>();
+
+        Assert.DoesNotContain(users, u => u.Roles.Contains(Roles.SuperAdmin));
+        Assert.DoesNotContain(users, u => u.Username == ApiFactory.SuperAdminUsername);
+        Assert.Contains(users, u => u.Username == ApiFactory.OwnerUsername);
+    }
+
+    [Fact]
+    public async Task A_superadmin_sees_every_account_including_superadmins()
+    {
+        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
+
+        var users = await (await superAdmin.GetAsync("/api/admin/users")).ReadAsAsync<List<UserDto>>();
+
+        Assert.Contains(users, u => u.Username == ApiFactory.SuperAdminUsername && u.Roles.Contains(Roles.SuperAdmin));
+        Assert.Contains(users, u => u.Username == ApiFactory.OwnerUsername);
+    }
+
     [Theory]
     [InlineData(Roles.Staff)]
     [InlineData(Roles.Investor)]

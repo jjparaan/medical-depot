@@ -3,11 +3,13 @@ using MedicalDepot.Api.Auth;
 using MedicalDepot.Api.Data;
 using MedicalDepot.Api.Data.Migrations;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace MedicalDepot.Api.Tests;
 
@@ -124,27 +126,54 @@ public class RbacMatrixTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/admin/users")).StatusCode);
     }
 
+    // Every /api/admin endpoint and the one permission it requires. Adding an admin route without a row here, removing a row's
+    // route, or changing (or dropping) a route's permission makes the test below fail.
+    private static readonly string[] ExpectedAdminRoutes =
+    [
+        "GET /api/admin/dashboard/summary => dashboard",
+        "GET /api/admin/categories => products",
+        "POST /api/admin/categories => products",
+        "GET /api/admin/products => products",
+        "GET /api/admin/products/{id:guid} => products",
+        "POST /api/admin/products => products",
+        "PUT /api/admin/products/{id:guid} => products",
+        "GET /api/admin/products/{productId:guid}/stock-movements => products",
+        "POST /api/admin/products/{productId:guid}/stock-movements => products",
+        "GET /api/admin/inquiries => inquiries",
+        "PUT /api/admin/inquiries/{id:guid}/status => inquiries",
+        "GET /api/admin/users => users",
+        "POST /api/admin/users => users",
+        "GET /api/admin/settings => system_config",
+        "POST /api/admin/settings => system_config",
+        "PUT /api/admin/settings => system_config",
+        "GET /api/admin/roles => roles",
+        "PUT /api/admin/roles => roles",
+    ];
+
     [Fact]
-    public async Task Every_admin_route_requires_a_permission()
+    public async Task Every_admin_route_requires_exactly_the_permission_in_the_table()
     {
         _ = factory.Server;
-        var sources = factory.Services.GetServices<Microsoft.AspNetCore.Routing.EndpointDataSource>();
-
-        var admin = sources.SelectMany(s => s.Endpoints)
+        var endpoints = factory.Services.GetServices<Microsoft.AspNetCore.Routing.EndpointDataSource>()
+            .SelectMany(s => s.Endpoints)
             .OfType<Microsoft.AspNetCore.Routing.RouteEndpoint>()
             .Where(e => e.RoutePattern.RawText!.StartsWith("/api/admin", StringComparison.OrdinalIgnoreCase))
             .ToList();
 
-        Assert.NotEmpty(admin);
-        foreach (var endpoint in admin)
+        var actual = new List<string>();
+        foreach (var endpoint in endpoints)
         {
+            var pattern = endpoint.RoutePattern.RawText!.TrimEnd('/');
+            var methods = endpoint.Metadata.GetMetadata<Microsoft.AspNetCore.Routing.HttpMethodMetadata>()?.HttpMethods ?? [];
             var policies = endpoint.Metadata.GetOrderedMetadata<Microsoft.AspNetCore.Authorization.IAuthorizeData>()
-                .Select(a => a.Policy).ToList();
-            Assert.True(
-                policies.Any(p => p is not null && p.StartsWith("permission:", StringComparison.Ordinal)),
-                $"{endpoint.RoutePattern.RawText} has no permission requirement");
+                .Select(a => a.Policy).Where(p => p is not null).ToList();
             Assert.Empty(endpoint.Metadata.GetOrderedMetadata<Microsoft.AspNetCore.Authorization.IAllowAnonymous>());
+            var permission = Assert.Single(policies, p => p!.StartsWith("permission:", StringComparison.Ordinal))!["permission:".Length..];
+            Assert.Single(policies); // nothing else (such as an old role policy) stacked on top
+            foreach (var method in methods) actual.Add($"{method} {pattern} => {permission}");
         }
+
+        Assert.Equal(ExpectedAdminRoutes.Order(StringComparer.Ordinal), actual.Order(StringComparer.Ordinal));
     }
 }
 
@@ -297,5 +326,146 @@ public class RbacSeedingTests(ApiFactory factory) : IClassFixture<ApiFactory>
     {
         Assert.All(Defaults, d => Assert.True(Permissions.IsKnown(d.Permission)));
         Assert.All(Defaults, d => Assert.Contains(d.Role, Roles.All));
+    }
+}
+
+/// <summary>Collects log messages so a test can assert that a problem was reported at ERROR level.</summary>
+internal sealed class CapturingLoggerProvider : ILoggerProvider
+{
+    private readonly List<(LogLevel Level, string Message)> _entries = [];
+
+    public IReadOnlyList<(LogLevel Level, string Message)> Errors
+    {
+        get
+        {
+            lock (_entries) return _entries.Where(e => e.Level >= LogLevel.Error).ToList();
+        }
+    }
+
+    public void Clear()
+    {
+        lock (_entries) _entries.Clear();
+    }
+
+    public ILogger CreateLogger(string categoryName) => new Capture(this);
+
+    public void Dispose()
+    {
+    }
+
+    private sealed class Capture(CapturingLoggerProvider owner) : ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            lock (owner._entries) owner._entries.Add((logLevel, formatter(state, exception)));
+        }
+    }
+}
+
+/// <summary>A SuperAdmin seed that cannot do its job is reported loudly, never crashes startup and never promotes an existing account.</summary>
+public class SuperAdminSeedSafetyTests(ApiFactory factory) : IClassFixture<ApiFactory>
+{
+    private static IConfiguration Config(string? ownerUsername, string? superAdminUsername) =>
+        new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Seed:OwnerUsername"] = ownerUsername,
+            ["Seed:OwnerPassword"] = ApiFactory.Password,
+            ["Seed:SuperAdminUsername"] = superAdminUsername,
+            ["Seed:SuperAdminPassword"] = ApiFactory.Password,
+        }).Build();
+
+    private (WebApplicationFactory<Program> Host, CapturingLoggerProvider Logs) NewHost()
+    {
+        var logs = new CapturingLoggerProvider();
+        var host = factory.WithWebHostBuilder(b => b.ConfigureServices(s => s.AddLogging(l => l.AddProvider(logs))));
+        _ = host.Server;
+        logs.Clear(); // what the host logged while starting is not under test
+        return (host, logs);
+    }
+
+    private static async Task<bool> IsSuperAdminAsync(IServiceProvider services, string username)
+    {
+        var users = services.GetRequiredService<UserManager<AppUser>>();
+        return await users.FindByNameAsync(username) is { } user && await users.IsInRoleAsync(user, Roles.SuperAdmin);
+    }
+
+    [Fact]
+    public async Task A_superadmin_username_taken_by_a_non_superadmin_is_an_error_and_the_account_is_not_promoted()
+    {
+        var (host, logs) = NewHost();
+        using var _ = host;
+        var taken = await factory.CreateUserAsync(Roles.Staff);
+        using var scope = host.Services.CreateScope();
+
+        await IdentitySeeder.SeedAsync(scope.ServiceProvider, Config(ApiFactory.OwnerUsername, taken)); // must not throw
+
+        var error = Assert.Single(logs.Errors);
+        Assert.Contains(taken, error.Message);
+        Assert.Contains("not a SuperAdmin", error.Message);
+        Assert.Contains("not promoted", error.Message);
+        Assert.False(await IsSuperAdminAsync(scope.ServiceProvider, taken));
+    }
+
+    [Fact]
+    public async Task A_superadmin_username_equal_to_the_owner_username_is_an_error_and_the_owner_is_not_promoted()
+    {
+        var (host, logs) = NewHost();
+        using var _ = host;
+        using var scope = host.Services.CreateScope();
+
+        await IdentitySeeder.SeedAsync(scope.ServiceProvider, Config(ApiFactory.OwnerUsername, "  OWNER "));
+
+        var error = Assert.Single(logs.Errors);
+        Assert.Contains("Seed:OwnerUsername", error.Message);
+        Assert.Contains("not promoted", error.Message);
+        Assert.False(await IsSuperAdminAsync(scope.ServiceProvider, ApiFactory.OwnerUsername));
+        Assert.True(await IsSuperAdminAsync(scope.ServiceProvider, ApiFactory.SuperAdminUsername)); // the real one is untouched
+    }
+
+    [Fact]
+    public async Task A_healthy_seed_logs_no_error()
+    {
+        var (host, logs) = NewHost();
+        using var _ = host;
+        using var scope = host.Services.CreateScope();
+
+        await IdentitySeeder.SeedAsync(scope.ServiceProvider, Config(ApiFactory.OwnerUsername, ApiFactory.SuperAdminUsername));
+
+        Assert.Empty(logs.Errors);
+    }
+}
+
+/// <summary>Own database, because the test removes the only SuperAdmin from its role for a moment.</summary>
+public class NoSuperAdminSeedTests(ApiFactory factory) : IClassFixture<ApiFactory>
+{
+    [Fact]
+    public async Task Startup_logs_an_error_when_nobody_holds_the_superadmin_role_and_does_not_crash()
+    {
+        var logs = new CapturingLoggerProvider();
+        using var host = factory.WithWebHostBuilder(b => b.ConfigureServices(s => s.AddLogging(l => l.AddProvider(logs))));
+        _ = host.Server;
+        using var scope = host.Services.CreateScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
+        var superAdmin = (await users.FindByNameAsync(ApiFactory.SuperAdminUsername))!;
+        await users.RemoveFromRoleAsync(superAdmin, Roles.SuperAdmin);
+        logs.Clear();
+        try
+        {
+            var blank = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>()).Build();
+
+            await IdentitySeeder.SeedAsync(scope.ServiceProvider, blank); // must not throw
+
+            var error = Assert.Single(logs.Errors);
+            Assert.Contains("SuperAdmin", error.Message);
+            Assert.Contains("System Config and Roles cannot be opened", error.Message);
+        }
+        finally
+        {
+            await users.AddToRoleAsync(superAdmin, Roles.SuperAdmin);
+        }
     }
 }

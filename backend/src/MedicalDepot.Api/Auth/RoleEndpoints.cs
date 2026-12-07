@@ -1,10 +1,11 @@
 using MedicalDepot.Api.Common;
 using MedicalDepot.Api.Data;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace MedicalDepot.Api.Auth;
 
-public record PermissionDto(string Key, string Label, string Description);
+public record PermissionDto(string Key, string Label, string Description, bool SuperAdminOnly);
 
 public record RoleDto(string Name, bool Locked, string[] Permissions, int UserCount);
 
@@ -16,6 +17,8 @@ public record UpdateRolesRequest(List<UpdateRoleItem?>? Roles);
 
 public static class RoleEndpoints
 {
+    private const string ReservedMessage = "Only SuperAdmin can hold the 'roles' and 'system_config' modules.";
+
     // There are deliberately no create/delete routes: the four roles are fixed, only their grants change.
     public static IEndpointRouteBuilder MapRoles(this IEndpointRouteBuilder app)
     {
@@ -82,14 +85,14 @@ public static class RoleEndpoints
             {
                 await db.SaveChangesAsync();
             }
-            catch (Exception ex) when (ex is DbUpdateException or DbUpdateConcurrencyException)
+            catch (Exception ex) when (IsLostRace(ex))
             {
                 // Another administrator saved the same role at the same moment; nothing from this request was stored.
                 return Results.Problem(
                     title: "These roles were changed by someone else. Reload and try again.",
                     statusCode: StatusCodes.Status409Conflict);
             }
-            await TryRefreshAsync(cache, db, logger);
+            await cache.RefreshAfterWriteAsync(db, logger);
         }
 
         return Results.Ok(await LoadAsync(db));
@@ -106,6 +109,7 @@ public static class RoleEndpoints
 
         var result = new HashSet<string>();
         var valid = true;
+        var reserved = false;
         foreach (var entry in raw)
         {
             var text = entry?.Trim() ?? "";
@@ -115,26 +119,22 @@ public static class RoleEndpoints
                 errors.Add(field, $"Unknown permission '{text}'.");
                 valid = false;
             }
+            else if (known.SuperAdminOnly)
+            {
+                // One message per role, however many reserved modules were ticked.
+                if (!reserved) errors.Add(field, ReservedMessage);
+                reserved = true;
+                valid = false;
+            }
             else result.Add(known.Key);
         }
         return valid ? result : null;
     }
 
-    /// <summary>
-    /// The write is already committed when this runs, so a failed cache refresh must not turn the request into a 500
-    /// (the client would think nothing was saved). It is logged; the cache catches up on the next write or restart.
-    /// </summary>
-    private static async Task TryRefreshAsync(PermissionCache cache, AppDbContext db, ILogger logger)
-    {
-        try
-        {
-            await cache.RefreshAsync(db);
-        }
-        catch (Exception ex)
-        {
-            logger.LogError(ex, "The role permissions were saved but the in-memory cache could not be refreshed; it keeps its previous values until the next successful refresh.");
-        }
-    }
+    /// <summary>Only a unique-key collision or a concurrency conflict means another save won the race; every other database failure is a real error.</summary>
+    public static bool IsLostRace(Exception ex) =>
+        ex is DbUpdateConcurrencyException
+        || ex is DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } };
 
     private static async Task<RolesResponse> LoadAsync(AppDbContext db)
     {
@@ -150,12 +150,13 @@ public static class RoleEndpoints
             name,
             Locked: name == Roles.SuperAdmin,
             Permissions: Permissions.All
-                .Where(p => name == Roles.SuperAdmin || (grants.TryGetValue(name, out var set) && set.Contains(p.Key)))
+                // A stored grant of a SuperAdmin-only module to another role (stale or hand-inserted) grants nothing, so it is not shown either.
+                .Where(p => name == Roles.SuperAdmin || (!p.SuperAdminOnly && grants.TryGetValue(name, out var set) && set.Contains(p.Key)))
                 .Select(p => p.Key).ToArray(),
             UserCount: counts.TryGetValue(name, out var count) ? count : 0));
 
         return new RolesResponse(
-            Permissions.All.Select(p => new PermissionDto(p.Key, p.Label, p.Description)).ToArray(),
+            Permissions.All.Select(p => new PermissionDto(p.Key, p.Label, p.Description, p.SuperAdminOnly)).ToArray(),
             roles.ToArray());
     }
 }

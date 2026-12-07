@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using MedicalDepot.Api.Auth;
 using MedicalDepot.Api.Common;
 using MedicalDepot.Api.Data;
@@ -23,12 +24,18 @@ public static class UserEndpoints
     }
 
     // One role lookup per user is fine: a shop has tens of accounts, not thousands.
-    private static async Task<IResult> List(UserManager<AppUser> users)
+    // SuperAdmin accounts are listed only to a SuperAdmin: whoever holds the Users module (the Owner) cannot see that they exist.
+    private static async Task<IResult> List(UserManager<AppUser> users, ClaimsPrincipal caller)
     {
+        var seesSuperAdmins = caller.FindAll("role").Any(c => c.Value == Roles.SuperAdmin);
         var all = await users.Users.AsNoTracking().OrderBy(u => u.UserName).ToListAsync();
         var result = new List<UserDto>();
         foreach (var user in all)
-            result.Add(new UserDto(user.Id, user.UserName!, user.FullName, (await users.GetRolesAsync(user)).ToArray()));
+        {
+            var roles = await users.GetRolesAsync(user);
+            if (!seesSuperAdmins && roles.Contains(Roles.SuperAdmin)) continue;
+            result.Add(new UserDto(user.Id, user.UserName!, user.FullName, roles.ToArray()));
+        }
         return Results.Ok(result);
     }
 

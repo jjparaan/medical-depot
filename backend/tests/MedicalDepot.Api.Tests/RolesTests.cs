@@ -4,6 +4,7 @@ using MedicalDepot.Api.Data;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 
 namespace MedicalDepot.Api.Tests;
 
@@ -216,25 +217,109 @@ public class RolesTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal(HttpStatusCode.Forbidden, (await staff.GetAsync("/api/admin/users")).StatusCode);
     }
 
+    // ---- System Config and Roles are reserved for SuperAdmin ----
+
+    private const string ReservedMessage = "Only SuperAdmin can hold the 'roles' and 'system_config' modules.";
+
+    [Theory]
+    [InlineData(Roles.Owner, "roles")]
+    [InlineData(Roles.Owner, "system_config")]
+    [InlineData(Roles.Staff, "roles")]
+    [InlineData(Roles.Investor, "system_config")]
+    public async Task Granting_a_superadmin_only_module_to_another_role_is_rejected_and_saves_nothing(string role, string permission)
+    {
+        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
+        var before = await RolesApi.GetAsync(superAdmin);
+
+        var errors = await SettingsApi.ErrorsAsync(await RolesApi.PutAsync(superAdmin,
+            RolesApi.Item("Investor", "dashboard", "inquiries"), // valid, but must not be saved either
+            RolesApi.Item(role == Roles.Investor ? Roles.Staff : role, "dashboard", permission)));
+
+        Assert.Equal(["roles[1].permissions"], errors.Keys);
+        Assert.Equal([ReservedMessage], errors["roles[1].permissions"]);
+        var after = await RolesApi.GetAsync(superAdmin);
+        foreach (var name in Roles.All)
+            Assert.Equal(RolesApi.Of(before, name), RolesApi.Of(after, name));
+    }
+
     [Fact]
-    public async Task Granting_the_roles_module_lets_that_role_manage_roles_but_never_the_superadmin_row()
+    public async Task Both_reserved_modules_in_one_role_give_a_single_message()
+    {
+        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
+
+        var errors = await SettingsApi.ErrorsAsync(await RolesApi.PutAsync(superAdmin,
+            RolesApi.Item("Owner", "users", "system_config", "roles")));
+
+        Assert.Equal([ReservedMessage], errors["roles[0].permissions"]);
+    }
+
+    [Fact]
+    public async Task The_registry_marks_exactly_system_config_and_roles_as_superadmin_only()
+    {
+        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
+
+        var response = await RolesApi.GetAsync(superAdmin);
+
+        Assert.Equal(
+            ["system_config", "roles"],
+            response.Permissions.Where(p => p.SuperAdminOnly).Select(p => p.Key));
+        Assert.Equal(4, response.Permissions.Count(p => !p.SuperAdminOnly));
+    }
+
+    [Fact]
+    public async Task A_stored_grant_of_a_superadmin_only_module_to_another_role_grants_nothing()
     {
         var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
         var owner = await factory.ClientAsync(Roles.Owner);
+        var staff = await factory.ClientAsync(Roles.Staff);
+        // Insert the rows behind the API's back, as a stale or hand-edited database could hold them.
+        await factory.WithDbAsync(async db =>
+        {
+            db.RolePermissions.Add(new RolePermission { RoleName = Roles.Owner, Permission = Permissions.SystemConfig });
+            db.RolePermissions.Add(new RolePermission { RoleName = Roles.Staff, Permission = Permissions.Roles });
+            await db.SaveChangesAsync();
+            await factory.Services.GetRequiredService<PermissionCache>().RefreshAsync(db);
+        });
         try
         {
-            await RolesApi.SetAsync(superAdmin, Roles.Owner, "dashboard", "products", "inquiries", "users", "roles");
+            Assert.Equal(HttpStatusCode.Forbidden, (await owner.GetAsync("/api/admin/settings")).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await staff.GetAsync(RolesApi.Url)).StatusCode);
+            Assert.DoesNotContain("system_config", (await (await owner.GetAsync("/api/auth/me")).ReadAsAsync<MeResponse>()).Permissions);
+            var listed = await RolesApi.GetAsync(superAdmin);
+            Assert.DoesNotContain("system_config", RolesApi.Of(listed, Roles.Owner));
+            Assert.DoesNotContain("roles", RolesApi.Of(listed, Roles.Staff));
 
-            Assert.Equal(HttpStatusCode.OK, (await owner.GetAsync(RolesApi.Url)).StatusCode);
-            var errors = await SettingsApi.ErrorsAsync(await RolesApi.PutAsync(owner, RolesApi.Item("SuperAdmin")));
-            Assert.Contains("roles[0].name", errors.Keys);
+            // The next save of those roles also clears the stray rows from the database.
+            await RolesApi.SetAsync(superAdmin, Roles.Owner, "dashboard", "products", "inquiries", "users");
+            await RolesApi.SetAsync(superAdmin, Roles.Staff, "products", "inquiries");
+            Assert.Equal(0, await factory.WithDbAsync(db => db.RolePermissions.CountAsync(r => r.Permission == "system_config" || r.Permission == "roles")));
         }
         finally
         {
-            await RolesApi.SetAsync(superAdmin, Roles.Owner, "dashboard", "products", "inquiries", "users");
+            await factory.WithDbAsync(async db =>
+            {
+                await db.RolePermissions.Where(r => r.Permission == "system_config" || r.Permission == "roles").ExecuteDeleteAsync();
+                await factory.Services.GetRequiredService<PermissionCache>().RefreshAsync(db);
+            });
         }
-        Assert.Equal(HttpStatusCode.Forbidden, (await owner.GetAsync(RolesApi.Url)).StatusCode);
     }
+
+    // ---- what counts as losing a race ----
+
+    [Fact]
+    public void Only_a_unique_violation_or_a_concurrency_conflict_is_a_lost_race()
+    {
+        static PostgresException Postgres(string sqlState) => new("boom", "ERROR", "ERROR", sqlState);
+
+        Assert.True(RoleEndpoints.IsLostRace(new DbUpdateException("x", Postgres(PostgresErrorCodes.UniqueViolation))));
+        Assert.True(RoleEndpoints.IsLostRace(new DbUpdateConcurrencyException("x")));
+        Assert.False(RoleEndpoints.IsLostRace(new DbUpdateException("x", Postgres(PostgresErrorCodes.ForeignKeyViolation))));
+        Assert.False(RoleEndpoints.IsLostRace(new DbUpdateException("x", Postgres(PostgresErrorCodes.SerializationFailure))));
+        Assert.False(RoleEndpoints.IsLostRace(new DbUpdateException("x", new InvalidOperationException())));
+        Assert.False(RoleEndpoints.IsLostRace(new DbUpdateException("x")));
+        Assert.False(RoleEndpoints.IsLostRace(new InvalidOperationException("x")));
+    }
+
 
     // ---- SuperAdmin is locked ----
 
@@ -365,11 +450,21 @@ public class RolesTests(ApiFactory factory) : IClassFixture<ApiFactory>
     }
 }
 
-/// <summary>A cache whose refresh can be made to throw, to prove a committed write still succeeds.</summary>
+/// <summary>A cache whose refresh can be made to throw (always, or for the next few calls), to prove a committed write still succeeds.</summary>
 internal sealed class FlakyPermissionCache : PermissionCache
 {
+    private int _failuresLeft;
+
     public bool FailRefresh { get; set; }
 
-    public override Task RefreshAsync(AppDbContext db, CancellationToken cancellationToken = default) =>
-        FailRefresh ? throw new InvalidOperationException("refresh failed") : base.RefreshAsync(db, cancellationToken);
+    /// <summary>The next <paramref name="count"/> refreshes throw, then it behaves again.</summary>
+    public void FailNext(int count) => Interlocked.Exchange(ref _failuresLeft, count);
+
+    public override Task RefreshAsync(AppDbContext db, CancellationToken cancellationToken = default)
+    {
+        if (FailRefresh || Interlocked.Decrement(ref _failuresLeft) >= 0)
+            throw new InvalidOperationException("refresh failed");
+        Interlocked.Exchange(ref _failuresLeft, 0);
+        return base.RefreshAsync(db, cancellationToken);
+    }
 }

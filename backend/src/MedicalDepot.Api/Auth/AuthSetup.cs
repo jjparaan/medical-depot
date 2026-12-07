@@ -52,6 +52,7 @@ public static class AuthSetup
         // One policy per permission; whether a caller holds it is decided live by PermissionHandler from the cache.
         services.AddSingleton<PermissionCache>();
         services.AddSingleton<IAuthorizationHandler, PermissionHandler>();
+        services.AddHostedService<PermissionCacheRefresher>();
         services.AddAuthorization(options =>
         {
             foreach (var permission in Permissions.All)

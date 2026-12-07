@@ -5,12 +5,17 @@ namespace MedicalDepot.Api.Auth;
 
 /// <summary>
 /// In-memory snapshot of the stored role grants, read synchronously on every authorization check so requests never
-/// wait on the database. Loaded at startup by <see cref="IdentitySeeder"/> and refreshed after every successful write.
-/// It is process-local: with several API instances, the others pick a change up only when they restart (or write a grant themselves).
-/// SuperAdmin is not stored: it always has every registered permission.
+/// wait on the database. Loaded at startup by <see cref="IdentitySeeder"/>, refreshed after every successful write and
+/// reloaded periodically by <see cref="PermissionCacheRefresher"/>, so a missed refresh, or a write made by another API
+/// instance, is picked up within the refresh interval. A failed refresh keeps the previous snapshot.
+/// SuperAdmin is not stored: it always has every registered permission, and it is the only role that can hold a
+/// <see cref="PermissionDefinition.SuperAdminOnly"/> permission (a stored grant of one to another role is ignored).
 /// </summary>
 public class PermissionCache
 {
+    /// <summary>Pauses between the attempts to refresh after a write (so up to 4 attempts in all).</summary>
+    private static readonly TimeSpan[] RetryDelays = [TimeSpan.FromMilliseconds(50), TimeSpan.FromMilliseconds(150), TimeSpan.FromMilliseconds(400)];
+
     private readonly SemaphoreSlim _refreshLock = new(1, 1);
     private volatile IReadOnlyDictionary<string, IReadOnlySet<string>> _grants = new Dictionary<string, IReadOnlySet<string>>();
 
@@ -33,14 +38,41 @@ public class PermissionCache
         }
     }
 
+    /// <summary>
+    /// For after a committed write: refreshes with a few short retries and never throws (the write is already stored, so the
+    /// request must still succeed). If every attempt fails the error is logged and the periodic refresher catches up.
+    /// </summary>
+    public async Task RefreshAfterWriteAsync(AppDbContext db, ILogger logger)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                await RefreshAsync(db);
+                return;
+            }
+            catch (Exception ex) when (attempt < RetryDelays.Length)
+            {
+                logger.LogWarning(ex, "Refreshing the permission cache after a write failed (attempt {Attempt}); retrying.", attempt + 1);
+                await Task.Delay(RetryDelays[attempt]);
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "The role permissions were saved but the in-memory cache could not be refreshed after {Attempts} attempts; it keeps its previous grants until the periodic refresh succeeds.", attempt + 1);
+                return;
+            }
+        }
+    }
+
     /// <summary>True when any of the roles has the permission.</summary>
     public bool Has(IEnumerable<string> roles, string permission)
     {
         var grants = _grants;
+        var superAdminOnly = Permissions.IsSuperAdminOnly(permission);
         foreach (var role in roles)
         {
             if (role == Roles.SuperAdmin && Permissions.IsKnown(permission)) return true;
-            if (grants.TryGetValue(role, out var set) && set.Contains(permission)) return true;
+            if (!superAdminOnly && grants.TryGetValue(role, out var set) && set.Contains(permission)) return true;
         }
         return false;
     }
