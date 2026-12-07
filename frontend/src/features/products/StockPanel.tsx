@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { adminApi } from '../../api/admin'
+import { productsApi } from './api'
 import { ApiError } from '@/shared/api/client'
-import type { AdminProduct, StockMovementInput, StockReason } from '../../api/types'
+import type { AdminProduct, StockMovementInput, StockReason } from './types'
 import { Field, firstError } from '@/shared/components/Field'
 import { formatDateTime } from '@/shared/lib/format'
 
@@ -32,11 +32,11 @@ export function StockPanel({ product }: { product: AdminProduct }) {
 
   const history = useQuery({
     queryKey: ['admin', 'stock', product.id],
-    queryFn: () => adminApi.stockMovements(product.id),
+    queryFn: () => productsApi.stockMovements(product.id),
   })
 
   const record = useMutation({
-    mutationFn: (input: StockMovementInput) => adminApi.recordStock(product.id, input),
+    mutationFn: (input: StockMovementInput) => productsApi.recordStock(product.id, input),
     onSuccess: async () => {
       setQuantity('')
       setNote('')

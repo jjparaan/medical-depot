@@ -2,7 +2,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { adminApi } from '../../api/admin'
+import { productsApi } from './api'
 import { CheckField } from '@/shared/components/Field'
 import { Pagination } from '@/shared/components/Pagination'
 import { formatMoney } from '@/shared/lib/format'
@@ -14,10 +14,10 @@ export function ProductsPage() {
   const [lowStockOnly, setLowStockOnly] = useState(false)
   const [page, setPage] = useState(1)
 
-  const categories = useQuery({ queryKey: ['admin', 'categories'], queryFn: adminApi.categories })
+  const categories = useQuery({ queryKey: ['admin', 'categories'], queryFn: productsApi.categories })
   const products = useQuery({
     queryKey: ['admin', 'products', term, categoryId, lowStockOnly, page],
-    queryFn: () => adminApi.products({ search: term, categoryId, lowStockOnly, page }),
+    queryFn: () => productsApi.products({ search: term, categoryId, lowStockOnly, page }),
     placeholderData: keepPreviousData,
   })
 

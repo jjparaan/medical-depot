@@ -1,31 +1,11 @@
 import { api } from '@/shared/api/client'
-import type { AdminProduct, Category, CreateSettingInput, CreateUserInput, DashboardSummary, Inquiry, InquiryStatus, ProductInput, RoleUpdate, RolesMatrix, SettingUpdate, StockMovement, StockMovementInput, SystemSetting, UserSummary } from './types'
+import type { CreateSettingInput, CreateUserInput, DashboardSummary, Inquiry, InquiryStatus, RoleUpdate, RolesMatrix, SettingUpdate, SystemSetting, UserSummary } from './types'
 import type { Paged } from '@/shared/api/types'
-
-export type AdminProductFilters = {
-  search?: string
-  categoryId?: string
-  lowStockOnly?: boolean
-  page?: number
-}
 
 export type InquiryFilters = { status?: InquiryStatus; page?: number }
 
 export const adminApi = {
   dashboard: () => api<DashboardSummary>('/admin/dashboard/summary'),
-
-  categories: () => api<Category[]>('/admin/categories'),
-  createCategory: (name: string) => api<Category>('/admin/categories', { method: 'POST', body: { name } }),
-
-  products: (filters: AdminProductFilters) => api<Paged<AdminProduct>>('/admin/products', { query: filters }),
-  product: (id: string) => api<AdminProduct>(`/admin/products/${id}`),
-  createProduct: (input: ProductInput) => api<AdminProduct>('/admin/products', { method: 'POST', body: input }),
-  updateProduct: (id: string, input: ProductInput) =>
-    api<AdminProduct>(`/admin/products/${id}`, { method: 'PUT', body: input }),
-
-  stockMovements: (productId: string) => api<StockMovement[]>(`/admin/products/${productId}/stock-movements`),
-  recordStock: (productId: string, input: StockMovementInput) =>
-    api<StockMovement>(`/admin/products/${productId}/stock-movements`, { method: 'POST', body: input }),
 
   inquiries: (filters: InquiryFilters) => api<Paged<Inquiry>>('/admin/inquiries', { query: filters }),
   updateInquiryStatus: (id: string, status: InquiryStatus) =>

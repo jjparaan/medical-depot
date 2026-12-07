@@ -1,4 +1,5 @@
-import type { AdminProduct, Category, RolesMatrix, SystemSetting } from '../../api/types'
+import type { AdminProduct, Category } from '@/features/products'
+import type { RolesMatrix, SystemSetting } from '../../api/types'
 import type { CatalogCategory, CatalogProduct } from '@/features/catalog'
 import type { Paged } from '@/shared/api/types'
 

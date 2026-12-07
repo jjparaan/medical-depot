@@ -2,9 +2,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { adminApi } from '../../api/admin'
+import { productsApi } from './api'
 import { ApiError } from '@/shared/api/client'
-import type { AdminProduct, ProductInput } from '../../api/types'
+import type { AdminProduct, ProductInput } from './types'
 import type { ProductType } from '@/shared/api/types'
 import { CheckField, Field, firstError } from '@/shared/components/Field'
 import { splitErrors } from '@/shared/lib/formErrors'
@@ -103,7 +103,7 @@ const toInput = (v: FormValues): ProductInput => ({
 
 export function ProductFormPage() {
   const { id } = useParams()
-  const product = useQuery({ queryKey: ['admin', 'product', id], queryFn: () => adminApi.product(id!), enabled: !!id })
+  const product = useQuery({ queryKey: ['admin', 'product', id], queryFn: () => productsApi.product(id!), enabled: !!id })
 
   if (id && product.isPending) return <p role="status">Loading product…</p>
   if (id && product.isError) {
@@ -136,14 +136,14 @@ function ProductForm({ product }: { product?: AdminProduct }) {
   const [newCategory, setNewCategory] = useState('')
   const [categoryError, setCategoryError] = useState<string | null>(null)
 
-  const categories = useQuery({ queryKey: ['admin', 'categories'], queryFn: adminApi.categories })
+  const categories = useQuery({ queryKey: ['admin', 'categories'], queryFn: productsApi.categories })
 
   const set = <K extends keyof FormValues>(key: K, value: FormValues[K]) =>
     setValues((current) => ({ ...current, [key]: value }))
 
   const save = useMutation({
     mutationFn: (input: ProductInput) =>
-      product ? adminApi.updateProduct(product.id, input) : adminApi.createProduct(input),
+      product ? productsApi.updateProduct(product.id, input) : productsApi.createProduct(input),
     onSuccess: async (result) => {
       await queryClient.invalidateQueries({ queryKey: ['admin'] })
       await queryClient.invalidateQueries({ queryKey: ['catalog'] })
@@ -157,7 +157,7 @@ function ProductForm({ product }: { product?: AdminProduct }) {
   })
 
   const addCategory = useMutation({
-    mutationFn: adminApi.createCategory,
+    mutationFn: productsApi.createCategory,
     onSuccess: async (category) => {
       await queryClient.invalidateQueries({ queryKey: ['admin', 'categories'] })
       set('categoryId', category.id)
