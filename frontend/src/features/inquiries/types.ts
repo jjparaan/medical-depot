@@ -15,3 +15,24 @@ export interface Inquiry {
   createdAt: string
   items: InquiryLine[]
 }
+
+/** One customer as the staff inbox sees them: inquiries grouped server-side by matching phone number or email. */
+export interface InquiryCustomer {
+  /** Opaque, stable id of the group. */
+  key: string
+  /** Name on the most recent inquiry. */
+  customerName: string
+  /** Distinct phone strings as typed, most recent first. */
+  phones: string[]
+  /** Distinct emails, most recent first (may be empty). */
+  emails: string[]
+  /** Counts cover the customer's whole history, regardless of the status/search filter. */
+  totalInquiries: number
+  newCount: number
+  contactedCount: number
+  closedCount: number
+  /** ISO date of the newest inquiry in the group. */
+  latestAt: string
+  /** Only the inquiries matching the current status/search filter, newest first. */
+  inquiries: Inquiry[]
+}

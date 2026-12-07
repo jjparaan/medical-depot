@@ -1,9 +1,12 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { adminInquiriesApi } from './api'
+import { CustomerCard } from './CustomerCard'
+import { InquiryRow } from './InquiryRow'
 import type { InquiryStatus } from './types'
 import { Pagination } from '@/shared/components/Pagination'
-import { formatDateTime } from '@/shared/lib/format'
+
+const SEARCH_DEBOUNCE_MS = 300
 
 const filters: { label: string; value: InquiryStatus | '' }[] = [
   { label: 'All', value: '' },
@@ -12,47 +15,53 @@ const filters: { label: string; value: InquiryStatus | '' }[] = [
   { label: 'Closed', value: 'Closed' },
 ]
 
-const actions: Record<InquiryStatus, { label: string; to: InquiryStatus }[]> = {
-  New: [
-    { label: 'Mark contacted', to: 'Contacted' },
-    { label: 'Close', to: 'Closed' },
-  ],
-  Contacted: [
-    { label: 'Close', to: 'Closed' },
-    { label: 'Reopen', to: 'New' },
-  ],
-  Closed: [{ label: 'Reopen', to: 'New' }],
-}
-
-const badgeClass: Record<InquiryStatus, string> = {
-  New: 'badge badge--rx',
-  Contacted: 'badge',
-  Closed: 'badge badge--good',
-}
-
-// Customer-supplied values are untrusted: never let them add URI parameters (mailto: ?bcc=, tel: ;ext= ...).
-const mailtoHref = (email: string) => `mailto:${encodeURIComponent(email).replace(/%40/g, '@')}`
-
-function PhoneContact({ phone }: { phone: string }) {
-  const dialable = phone.replace(/[^\d+]/g, '')
-  return dialable ? <a href={`tel:${dialable}`} className="tap-link">{phone}</a> : <span>{phone}</span>
-}
-
 export function InquiriesPage() {
   const queryClient = useQueryClient()
   const [status, setStatus] = useState<InquiryStatus | ''>('New')
+  const [searchInput, setSearchInput] = useState('')
+  const [search, setSearch] = useState('')
+  const [grouped, setGrouped] = useState(true)
   const [page, setPage] = useState(1)
+  // Explicit user choice per customer key; absent = default (open only when the customer shows a single inquiry).
+  const [expansion, setExpansion] = useState<Record<string, boolean>>({})
 
-  const inquiries = useQuery({
-    queryKey: ['admin', 'inquiries', status, page],
-    queryFn: () => adminInquiriesApi.inquiries({ status: status || undefined, page }),
+  useEffect(() => {
+    const trimmed = searchInput.trim()
+    if (trimmed === search) return
+    const timer = setTimeout(() => {
+      setSearch(trimmed)
+      setPage(1)
+    }, SEARCH_DEBOUNCE_MS)
+    return () => clearTimeout(timer)
+  }, [searchInput, search])
+
+  const params = { status: status || undefined, search: search || undefined, page }
+
+  const customers = useQuery({
+    queryKey: ['admin', 'inquiries', 'customers', status, search, grouped, page],
+    queryFn: () => adminInquiriesApi.customers(params),
     placeholderData: keepPreviousData,
+    enabled: grouped,
   })
+  const flat = useQuery({
+    queryKey: ['admin', 'inquiries', 'flat', status, search, grouped, page],
+    queryFn: () => adminInquiriesApi.inquiries(params),
+    placeholderData: keepPreviousData,
+    enabled: !grouped,
+  })
+  const current = grouped ? customers : flat
+  const data = current.data
 
   const update = useMutation({
     mutationFn: ({ id, to }: { id: string; to: InquiryStatus }) => adminInquiriesApi.updateInquiryStatus(id, to),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['admin'] }),
   })
+  const bulk = useMutation({
+    mutationFn: (ids: string[]) => adminInquiriesApi.updateInquiriesStatus(ids, 'Contacted'),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['admin'] }),
+  })
+  const busy = update.isPending || bulk.isPending
+  const changeStatus = (id: string, to: InquiryStatus) => update.mutate({ id, to })
 
   return (
     <div className="stack">
@@ -75,66 +84,72 @@ export function InquiriesPage() {
         ))}
       </div>
 
-      {update.isError && (
+      <div className="inquiries-toolbar">
+        <input
+          type="search"
+          aria-label="Search inquiries"
+          placeholder="Search name, phone or email"
+          value={searchInput}
+          onChange={(event) => setSearchInput(event.target.value)}
+        />
+        <label className="inquiries-toolbar__toggle">
+          <input
+            type="checkbox"
+            checked={grouped}
+            onChange={(event) => {
+              setGrouped(event.target.checked)
+              setPage(1)
+            }}
+          />
+          Group by customer
+        </label>
+      </div>
+
+      {(update.isError || bulk.isError) && (
         <div role="alert" className="alert alert--error">
           Could not update the inquiry. Please try again.
         </div>
       )}
-      {inquiries.isPending && <p role="status">Loading inquiries…</p>}
-      {inquiries.isError && (
+      {current.isPending && <p role="status">Loading inquiries…</p>}
+      {current.isError && (
         <div role="alert" className="alert alert--error">
           Could not load inquiries. Please try again.
         </div>
       )}
-      {inquiries.data && inquiries.data.items.length === 0 && <p>No inquiries in this view.</p>}
-      {inquiries.data && inquiries.data.items.length > 0 && (
+      {data && data.items.length === 0 && <p>No inquiries in this view.</p>}
+      {data && data.items.length > 0 && (
         <>
-          <ul className="stack" aria-label="Inquiries">
-            {inquiries.data.items.map((inquiry) => (
-              <li key={inquiry.id} className="card stack">
-                <div className="row row--between">
-                  <strong>{inquiry.customerName}</strong>
-                  <span className={badgeClass[inquiry.status]}>{inquiry.status}</span>
-                </div>
-                <span className="muted">{formatDateTime(inquiry.createdAt)}</span>
-                <span className="row">
-                  <PhoneContact phone={inquiry.phone} />
-                  {inquiry.email && <a href={mailtoHref(inquiry.email)} className="tap-link">{inquiry.email}</a>}
-                </span>
-                {inquiry.message && <p>{inquiry.message}</p>}
-                <ul aria-label={`Items for ${inquiry.customerName}`}>
-                  {inquiry.items.map((line) => (
-                    <li key={line.productId} className="row">
-                      <span>
-                        {line.quantity} × {line.productName}
-                      </span>
-                      {line.isPrescriptionOnly && <span className="badge badge--rx">Rx</span>}
-                    </li>
-                  ))}
-                </ul>
-                <div className="row">
-                  {actions[inquiry.status].map((action) => (
-                    <button
-                      key={action.label}
-                      type="button"
-                      className="btn"
-                      aria-label={`${action.label} for ${inquiry.customerName}`}
-                      disabled={update.isPending}
-                      onClick={() => update.mutate({ id: inquiry.id, to: action.to })}
-                    >
-                      {action.label}
-                    </button>
-                  ))}
-                </div>
-              </li>
-            ))}
-          </ul>
-          <Pagination
-            page={page}
-            pageSize={inquiries.data.pageSize}
-            total={inquiries.data.total}
-            onChange={setPage}
-          />
+          {grouped && customers.data && (
+            <ul className="stack" aria-label="Customers">
+              {customers.data.items.map((customer) => {
+                const defaultExpanded = customer.inquiries.length === 1
+                return (
+                  <CustomerCard
+                    key={customer.key}
+                    customer={customer}
+                    expanded={expansion[customer.key] ?? defaultExpanded}
+                    disabled={busy}
+                    onToggle={() =>
+                      setExpansion((previous) => ({
+                        ...previous,
+                        [customer.key]: !(previous[customer.key] ?? defaultExpanded),
+                      }))
+                    }
+                    onChangeStatus={changeStatus}
+                    onMarkAllContacted={(ids) => bulk.mutate(ids)}
+                  />
+                )
+              })}
+            </ul>
+          )}
+          {!grouped && flat.data && (
+            <ul className="stack" aria-label="Inquiries">
+              {flat.data.items.map((inquiry) => (
+                <InquiryRow key={inquiry.id} inquiry={inquiry} showCustomer disabled={busy} onChangeStatus={changeStatus} />
+              ))}
+            </ul>
+          )}
+          <Pagination page={page} pageSize={data.pageSize} total={data.total} onChange={setPage} />
         </>
       )}
     </div>
