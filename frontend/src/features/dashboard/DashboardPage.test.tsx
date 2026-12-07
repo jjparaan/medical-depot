@@ -1,6 +1,6 @@
 import { screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import type { DashboardSummary } from '../../api/types'
+import type { DashboardSummary } from './types'
 import { signedIn } from '@/shared/test/auth'
 import { jsonResponse, mockApi } from '@/shared/test/mockApi'
 import { renderApp } from '@/shared/test/render'

@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { adminApi } from '../../api/admin'
-import type { InquiryStatus } from '../../api/types'
+import { adminInquiriesApi } from './api'
+import type { InquiryStatus } from './types'
 import { Pagination } from '@/shared/components/Pagination'
 import { formatDateTime } from '@/shared/lib/format'
 
@@ -45,12 +45,12 @@ export function InquiriesPage() {
 
   const inquiries = useQuery({
     queryKey: ['admin', 'inquiries', status, page],
-    queryFn: () => adminApi.inquiries({ status: status || undefined, page }),
+    queryFn: () => adminInquiriesApi.inquiries({ status: status || undefined, page }),
     placeholderData: keepPreviousData,
   })
 
   const update = useMutation({
-    mutationFn: ({ id, to }: { id: string; to: InquiryStatus }) => adminApi.updateInquiryStatus(id, to),
+    mutationFn: ({ id, to }: { id: string; to: InquiryStatus }) => adminInquiriesApi.updateInquiryStatus(id, to),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['admin'] }),
   })
 

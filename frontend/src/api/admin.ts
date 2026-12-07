@@ -1,16 +1,7 @@
 import { api } from '@/shared/api/client'
-import type { CreateSettingInput, CreateUserInput, DashboardSummary, Inquiry, InquiryStatus, RoleUpdate, RolesMatrix, SettingUpdate, SystemSetting, UserSummary } from './types'
-import type { Paged } from '@/shared/api/types'
-
-export type InquiryFilters = { status?: InquiryStatus; page?: number }
+import type { CreateSettingInput, CreateUserInput, RoleUpdate, RolesMatrix, SettingUpdate, SystemSetting, UserSummary } from './types'
 
 export const adminApi = {
-  dashboard: () => api<DashboardSummary>('/admin/dashboard/summary'),
-
-  inquiries: (filters: InquiryFilters) => api<Paged<Inquiry>>('/admin/inquiries', { query: filters }),
-  updateInquiryStatus: (id: string, status: InquiryStatus) =>
-    api<Inquiry>(`/admin/inquiries/${id}/status`, { method: 'PUT', body: { status } }),
-
   users: () => api<UserSummary[]>('/admin/users'),
   createUser: (input: CreateUserInput) => api<UserSummary>('/admin/users', { method: 'POST', body: input }),
 

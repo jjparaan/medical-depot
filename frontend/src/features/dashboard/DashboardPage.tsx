@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { adminApi } from '../../api/admin'
+import { dashboardApi } from './api'
 import { useAuth } from '@/features/auth'
 import { formatMoney } from '@/shared/lib/format'
 
@@ -16,7 +16,7 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
 
 export function DashboardPage() {
   const { can } = useAuth()
-  const summary = useQuery({ queryKey: ['admin', 'dashboard'], queryFn: adminApi.dashboard })
+  const summary = useQuery({ queryKey: ['admin', 'dashboard'], queryFn: dashboardApi.dashboard })
 
   if (summary.isPending) return <p role="status">Loading dashboard…</p>
   if (summary.isError) {

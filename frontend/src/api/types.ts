@@ -1,6 +1,5 @@
 import type { PermissionKey, Role } from '@/features/auth'
 
-export type InquiryStatus = 'New' | 'Contacted' | 'Closed'
 export interface UserSummary {
   id: string
   username: string
@@ -53,38 +52,4 @@ export interface SettingUpdate {
   id: string
   value: string
   remarks: string | null
-}
-export interface InquiryLine {
-  productId: string
-  productName: string
-  quantity: number
-  isPrescriptionOnly: boolean
-}
-export interface Inquiry {
-  id: string
-  customerName: string
-  phone: string
-  email: string | null
-  message: string | null
-  status: InquiryStatus
-  createdAt: string
-  items: InquiryLine[]
-}
-export interface LowStockItem {
-  productId: string
-  sku: string
-  name: string
-  stockOnHand: number
-  reorderLevel: number
-}
-export interface DashboardSummary {
-  totalProducts: number
-  publishedProducts: number
-  unitsOnHand: number
-  inventoryCostValue: number
-  inventoryRetailValue: number
-  lowStockCount: number
-  outOfStockCount: number
-  openInquiries: number
-  lowStock: LowStockItem[]
 }

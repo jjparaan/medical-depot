@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
-import type { Inquiry } from '../../api/types'
+import type { Inquiry } from './types'
 import { signedIn } from '@/shared/test/auth'
 import { paged } from '@/shared/test/fixtures'
 import { mockApi } from '@/shared/test/mockApi'
