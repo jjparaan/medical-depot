@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { adminApi } from '../../api/admin'
+import { ApiError } from '../../api/client'
 import type { PermissionInfo, PermissionKey, RoleAccess, RoleUpdate, RolesMatrix } from '../../api/types'
 import { useAuth } from '../../auth/AuthContext'
 import { firstError } from '../../components/Field'
@@ -50,6 +51,14 @@ export function RolesPage() {
     },
     onError: (error, sent) => {
       setStatus(null)
+      if (error instanceof ApiError && error.status === 409) {
+        // Another administrator saved first. Keep the edits on screen, but bring in what is stored now so the marks show the real
+        // differences and a retry does not blindly overwrite their change.
+        setRoleErrors({})
+        setFormError('Someone else changed roles. Review and save again.')
+        void queryClient.refetchQueries({ queryKey: ROLES_KEY })
+        return
+      }
       // The server reports errors by position in the request, which is the list of changed roles we sent.
       const keys = sent.flatMap((_, index) => [`roles[${index}].name`, `roles[${index}].permissions`])
       const { fieldErrors, formMessage } = splitErrors(error, keys, 'Could not save the roles. Please try again.')
@@ -65,7 +74,7 @@ export function RolesPage() {
   const saving = save.isPending
 
   function toggle(role: RoleAccess, permissions: PermissionInfo[], key: PermissionKey, checked: boolean) {
-    if (role.locked || saving) return
+    if (role.locked || saving || permissions.find((p) => p.key === key)?.superAdminOnly) return
     const wanted = granted(role).filter((k) => k !== key).concat(checked ? [key] : [])
     // Registry order, so the draft compares and saves the same way whatever order the boxes were ticked in.
     const next = permissions.map((p) => p.key).filter((k) => wanted.includes(k))
@@ -171,6 +180,9 @@ interface LayoutProps {
   onToggle: (role: RoleAccess, permissions: PermissionInfo[], key: PermissionKey, checked: boolean) => void
 }
 
+/** System Config and Roles can only ever be ticked for the (locked) SuperAdmin role: for every other role the box is off and cannot be changed. */
+const isReserved = (role: RoleAccess, permission: PermissionInfo) => permission.superAdminOnly && !role.locked
+
 /** The a11y attributes a role's checkboxes share when that role has a save error. */
 const invalidProps = (errors: Record<string, string>, role: RoleAccess) =>
   errors[role.name] ? { 'aria-invalid': true, 'aria-describedby': errorId(role.name) } : {}
@@ -202,18 +214,20 @@ function MatrixTable({ data, granted, roleChanged, cellChanged, errors, onToggle
               </th>
               {data.roles.map((role) => {
                 const changed = cellChanged(role, permission.key)
+                const reserved = isReserved(role, permission)
                 return (
                   <td key={role.name} className={changed ? 'roles-cell roles-cell--changed' : 'roles-cell'}>
                     <label className="roles-target">
                       <input
                         type="checkbox"
                         aria-label={`${role.name} can access ${permission.label}`}
-                        checked={role.locked || granted(role).includes(permission.key)}
-                        disabled={role.locked}
+                        checked={role.locked || (!reserved && granted(role).includes(permission.key))}
+                        disabled={role.locked || reserved}
                         onChange={(event) => onToggle(role, data.permissions, permission.key, event.target.checked)}
                         {...invalidProps(errors, role)}
                       />
                     </label>
+                    {reserved && <span className="roles-reserved">SuperAdmin only</span>}
                     {changed && <span className="roles-changed">Changed</span>}
                   </td>
                 )
@@ -243,13 +257,14 @@ function RoleCards({ data, granted, roleChanged, cellChanged, errors, onToggle }
             {data.permissions.map((permission) => {
               const id = `role-${role.name}-${permission.key}`
               const changed = cellChanged(role, permission.key)
+              const reserved = isReserved(role, permission)
               return (
                 <li key={permission.key} className={changed ? 'roles-check roles-check--changed' : 'roles-check'}>
                   <input
                     id={id}
                     type="checkbox"
-                    checked={role.locked || granted(role).includes(permission.key)}
-                    disabled={role.locked}
+                    checked={role.locked || (!reserved && granted(role).includes(permission.key))}
+                    disabled={role.locked || reserved}
                     onChange={(event) => onToggle(role, data.permissions, permission.key, event.target.checked)}
                     {...(errors[role.name]
                       ? { 'aria-invalid': true, 'aria-describedby': `${id}-desc ${errorId(role.name)}` }
@@ -260,6 +275,7 @@ function RoleCards({ data, granted, roleChanged, cellChanged, errors, onToggle }
                     <span id={`${id}-desc`} className="roles-module-desc">
                       {permission.description}
                     </span>
+                    {reserved && <span className="roles-reserved">SuperAdmin only</span>}
                     {changed && <span className="roles-changed">Changed</span>}
                   </div>
                 </li>

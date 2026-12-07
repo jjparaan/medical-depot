@@ -80,12 +80,12 @@ export function systemSettings(): SystemSetting[] {
 export function rolesMatrix(): RolesMatrix {
   return {
     permissions: [
-      { key: 'dashboard', label: 'Dashboard', description: 'Stock and inquiry summary figures.' },
-      { key: 'products', label: 'Products', description: 'Products, categories and stock movements.' },
-      { key: 'inquiries', label: 'Inquiries', description: 'Customer inquiries and their status.' },
-      { key: 'users', label: 'Users', description: 'Staff and investor accounts.' },
-      { key: 'system_config', label: 'System Config', description: 'System settings that tune the shop.' },
-      { key: 'roles', label: 'Roles', description: 'Which modules each role can open.' },
+      { key: 'dashboard', label: 'Dashboard', description: 'Stock and inquiry summary figures.', superAdminOnly: false },
+      { key: 'products', label: 'Products', description: 'Products, categories and stock movements.', superAdminOnly: false },
+      { key: 'inquiries', label: 'Inquiries', description: 'Customer inquiries and their status.', superAdminOnly: false },
+      { key: 'users', label: 'Users', description: 'Staff and investor accounts.', superAdminOnly: false },
+      { key: 'system_config', label: 'System Config', description: 'System settings that tune the shop.', superAdminOnly: true },
+      { key: 'roles', label: 'Roles', description: 'Which modules each role can open.', superAdminOnly: true },
     ],
     roles: [
       { name: 'SuperAdmin', locked: true, permissions: ['dashboard', 'products', 'inquiries', 'users', 'system_config', 'roles'], userCount: 1 },

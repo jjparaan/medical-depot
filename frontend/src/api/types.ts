@@ -43,6 +43,8 @@ export interface PermissionInfo {
   key: PermissionKey
   label: string
   description: string
+  /** System Config and Roles: only the SuperAdmin role can hold them, so no other role's box can be ticked. */
+  superAdminOnly: boolean
 }
 export interface RoleAccess {
   name: Role
