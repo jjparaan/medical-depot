@@ -1,8 +1,10 @@
 import { Link, NavLink, Outlet } from 'react-router-dom'
+import { useAuth } from '../auth/AuthContext'
 import { useInquiryCart } from '../inquiry/InquiryCartContext'
 
 export function PublicLayout() {
   const { count } = useInquiryCart()
+  const { user, loading } = useAuth()
   return (
     <>
       <header className="site-header">
@@ -18,7 +20,8 @@ export function PublicLayout() {
               Inquiry list
               {count > 0 && <span className="badge">{count}</span>}
             </NavLink>
-            <NavLink to="/admin">Sign in</NavLink>
+            {/* Wait for the session check so the link never flashes the wrong label; /admin sends each role to its own screen. */}
+            {!loading && <NavLink to="/admin">{user ? 'Back to admin' : 'Sign in'}</NavLink>}
           </nav>
         </div>
       </header>

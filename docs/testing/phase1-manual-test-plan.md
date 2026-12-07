@@ -118,6 +118,8 @@ Mark each **P**ass / **F**ail and note anything odd. "Expect" is what must happe
 | A2 | Sign in with a wrong password | "Invalid username or password." Same message for an unknown username | |
 | A2b | Sign in as `OWNER` (and ` Owner `) with the right password | Succeeds: usernames are not case sensitive | |
 | A3 | Click **Sign in** in the shop nav, sign in as Owner | Lands on the **Dashboard**; nav shows Dashboard, Products, Inquiries, Users, System Config, View shop, Sign out | |
+| A3b | While signed in as Owner, click **View shop** | The shop nav's last link reads **Back to admin** (not "Sign in"; it never flashes "Sign in" on a reload either). Click it → back on the **Dashboard**. Repeat as Staff (lands on Products) and Investor (lands on Dashboard) | |
+| A3c | **Sign out**, then open the shop | The last nav link reads **Sign in** again and goes to the login page | |
 | A4 | Fail the Owner password 5 times, then use the right one | Account is locked (still refused) for about 5 minutes. **Wait or skip**, then it works again | |
 | A5 | Click **Sign out**, press browser Back | Cannot see admin data; sent to sign-in | |
 | A6 | Make 11 rapid wrong sign-ins (use a throw-away username so you don't lock Owner) | "Too many sign-in attempts. Please wait a minute and try again." | |
