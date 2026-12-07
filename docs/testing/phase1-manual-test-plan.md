@@ -75,8 +75,8 @@ Do these in order. Each step points to the detailed test cases in section 2.
 | S6 | Investor | Sign in as Investor. See the dashboard (costs included), confirm nothing is editable and other pages are blocked | R1–R4 |
 | S7 | Consumer | Confirm the shop reflects staff changes (new product visible, hidden product gone, stock label correct, no leaks) | C10–C12, L1–L3 |
 | S8 | Anyone | Security and robustness checks | X1–X6 |
-| S9 | Phone view | Re-walk S1 and S5 at 375 px and 320 px | M1–M5 |
-| S10 | Owner | Open System Config: edit several settings and save, add a setting, lower the inquiry quantity limit and confirm the shop enforces it; confirm Staff and Investor cannot see it | G1–G13 |
+| S9 | Phone view | Re-walk S1 and S5 at 375 px and 320 px, and System Config (S10) at 320 px | M1–M5, G14 |
+| S10 | Owner | Open System Config: edit several settings and save, add a setting, lower the inquiry quantity limit and confirm the shop enforces it; confirm Staff and Investor cannot see it | G1–G14 |
 
 ---
 
@@ -154,7 +154,7 @@ Signed in as **Owner**. (Numbered 2.6b so the existing section numbers stay stab
 
 | ID | Steps | Expect | Result |
 |---|---|---|---|
-| G1 | Owner → **System Config** | Heading "System Config" and the note "Changes to built-in settings apply immediately. Added settings are stored for future use." A table "System settings" lists the six built-ins (Catalog.DefaultPageSize 20, Dashboard.LowStockListSize 10, Inquiry.MaxPerMinutePerVisitor 10, Inquiry.MaxQuantityPerLine 999, Product.MaxRetailPrice 10000000, Stock.HistoryRows 200) with columns Name, Value, Remarks, Modified On (date and time in your locale). Name is plain text; Value and Remarks are always editable. Save and Discard are disabled | |
+| G1 | Owner → **System Config** | Heading "System Config" and the note "Changes to built-in settings apply immediately. Added settings are stored for future use." A table "System settings" lists the seven built-ins (Admin.ProductsPageSize 20, Dashboard.LowStockListSize 10, Inquiry.MaxPerMinutePerVisitor 10, Inquiry.MaxQuantityPerLine 999, Product.MaxRetailPrice 10000000, Shop.PageSize 12, Stock.HistoryRows 200) with columns Name, Value, Remarks, Modified On (date and time in your locale). Name is plain text; Value and Remarks are always editable. Save and Discard are disabled | |
 | G2 | Change Value of two rows (e.g. Dashboard.LowStockListSize `5`, Stock.HistoryRows `50`) and edit one Remarks | Each edited row is tinted and shows a **Modified** badge; other rows do not. Save and Discard become enabled | |
 | G3 | Click **Save** | Message "Saved 3 settings." (or the number of rows changed); badges disappear; Modified On changed **only** on the edited rows | |
 | G4 | Edit a Value and press **Enter** inside any input | Saves exactly like clicking Save | |
@@ -166,7 +166,8 @@ Signed in as **Owner**. (Numbered 2.6b so the existing section numbers stay stab
 | G10 | Add again with Name `shop.bannertext` (different case), and with `stock.historyrows` | Error under Name: a setting with this name already exists | |
 | G11 | Look for any Delete / Remove control, and try `DELETE /api/admin/settings` (e.g. from dev tools) | None in the UI; the API answers 404 or 405 | |
 | G12 | Sign in as **Staff**, then as **Investor**; check the nav and open `/admin/system-config` | No System Config link; the page shows "Access denied". `/api/admin/settings` returns 403 | |
-| G13 | Behaviour check: as Owner set `Inquiry.MaxQuantityPerLine` to `3`, save. In the shop add a product to the inquiry list with quantity `4` and send | The send is refused with "Quantity must be between 1 and 3 for each product." Quantity 3 is accepted. Set it back to `999` afterwards. (Optional: `Catalog.DefaultPageSize` `2` makes the shop and Products show 2 per page; `Product.MaxRetailPrice` `100` makes a price of `150` fail on save.) | |
+| G13 | Behaviour check: as Owner set `Inquiry.MaxQuantityPerLine` to `3`, save. In the shop add a product to the inquiry list with quantity `4` and send | The send is refused with "Quantity must be between 1 and 3 for each product." Quantity 3 is accepted. Set it back to `999` afterwards. (Optional: `Shop.PageSize` `2` makes the shop show 2 per page and `Admin.ProductsPageSize` `2` does the same for Products; `Product.MaxRetailPrice` `100` makes a price of `150` fail on save.) | |
+| G14 | At 320 px wide (browser dev tools, or a phone) open System Config as Owner, edit a Value, then tap **Add setting** | Rows are stacked cards with a visible label above Value, Remarks and Modified On; no horizontal page scroll; every input and button is at least 44 px tall; the edited card shows the tint and the **Modified** badge; the Add dialog fits the screen, its fields and buttons are all reachable and usable, and the page behind it does not scroll | |
 
 ### 2.7 Products (Staff or Owner) — S5
 

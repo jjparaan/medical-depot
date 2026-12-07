@@ -45,7 +45,7 @@ Set through environment variables (double underscore for nesting):
 | `Jwt__Issuer`, `Jwt__Audience` | Token issuer/audience (defaults in `appsettings.json`) |
 | `Seed__OwnerUsername`, `Seed__OwnerPassword` | Creates the first owner on startup if no user with that username exists |
 | `Database__MigrateOnStartup` | `true` to apply EF migrations at startup (otherwise run `dotnet ef database update`) |
-| `RateLimiting__InquiriesPerMinute` | Only the first value of the **Inquiry.MaxPerMinutePerVisitor** system setting (default 10): used when that setting is first created; afterwards the System Config value wins |
+| `RateLimiting__InquiriesPerMinute` | Only the first value of the **Inquiry.MaxPerMinutePerVisitor** system setting (default 10, clamped to 1-1000): used when that setting is first created; afterwards the System Config value wins |
 | `RateLimiting__LoginPerMinute` | `POST /api/auth/login` attempts per client IP per minute (default 10); extra attempts get `429` |
 | `ForwardedHeaders__Enabled` | `true` to trust `X-Forwarded-For` / `X-Forwarded-Proto` from the reverse proxy (default `false`) |
 
@@ -71,11 +71,12 @@ An **Owner-only** page (`/admin/system-config`) lists the system's tunable setti
 | `Inquiry.MaxQuantityPerLine` | 999 | whole number 1-999 | Most units of one product on a single inquiry (the server rejects more; the shop's quantity box still stops at 999) |
 | `Inquiry.MaxPerMinutePerVisitor` | 10 | whole number 1-1000 | Inquiries one visitor (IP address) may send per minute |
 | `Dashboard.LowStockListSize` | 10 | whole number 1-100 | Rows in the dashboard's low-stock list (the low-stock count is unaffected) |
-| `Catalog.DefaultPageSize` | 20 | whole number 1-100 | Products per page on the shop and in Products when the client does not ask for a size (the app never does). The shop list is still capped at 48 per page |
+| `Shop.PageSize` | 12 | whole number 1-48 | Products per page in the public shop when the client does not ask for a size (the app never does). The shop shows at most 48 per page |
+| `Admin.ProductsPageSize` | 20 | whole number 1-100 | Products per page in the admin Products list when the client does not ask for a size |
 | `Stock.HistoryRows` | 200 | whole number 1-1000 | Recent stock movements shown per product |
 | `Product.MaxRetailPrice` | 10000000 | number 1-1,000,000,000 | Highest retail **and** cost price (PHP) accepted when saving a product |
 
-**Custom settings** (any other name; letters, digits, dot, dash, underscore, case-insensitively unique) are free text and **only stored**: nothing reads them yet.
+**Custom settings** (any other name, including a leftover `Catalog.DefaultPageSize` row from an earlier build, which is now just a custom setting and can be ignored; letters, digits, dot, dash, underscore, case-insensitively unique) are free text and **only stored**: nothing reads them yet.
 
 Notes:
 
@@ -83,6 +84,8 @@ Notes:
 - **Rate limit.** The inquiry limit is read on every request, but a visitor's counter is created on their first request and keeps its limit until it goes idle, so a new limit applies to new visitors and after a quiet minute. `RateLimiting__InquiriesPerMinute` only supplies the setting's first value; the login limit (`RateLimiting__LoginPerMinute`), lockout, JWT and password policy are not part of System Config.
 - An invalid or missing stored value never breaks the app: the built-in default is used.
 - `ModifiedOn` only moves for rows whose value or remarks really changed.
+- **API note.** `PUT /api/admin/settings` takes `{ "items": [{ "id", "value", "remarks" }] }` and replaces both fields of every item it contains: an item that leaves out `remarks` (or sends it blank) **clears** the remarks. The web page always sends both. A malformed or unknown `id` is reported on `items[i].id`.
+- **Upgrading.** This version adds the `AddSystemSettings` migration (the `SystemSettings` table). Apply it before the API starts: set `Database__MigrateOnStartup=true` or run `dotnet ef database update`; otherwise startup fails when it seeds the built-in settings.
 
 ## Layout
 
