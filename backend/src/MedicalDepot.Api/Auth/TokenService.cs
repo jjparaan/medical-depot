@@ -1,14 +1,15 @@
 using System.Text;
-using MedicalDepot.Api.Data;
+using MedicalDepot.Application.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 
 namespace MedicalDepot.Api.Auth;
 
-public sealed class TokenService(IOptions<JwtOptions> options, TimeProvider clock)
+/// <summary>Issues HMAC-SHA256 signed JWTs carrying <c>sub</c>, <c>username</c>, <c>name</c> and one <c>role</c> per role.</summary>
+public sealed class TokenService(IOptions<JwtOptions> options, TimeProvider clock) : ITokenService
 {
-    public (string Token, DateTimeOffset ExpiresAt) Create(AppUser user, IEnumerable<string> roles)
+    public AccessToken Create(UserAccount user)
     {
         var jwt = options.Value;
         var expiresAt = clock.GetUtcNow().AddMinutes(jwt.ExpiryMinutes);
@@ -24,12 +25,12 @@ public sealed class TokenService(IOptions<JwtOptions> options, TimeProvider cloc
             Claims = new Dictionary<string, object>
             {
                 ["sub"] = user.Id,
-                ["username"] = user.UserName!,
+                ["username"] = user.Username,
                 ["name"] = user.FullName,
-                ["role"] = roles.ToArray(),
+                ["role"] = user.Roles.ToArray(),
             },
         };
 
-        return (new JsonWebTokenHandler().CreateToken(descriptor), expiresAt);
+        return new AccessToken(new JsonWebTokenHandler().CreateToken(descriptor), expiresAt);
     }
 }

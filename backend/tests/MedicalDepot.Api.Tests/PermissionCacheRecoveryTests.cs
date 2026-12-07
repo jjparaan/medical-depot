@@ -1,11 +1,12 @@
 using System.Net;
 using System.Net.Http.Headers;
 using MedicalDepot.Api.Auth;
+using MedicalDepot.Application.Auth;
+using MedicalDepot.Domain.Auth;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using MedicalDepot.Domain.Auth;
 
 namespace MedicalDepot.Api.Tests;
 

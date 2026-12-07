@@ -1,6 +1,3 @@
-using MedicalDepot.Api.Catalog;
-using MedicalDepot.Api.Common;
-using MedicalDepot.Api.Inquiries;
 using Microsoft.EntityFrameworkCore;
 using MedicalDepot.Domain.Catalog;
 using MedicalDepot.Domain.Common;

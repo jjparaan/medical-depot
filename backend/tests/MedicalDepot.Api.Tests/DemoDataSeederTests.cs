@@ -1,6 +1,6 @@
-using MedicalDepot.Api.Catalog;
-using MedicalDepot.Api.Common;
 using MedicalDepot.Api.Data;
+using MedicalDepot.Application.Catalog;
+using MedicalDepot.Application.Common;
 using Microsoft.EntityFrameworkCore;
 
 namespace MedicalDepot.Api.Tests;

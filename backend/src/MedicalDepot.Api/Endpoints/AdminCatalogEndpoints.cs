@@ -1,0 +1,43 @@
+using MedicalDepot.Api.Common;
+using MedicalDepot.Application.Catalog;
+using MedicalDepot.Domain.Auth;
+
+namespace MedicalDepot.Api.Endpoints;
+
+public static class AdminCatalogEndpoints
+{
+    public static IEndpointRouteBuilder MapAdminCatalog(this IEndpointRouteBuilder app)
+    {
+        var group = app.MapGroup("/api/admin").RequirePermission(Permissions.Products);
+        group.MapGet("/categories", ListCategories);
+        group.MapPost("/categories", CreateCategory);
+        group.MapGet("/products", ListProducts);
+        group.MapGet("/products/{id:guid}", GetProduct);
+        group.MapPost("/products", CreateProduct);
+        group.MapPut("/products/{id:guid}", UpdateProduct);
+        return app;
+    }
+
+    // ---- categories ----
+
+    private static async Task<IResult> ListCategories(ListCategories listCategories) =>
+        (await listCategories.ExecuteAsync()).ToOk();
+
+    private static async Task<IResult> CreateCategory(CategoryRequest request, CreateCategory createCategory) =>
+        (await createCategory.ExecuteAsync(request)).ToCreated(category => $"/api/admin/categories/{category.Id}");
+
+    // ---- products ----
+
+    private static async Task<IResult> ListProducts(
+        ListProducts listProducts, string? search, Guid? categoryId, bool lowStockOnly = false, int page = 1, int? pageSize = null) =>
+        (await listProducts.ExecuteAsync(new AdminProductQuery(search, categoryId, lowStockOnly, page, pageSize))).ToOk();
+
+    private static async Task<IResult> GetProduct(Guid id, GetProduct getProduct) =>
+        (await getProduct.ExecuteAsync(id)).ToOk();
+
+    private static async Task<IResult> CreateProduct(ProductRequest request, CreateProduct createProduct) =>
+        (await createProduct.ExecuteAsync(request)).ToCreated(product => $"/api/admin/products/{product.Id}");
+
+    private static async Task<IResult> UpdateProduct(Guid id, ProductRequest request, UpdateProduct updateProduct) =>
+        (await updateProduct.ExecuteAsync(id, request)).ToOk();
+}

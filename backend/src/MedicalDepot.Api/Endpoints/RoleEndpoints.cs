@@ -1,0 +1,27 @@
+using MedicalDepot.Api.Common;
+using MedicalDepot.Application.Common;
+using MedicalDepot.Application.Rbac;
+using MedicalDepot.Domain.Auth;
+
+namespace MedicalDepot.Api.Endpoints;
+
+public static class RoleEndpoints
+{
+    // There are deliberately no create/delete routes: the four roles are fixed, only their grants change.
+    public static IEndpointRouteBuilder MapRoles(this IEndpointRouteBuilder app)
+    {
+        var group = app.MapGroup("/api/admin/roles").RequirePermission(Permissions.Roles);
+        group.MapGet("/", List);
+        group.MapPut("/", Update);
+        return app;
+    }
+
+    private static async Task<IResult> List(GetRoleMatrix getRoleMatrix) =>
+        (await getRoleMatrix.ExecuteAsync()).ToOk();
+
+    private static async Task<IResult> Update(UpdateRolesRequest request, UpdateRoleMatrix updateRoleMatrix) =>
+        (await updateRoleMatrix.ExecuteAsync(request)).ToOk();
+
+    /// <summary>Kept for the contract tests: the rule itself lives in <see cref="DbErrors.IsLostRace"/>.</summary>
+    public static bool IsLostRace(Exception ex) => DbErrors.IsLostRace(ex);
+}

@@ -1,0 +1,120 @@
+using MedicalDepot.Application.Abstractions;
+using MedicalDepot.Application.Common;
+using MedicalDepot.Domain.Auth;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+
+namespace MedicalDepot.Application.Rbac;
+
+public record UpdateRoleItem(string? Name, List<string?>? Permissions);
+
+public record UpdateRolesRequest(List<UpdateRoleItem?>? Roles);
+
+/// <summary>
+/// Replaces the modules of one or more roles: all of them are saved, or none. SuperAdmin cannot be changed, and no other
+/// role may hold a SuperAdmin-only module. There is deliberately no way to create or delete a role.
+/// </summary>
+public sealed class UpdateRoleMatrix(
+    IAppDbContext db, IIdentityService identity, IPermissionStore permissionStore, ILogger<UpdateRoleMatrix> logger)
+{
+    public const string ReservedMessage = "Only SuperAdmin can hold the 'roles' and 'system_config' modules.";
+    public const string ConflictMessage = "These roles were changed by someone else. Reload and try again.";
+
+    public async Task<Result<RolesResponse>> ExecuteAsync(UpdateRolesRequest request)
+    {
+        var errors = new ValidationErrors();
+        var items = request.Roles;
+        if (items is null || items.Count == 0)
+            return errors.Add("roles", "Provide at least one role to update.");
+
+        // Validate every item first so one bad entry saves nothing. Errors are keyed by the index in the request array.
+        var wanted = new Dictionary<string, HashSet<string>>();
+        for (var index = 0; index < items.Count; index++)
+        {
+            var key = $"roles[{index}]";
+            var item = items[index];
+            var name = item?.Name?.Trim() ?? "";
+            if (name.Length == 0)
+            {
+                errors.Add($"{key}.name", "Role name is required.");
+                continue;
+            }
+            var role = Roles.All.FirstOrDefault(r => string.Equals(r, name, StringComparison.OrdinalIgnoreCase));
+            if (role is null)
+            {
+                errors.Add($"{key}.name", "Role not found.");
+                continue;
+            }
+            if (role == Roles.SuperAdmin)
+            {
+                errors.Add($"{key}.name", "SuperAdmin always has full access and cannot be changed.");
+                continue;
+            }
+            if (wanted.ContainsKey(role))
+            {
+                errors.Add($"{key}.name", "This role appears more than once.");
+                continue;
+            }
+
+            var permissions = ValidatePermissions(errors, $"{key}.permissions", item!.Permissions);
+            if (permissions is not null) wanted[role] = permissions;
+        }
+        if (errors.Any) return errors;
+
+        var names = wanted.Keys.ToList();
+        var existing = await db.RolePermissions.Where(r => names.Contains(r.RoleName)).ToListAsync();
+        db.RolePermissions.RemoveRange(existing.Where(r => !wanted[r.RoleName].Contains(r.Permission)));
+        foreach (var (role, permissions) in wanted)
+            foreach (var permission in permissions.Where(p => !existing.Any(r => r.RoleName == role && r.Permission == p)))
+                db.RolePermissions.Add(new RolePermission { RoleName = role, Permission = permission });
+
+        if (db.ChangeTracker.HasChanges())
+        {
+            try
+            {
+                await db.SaveChangesAsync();
+            }
+            catch (Exception ex) when (DbErrors.IsLostRace(ex))
+            {
+                // Another administrator saved the same role at the same moment; nothing from this request was stored.
+                return Result<RolesResponse>.Conflict(ConflictMessage);
+            }
+            await permissionStore.RefreshAfterWriteAsync(db, logger);
+        }
+
+        return await GetRoleMatrix.LoadAsync(db, identity);
+    }
+
+    /// <summary>Checks every key against the registry (the list may be empty: the role then has no access) and de-duplicates. Null on error.</summary>
+    private static HashSet<string>? ValidatePermissions(ValidationErrors errors, string field, List<string?>? raw)
+    {
+        if (raw is null)
+        {
+            errors.Add(field, "Permissions are required (send an empty list for no access).");
+            return null;
+        }
+
+        var result = new HashSet<string>();
+        var valid = true;
+        var reserved = false;
+        foreach (var entry in raw)
+        {
+            var text = entry?.Trim() ?? "";
+            var known = Permissions.All.FirstOrDefault(p => string.Equals(p.Key, text, StringComparison.OrdinalIgnoreCase));
+            if (known is null)
+            {
+                errors.Add(field, $"Unknown permission '{text}'.");
+                valid = false;
+            }
+            else if (known.SuperAdminOnly)
+            {
+                // One message per role, however many reserved modules were ticked.
+                if (!reserved) errors.Add(field, ReservedMessage);
+                reserved = true;
+                valid = false;
+            }
+            else result.Add(known.Key);
+        }
+        return valid ? result : null;
+    }
+}

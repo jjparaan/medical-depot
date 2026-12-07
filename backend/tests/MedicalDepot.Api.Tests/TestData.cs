@@ -1,4 +1,4 @@
-using MedicalDepot.Api.Catalog;
+using MedicalDepot.Application.Catalog;
 using MedicalDepot.Domain.Catalog;
 using MedicalDepot.Domain.Inventory;
 

@@ -1,5 +1,6 @@
 using System.Globalization;
 using MedicalDepot.Api.Data;
+using MedicalDepot.Application.Abstractions;
 using Microsoft.EntityFrameworkCore;
 using MedicalDepot.Domain.Settings;
 
@@ -11,7 +12,7 @@ namespace MedicalDepot.Api.Settings;
 /// successful write. It is process-local: with several API instances, the others pick a change up only when they restart
 /// (or write a setting themselves).
 /// </summary>
-public class SystemSettingsCache
+public class SystemSettingsCache : ISystemSettings
 {
     private readonly SemaphoreSlim _refreshLock = new(1, 1);
     private volatile IReadOnlyDictionary<string, string> _values = new Dictionary<string, string>();
@@ -35,6 +36,9 @@ public class SystemSettingsCache
             _refreshLock.Release();
         }
     }
+
+    Task ISystemSettings.RefreshAsync(IAppDbContext db, CancellationToken cancellationToken) =>
+        RefreshAsync(AppDbContext.From(db), cancellationToken);
 
     /// <summary>A built-in integer setting. A missing or invalid (unparsable, out of range) value gives the built-in default.</summary>
     public int GetInt(string name)

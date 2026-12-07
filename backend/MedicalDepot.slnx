@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/MedicalDepot.Api/MedicalDepot.Api.csproj" />
+    <Project Path="src/MedicalDepot.Application/MedicalDepot.Application.csproj" />
     <Project Path="src/MedicalDepot.Domain/MedicalDepot.Domain.csproj" />
   </Folder>
   <Folder Name="/tests/">

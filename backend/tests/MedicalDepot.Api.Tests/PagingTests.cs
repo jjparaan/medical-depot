@@ -1,4 +1,4 @@
-using MedicalDepot.Api.Common;
+using MedicalDepot.Application.Common;
 
 namespace MedicalDepot.Api.Tests;
 

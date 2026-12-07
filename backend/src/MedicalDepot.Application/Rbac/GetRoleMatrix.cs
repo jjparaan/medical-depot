@@ -1,0 +1,38 @@
+using MedicalDepot.Application.Abstractions;
+using MedicalDepot.Application.Common;
+using MedicalDepot.Domain.Auth;
+using Microsoft.EntityFrameworkCore;
+
+namespace MedicalDepot.Application.Rbac;
+
+public record PermissionDto(string Key, string Label, string Description, bool SuperAdminOnly);
+
+public record RoleDto(string Name, bool Locked, string[] Permissions, int UserCount);
+
+public record RolesResponse(PermissionDto[] Permissions, RoleDto[] Roles);
+
+/// <summary>The permission registry and, for every role, the modules it holds and how many accounts have it.</summary>
+public sealed class GetRoleMatrix(IAppDbContext db, IIdentityService identity)
+{
+    public async Task<Result<RolesResponse>> ExecuteAsync() => await LoadAsync(db, identity);
+
+    internal static async Task<RolesResponse> LoadAsync(IAppDbContext db, IIdentityService identity)
+    {
+        var grants = (await db.RolePermissions.AsNoTracking().ToListAsync())
+            .GroupBy(r => r.RoleName).ToDictionary(g => g.Key, g => g.Select(r => r.Permission).ToHashSet());
+        var counts = await identity.CountUsersByRoleAsync();
+
+        var roles = Roles.All.Select(name => new RoleDto(
+            name,
+            Locked: name == Roles.SuperAdmin,
+            Permissions: Permissions.All
+                // A stored grant of a SuperAdmin-only module to another role (stale or hand-inserted) grants nothing, so it is not shown either.
+                .Where(p => name == Roles.SuperAdmin || (!p.SuperAdminOnly && grants.TryGetValue(name, out var set) && set.Contains(p.Key)))
+                .Select(p => p.Key).ToArray(),
+            UserCount: counts.TryGetValue(name, out var count) ? count : 0));
+
+        return new RolesResponse(
+            Permissions.All.Select(p => new PermissionDto(p.Key, p.Label, p.Description, p.SuperAdminOnly)).ToArray(),
+            roles.ToArray());
+    }
+}

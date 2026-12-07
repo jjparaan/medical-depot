@@ -1,6 +1,8 @@
 using System.Net.Http.Headers;
 using MedicalDepot.Api.Auth;
 using MedicalDepot.Api.Data;
+using MedicalDepot.Application.Auth;
+using MedicalDepot.Domain.Auth;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
@@ -8,7 +10,6 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
-using MedicalDepot.Domain.Auth;
 
 namespace MedicalDepot.Api.Tests;
 

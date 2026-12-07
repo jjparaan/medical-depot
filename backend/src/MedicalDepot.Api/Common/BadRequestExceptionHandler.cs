@@ -1,4 +1,5 @@
 using System.Text.Json;
+using MedicalDepot.Application.Common;
 using Microsoft.AspNetCore.Diagnostics;
 
 namespace MedicalDepot.Api.Common;
@@ -18,7 +19,7 @@ public sealed class BadRequestExceptionHandler : IExceptionHandler
             : ("request", "The request is not valid.");
 
         var errors = new ValidationErrors().Add(field, message);
-        await errors.ToResult().ExecuteAsync(httpContext);
+        await errors.ToProblem().ExecuteAsync(httpContext);
         return true;
     }
 

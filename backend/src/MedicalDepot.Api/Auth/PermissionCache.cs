@@ -1,4 +1,5 @@
 using MedicalDepot.Api.Data;
+using MedicalDepot.Application.Abstractions;
 using Microsoft.EntityFrameworkCore;
 using MedicalDepot.Domain.Auth;
 
@@ -12,7 +13,7 @@ namespace MedicalDepot.Api.Auth;
 /// SuperAdmin is not stored: it always has every registered permission, and it is the only role that can hold a
 /// <see cref="PermissionDefinition.SuperAdminOnly"/> permission (a stored grant of one to another role is ignored).
 /// </summary>
-public class PermissionCache
+public class PermissionCache : IPermissionStore
 {
     /// <summary>Pauses between the attempts to refresh after a write (so up to 4 attempts in all).</summary>
     private static readonly TimeSpan[] RetryDelays = [TimeSpan.FromMilliseconds(50), TimeSpan.FromMilliseconds(150), TimeSpan.FromMilliseconds(400)];
@@ -43,13 +44,14 @@ public class PermissionCache
     /// For after a committed write: refreshes with a few short retries and never throws (the write is already stored, so the
     /// request must still succeed). If every attempt fails the error is logged and the periodic refresher catches up.
     /// </summary>
-    public async Task RefreshAfterWriteAsync(AppDbContext db, ILogger logger)
+    public async Task RefreshAfterWriteAsync(IAppDbContext db, ILogger logger)
     {
+        var context = AppDbContext.From(db);
         for (var attempt = 0; ; attempt++)
         {
             try
             {
-                await RefreshAsync(db);
+                await RefreshAsync(context);
                 return;
             }
             catch (Exception ex) when (attempt < RetryDelays.Length)

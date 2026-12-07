@@ -1,8 +1,6 @@
 using System.Net;
 using MedicalDepot.Api.Auth;
-using MedicalDepot.Api.Catalog;
-using MedicalDepot.Api.Dashboard;
-using MedicalDepot.Api.Inquiries;
+using MedicalDepot.Application.Dashboard;
 using MedicalDepot.Domain.Auth;
 using MedicalDepot.Domain.Catalog;
 using MedicalDepot.Domain.Inquiries;

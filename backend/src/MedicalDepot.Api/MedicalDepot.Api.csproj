@@ -17,6 +17,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\MedicalDepot.Application\MedicalDepot.Application.csproj" />
     <ProjectReference Include="..\MedicalDepot.Domain\MedicalDepot.Domain.csproj" />
   </ItemGroup>
 

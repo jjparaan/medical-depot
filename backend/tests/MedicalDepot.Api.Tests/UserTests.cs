@@ -1,6 +1,6 @@
 using System.Net;
 using MedicalDepot.Api.Auth;
-using MedicalDepot.Api.Users;
+using MedicalDepot.Application.Users;
 using MedicalDepot.Domain.Auth;
 
 namespace MedicalDepot.Api.Tests;

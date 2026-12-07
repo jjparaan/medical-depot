@@ -4,12 +4,14 @@ using System.Text.Json;
 using MedicalDepot.Api.Auth;
 using MedicalDepot.Api.Data;
 using MedicalDepot.Api.Settings;
+using MedicalDepot.Application.Auth;
+using MedicalDepot.Application.Settings;
+using MedicalDepot.Domain.Auth;
+using MedicalDepot.Domain.Settings;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using MedicalDepot.Domain.Auth;
-using MedicalDepot.Domain.Settings;
 
 namespace MedicalDepot.Api.Tests;
 

@@ -1,11 +1,14 @@
 using System.Net;
 using MedicalDepot.Api.Auth;
 using MedicalDepot.Api.Data;
+using MedicalDepot.Api.Endpoints;
+using MedicalDepot.Application.Auth;
+using MedicalDepot.Application.Rbac;
+using MedicalDepot.Domain.Auth;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
-using MedicalDepot.Domain.Auth;
 
 namespace MedicalDepot.Api.Tests;
 

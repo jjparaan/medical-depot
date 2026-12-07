@@ -1,16 +1,16 @@
 using System.Net;
 using System.Text;
 using MedicalDepot.Api.Auth;
-using MedicalDepot.Api.Catalog;
-using MedicalDepot.Api.Common;
-using MedicalDepot.Api.Inquiries;
 using MedicalDepot.Api.Settings;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.Extensions.Configuration;
+using MedicalDepot.Application.Catalog;
+using MedicalDepot.Application.Common;
+using MedicalDepot.Application.Inquiries;
 using MedicalDepot.Domain.Auth;
 using MedicalDepot.Domain.Catalog;
 using MedicalDepot.Domain.Inquiries;
 using MedicalDepot.Domain.Settings;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.Configuration;
 
 namespace MedicalDepot.Api.Tests;
 

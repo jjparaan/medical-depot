@@ -1,15 +1,15 @@
 using MedicalDepot.Api.Data;
 using MedicalDepot.Api.Data.Migrations;
 using MedicalDepot.Api.Settings;
+using MedicalDepot.Domain.Catalog;
+using MedicalDepot.Domain.Inquiries;
+using MedicalDepot.Domain.Settings;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
-using MedicalDepot.Domain.Catalog;
-using MedicalDepot.Domain.Inquiries;
-using MedicalDepot.Domain.Settings;
 
 namespace MedicalDepot.Api.Tests;
 

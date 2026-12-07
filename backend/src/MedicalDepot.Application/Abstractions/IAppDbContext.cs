@@ -1,0 +1,39 @@
+using MedicalDepot.Domain.Auth;
+using MedicalDepot.Domain.Catalog;
+using MedicalDepot.Domain.Inquiries;
+using MedicalDepot.Domain.Inventory;
+using MedicalDepot.Domain.Settings;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
+using Microsoft.EntityFrameworkCore.Storage;
+
+namespace MedicalDepot.Application.Abstractions;
+
+/// <summary>
+/// The unit of work the use cases read and write through. Implemented by the EF Core context in Infrastructure; the
+/// Identity tables are deliberately not exposed (use <see cref="IIdentityService"/>).
+/// </summary>
+public interface IAppDbContext
+{
+    DbSet<Category> Categories { get; }
+    DbSet<Product> Products { get; }
+    DbSet<StockMovement> StockMovements { get; }
+    DbSet<Inquiry> Inquiries { get; }
+    DbSet<SystemSetting> SystemSettings { get; }
+    DbSet<RolePermission> RolePermissions { get; }
+
+    ChangeTracker ChangeTracker { get; }
+
+    EntityEntry<TEntity> Entry<TEntity>(TEntity entity) where TEntity : class;
+
+    Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Starts a database transaction; disposing it without committing rolls back.</summary>
+    Task<IDbContextTransaction> BeginTransactionAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Inside a transaction, takes a row lock on the product (held until commit or rollback) so concurrent stock movements
+    /// for the same product are serialised.
+    /// </summary>
+    Task LockProductAsync(Guid productId, CancellationToken cancellationToken = default);
+}

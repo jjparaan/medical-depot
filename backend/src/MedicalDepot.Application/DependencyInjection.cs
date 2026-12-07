@@ -1,0 +1,62 @@
+using MedicalDepot.Application.Auth;
+using MedicalDepot.Application.Catalog;
+using MedicalDepot.Application.Dashboard;
+using MedicalDepot.Application.Inquiries;
+using MedicalDepot.Application.Inventory;
+using MedicalDepot.Application.Rbac;
+using MedicalDepot.Application.Settings;
+using MedicalDepot.Application.Users;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace MedicalDepot.Application;
+
+public static class DependencyInjection
+{
+    /// <summary>Registers every use case (scoped, like the unit of work they use). The ports are registered by Infrastructure.</summary>
+    public static IServiceCollection AddApplication(this IServiceCollection services)
+    {
+        // Auth
+        services.AddScoped<Login>();
+        services.AddScoped<GetMe>();
+
+        // Catalog (public)
+        services.AddScoped<ListPublicCategories>();
+        services.AddScoped<ListPublicProducts>();
+        services.AddScoped<GetPublicProduct>();
+
+        // Catalog (admin)
+        services.AddScoped<ListCategories>();
+        services.AddScoped<CreateCategory>();
+        services.AddScoped<ListProducts>();
+        services.AddScoped<GetProduct>();
+        services.AddScoped<CreateProduct>();
+        services.AddScoped<UpdateProduct>();
+
+        // Inventory
+        services.AddScoped<ListStockMovements>();
+        services.AddScoped<RecordStockMovement>();
+
+        // Inquiries
+        services.AddScoped<SubmitInquiry>();
+        services.AddScoped<ListInquiries>();
+        services.AddScoped<UpdateInquiryStatus>();
+
+        // Dashboard
+        services.AddScoped<GetDashboardSummary>();
+
+        // Users
+        services.AddScoped<ListUsers>();
+        services.AddScoped<CreateUser>();
+
+        // System settings
+        services.AddScoped<ListSettings>();
+        services.AddScoped<CreateSetting>();
+        services.AddScoped<UpdateSettings>();
+
+        // Roles
+        services.AddScoped<GetRoleMatrix>();
+        services.AddScoped<UpdateRoleMatrix>();
+
+        return services;
+    }
+}

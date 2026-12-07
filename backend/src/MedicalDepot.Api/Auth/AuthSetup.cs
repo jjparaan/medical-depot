@@ -1,7 +1,8 @@
 using System.Text;
+using MedicalDepot.Api.Common;
 using MedicalDepot.Api.Data;
+using MedicalDepot.Application.Abstractions;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
@@ -17,7 +18,8 @@ public static class AuthSetup
             .BindConfiguration(JwtOptions.Section)
             .Validate(o => o.Key.Length >= 32, "Jwt:Key must be at least 32 characters.")
             .ValidateOnStart();
-        services.AddSingleton<TokenService>();
+        services.AddSingleton<ITokenService, TokenService>();
+        services.AddScoped<IIdentityService, IdentityService>();
 
         services.AddIdentityCore<AppUser>(options =>
             {
@@ -50,17 +52,11 @@ public static class AuthSetup
                 };
             });
 
-        // One policy per permission; whether a caller holds it is decided live by PermissionHandler from the cache.
+        // Resolved through the concrete cache so a host that replaces PermissionCache replaces the store too.
         services.AddSingleton<PermissionCache>();
-        services.AddSingleton<IAuthorizationHandler, PermissionHandler>();
+        services.AddSingleton<IPermissionStore>(sp => sp.GetRequiredService<PermissionCache>());
         services.AddHostedService<PermissionCacheRefresher>();
-        services.AddAuthorization(options =>
-        {
-            foreach (var permission in Permissions.All)
-                options.AddPolicy(PermissionPolicy.Name(permission.Key), p => p
-                    .RequireAuthenticatedUser()
-                    .AddRequirements(new PermissionRequirement(permission.Key)));
-        });
+        services.AddPermissionPolicies();
 
         return services;
     }

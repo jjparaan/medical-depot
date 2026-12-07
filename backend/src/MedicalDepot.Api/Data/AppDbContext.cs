@@ -1,9 +1,9 @@
 using MedicalDepot.Api.Auth;
-using MedicalDepot.Api.Catalog;
-using MedicalDepot.Api.Inquiries;
 using MedicalDepot.Api.Settings;
+using MedicalDepot.Application.Abstractions;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using MedicalDepot.Domain.Auth;
 using MedicalDepot.Domain.Catalog;
 using MedicalDepot.Domain.Inquiries;
@@ -12,7 +12,7 @@ using MedicalDepot.Domain.Settings;
 
 namespace MedicalDepot.Api.Data;
 
-public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbContext<AppUser>(options)
+public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbContext<AppUser>(options), IAppDbContext
 {
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<Product> Products => Set<Product>();
@@ -20,6 +20,17 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public DbSet<Inquiry> Inquiries => Set<Inquiry>();
     public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();
     public DbSet<RolePermission> RolePermissions => Set<RolePermission>();
+
+    /// <summary>The EF context behind a port (there is no other implementation of <see cref="IAppDbContext"/>).</summary>
+    public static AppDbContext From(IAppDbContext db) =>
+        db as AppDbContext ?? throw new ArgumentException($"Expected an {nameof(AppDbContext)}.", nameof(db));
+
+    public Task<IDbContextTransaction> BeginTransactionAsync(CancellationToken cancellationToken = default) =>
+        Database.BeginTransactionAsync(cancellationToken);
+
+    // PostgreSQL row lock, held until the surrounding transaction ends.
+    public Task LockProductAsync(Guid productId, CancellationToken cancellationToken = default) =>
+        Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM \"Products\" WHERE \"Id\" = {productId} FOR UPDATE", cancellationToken);
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

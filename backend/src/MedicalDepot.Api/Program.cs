@@ -1,14 +1,12 @@
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using MedicalDepot.Api.Auth;
-using MedicalDepot.Api.Catalog;
 using MedicalDepot.Api.Common;
-using MedicalDepot.Api.Dashboard;
 using MedicalDepot.Api.Data;
-using MedicalDepot.Api.Inquiries;
 using MedicalDepot.Api.Endpoints;
 using MedicalDepot.Api.Settings;
-using MedicalDepot.Api.Users;
+using MedicalDepot.Application;
+using MedicalDepot.Application.Abstractions;
 using MedicalDepot.Domain.Settings;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
@@ -19,8 +17,12 @@ var builder = WebApplication.CreateBuilder(args);
 // The connection string is read lazily so test hosts can override configuration after Program starts.
 builder.Services.AddDbContext<AppDbContext>((sp, options) =>
     options.UseNpgsql(sp.GetRequiredService<IConfiguration>().GetConnectionString("Default")));
+builder.Services.AddScoped<IAppDbContext>(sp => sp.GetRequiredService<AppDbContext>());
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<SystemSettingsCache>();
+builder.Services.AddSingleton<ISystemSettings>(sp => sp.GetRequiredService<SystemSettingsCache>());
+builder.Services.AddSingleton<ITextSearch, PostgresTextSearch>();
+builder.Services.AddApplication();
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddMedicalDepotAuth();
 
@@ -43,10 +45,10 @@ builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     // The inquiry limit is a system setting (read from the in-memory cache per request); the login limit stays on configuration.
-    options.AddPolicy(InquiryEndpoints.RateLimitPolicy, context => PerClientFixedWindow(
+    options.AddPolicy(RateLimitPolicies.Inquiries, context => PerClientFixedWindow(
         context,
-        context.RequestServices.GetRequiredService<SystemSettingsCache>().GetInt(SettingNames.InquiryMaxPerMinutePerVisitor)));
-    options.AddPolicy(AuthEndpoints.LoginRateLimitPolicy, context => PerClientFixedWindow(
+        context.RequestServices.GetRequiredService<ISystemSettings>().GetInt(SettingNames.InquiryMaxPerMinutePerVisitor)));
+    options.AddPolicy(RateLimitPolicies.Login, context => PerClientFixedWindow(
         context,
         context.RequestServices.GetRequiredService<IConfiguration>().GetValue("RateLimiting:LoginPerMinute", 10)));
 });

@@ -2,6 +2,8 @@ using System.Net;
 using MedicalDepot.Api.Auth;
 using MedicalDepot.Api.Data;
 using MedicalDepot.Api.Data.Migrations;
+using MedicalDepot.Application.Auth;
+using MedicalDepot.Domain.Auth;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -10,7 +12,6 @@ using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using MedicalDepot.Domain.Auth;
 
 namespace MedicalDepot.Api.Tests;
 

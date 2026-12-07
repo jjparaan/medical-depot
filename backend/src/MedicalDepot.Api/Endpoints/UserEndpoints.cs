@@ -1,0 +1,23 @@
+using System.Security.Claims;
+using MedicalDepot.Api.Common;
+using MedicalDepot.Application.Users;
+using MedicalDepot.Domain.Auth;
+
+namespace MedicalDepot.Api.Endpoints;
+
+public static class UserEndpoints
+{
+    public static IEndpointRouteBuilder MapUsers(this IEndpointRouteBuilder app)
+    {
+        var group = app.MapGroup("/api/admin/users").RequirePermission(Permissions.Users);
+        group.MapGet("/", List);
+        group.MapPost("/", Create);
+        return app;
+    }
+
+    private static async Task<IResult> List(ClaimsPrincipal caller, ListUsers listUsers) =>
+        (await listUsers.ExecuteAsync(caller.ToCurrentUser())).ToOk();
+
+    private static async Task<IResult> Create(CreateUserRequest request, CreateUser createUser) =>
+        (await createUser.ExecuteAsync(request)).ToCreated(user => $"/api/admin/users/{user.Id}");
+}
