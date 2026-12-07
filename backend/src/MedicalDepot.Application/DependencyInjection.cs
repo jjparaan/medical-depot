@@ -40,6 +40,8 @@ public static class DependencyInjection
         services.AddScoped<SubmitInquiry>();
         services.AddScoped<ListInquiries>();
         services.AddScoped<UpdateInquiryStatus>();
+        services.AddScoped<UpdateInquiriesStatus>();
+        services.AddScoped<ListInquiryCustomers>();
 
         // Dashboard
         services.AddScoped<GetDashboardSummary>();

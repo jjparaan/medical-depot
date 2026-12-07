@@ -13,6 +13,8 @@ public static class InquiryEndpoints
 
         var admin = app.MapGroup("/api/admin/inquiries").RequirePermission(Permissions.Inquiries);
         admin.MapGet("/", List);
+        admin.MapGet("/customers", ListCustomers);
+        admin.MapPut("/status", UpdateManyStatus);
         admin.MapPut("/{id:guid}/status", UpdateStatus);
         return app;
     }
@@ -22,8 +24,17 @@ public static class InquiryEndpoints
         (await submitInquiry.ExecuteAsync(request))
             .ToHttp(created => Results.Json(created, statusCode: StatusCodes.Status201Created));
 
-    private static async Task<IResult> List(ListInquiries listInquiries, InquiryStatus? status, int page = 1, int pageSize = 20) =>
-        (await listInquiries.ExecuteAsync(new InquiryQuery(status, page, pageSize))).ToOk();
+    private static async Task<IResult> List(
+        ListInquiries listInquiries, InquiryStatus? status, string? search, int page = 1, int pageSize = 20) =>
+        (await listInquiries.ExecuteAsync(new InquiryQuery(status, page, pageSize, search))).ToOk();
+
+    private static async Task<IResult> ListCustomers(
+        ListInquiryCustomers listInquiryCustomers, InquiryStatus? status, string? search, int page = 1, int pageSize = 20) =>
+        (await listInquiryCustomers.ExecuteAsync(new InquiryCustomerQuery(status, search, page, pageSize))).ToOk();
+
+    private static async Task<IResult> UpdateManyStatus(
+        UpdateInquiriesStatusRequest request, UpdateInquiriesStatus updateInquiriesStatus) =>
+        (await updateInquiriesStatus.ExecuteAsync(request)).ToOk();
 
     private static async Task<IResult> UpdateStatus(Guid id, UpdateInquiryStatusRequest request, UpdateInquiryStatus updateInquiryStatus) =>
         (await updateInquiryStatus.ExecuteAsync(id, request)).ToOk();
