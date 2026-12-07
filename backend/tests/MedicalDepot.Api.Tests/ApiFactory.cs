@@ -1,8 +1,8 @@
 using System.Net.Http.Headers;
-using MedicalDepot.Api.Auth;
-using MedicalDepot.Api.Data;
 using MedicalDepot.Application.Auth;
 using MedicalDepot.Domain.Auth;
+using MedicalDepot.Infrastructure.Identity;
+using MedicalDepot.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;

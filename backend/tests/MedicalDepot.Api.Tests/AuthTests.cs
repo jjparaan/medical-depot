@@ -1,5 +1,4 @@
 using System.Net;
-using MedicalDepot.Api.Auth;
 using MedicalDepot.Application.Auth;
 using MedicalDepot.Domain.Auth;
 using Microsoft.AspNetCore.Mvc.Testing;

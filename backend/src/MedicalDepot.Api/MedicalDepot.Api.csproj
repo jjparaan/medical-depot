@@ -8,17 +8,18 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.15" />
-    <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="10.0.15" />
+    <!-- Needed in the startup project by `dotnet ef` (the migrations live in MedicalDepot.Infrastructure). -->
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.15">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
-    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
   </ItemGroup>
 
+  <!-- Infrastructure is referenced only so Program.cs can compose the application (see docs/architecture/backend.md). -->
   <ItemGroup>
     <ProjectReference Include="..\MedicalDepot.Application\MedicalDepot.Application.csproj" />
     <ProjectReference Include="..\MedicalDepot.Domain\MedicalDepot.Domain.csproj" />
+    <ProjectReference Include="..\MedicalDepot.Infrastructure\MedicalDepot.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>

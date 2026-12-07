@@ -1,9 +1,10 @@
 using System.Net;
-using MedicalDepot.Api.Auth;
-using MedicalDepot.Api.Data;
-using MedicalDepot.Api.Data.Migrations;
 using MedicalDepot.Application.Auth;
 using MedicalDepot.Domain.Auth;
+using MedicalDepot.Infrastructure.Caching;
+using MedicalDepot.Infrastructure.Identity;
+using MedicalDepot.Infrastructure.Persistence;
+using MedicalDepot.Infrastructure.Persistence.Migrations;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;

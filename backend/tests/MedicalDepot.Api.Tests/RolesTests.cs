@@ -1,10 +1,10 @@
 using System.Net;
-using MedicalDepot.Api.Auth;
-using MedicalDepot.Api.Data;
 using MedicalDepot.Api.Endpoints;
 using MedicalDepot.Application.Auth;
 using MedicalDepot.Application.Rbac;
 using MedicalDepot.Domain.Auth;
+using MedicalDepot.Infrastructure.Caching;
+using MedicalDepot.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;

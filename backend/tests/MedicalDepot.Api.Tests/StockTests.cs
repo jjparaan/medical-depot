@@ -1,5 +1,4 @@
 using System.Net;
-using MedicalDepot.Api.Auth;
 using MedicalDepot.Api.Endpoints;
 using MedicalDepot.Application.Catalog;
 using MedicalDepot.Application.Inventory;

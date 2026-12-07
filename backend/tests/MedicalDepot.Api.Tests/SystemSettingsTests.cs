@@ -1,13 +1,13 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using MedicalDepot.Api.Auth;
-using MedicalDepot.Api.Data;
-using MedicalDepot.Api.Settings;
 using MedicalDepot.Application.Auth;
 using MedicalDepot.Application.Settings;
 using MedicalDepot.Domain.Auth;
 using MedicalDepot.Domain.Settings;
+using MedicalDepot.Infrastructure.Caching;
+using MedicalDepot.Infrastructure.Persistence;
+using MedicalDepot.Infrastructure.Seeding;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;

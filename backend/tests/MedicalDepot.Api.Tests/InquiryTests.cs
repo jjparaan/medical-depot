@@ -1,7 +1,5 @@
 using System.Net;
 using System.Text;
-using MedicalDepot.Api.Auth;
-using MedicalDepot.Api.Settings;
 using MedicalDepot.Application.Catalog;
 using MedicalDepot.Application.Common;
 using MedicalDepot.Application.Inquiries;

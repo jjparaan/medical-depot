@@ -2,7 +2,6 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
-using MedicalDepot.Api.Auth;
 using MedicalDepot.Application.Auth;
 using MedicalDepot.Domain.Auth;
 using Microsoft.AspNetCore.Hosting;

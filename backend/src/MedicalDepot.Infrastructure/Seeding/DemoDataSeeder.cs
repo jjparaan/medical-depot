@@ -1,0 +1,97 @@
+using MedicalDepot.Domain.Catalog;
+using MedicalDepot.Domain.Common;
+using MedicalDepot.Domain.Inquiries;
+using MedicalDepot.Domain.Inventory;
+using MedicalDepot.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+
+namespace MedicalDepot.Infrastructure.Seeding;
+
+/// <summary>Fills an empty development database with a believable catalogue. Never run in production.</summary>
+public static class DemoDataSeeder
+{
+    public static async Task SeedAsync(AppDbContext db, TimeProvider clock)
+    {
+        if (await db.Products.AnyAsync()) return;
+
+        var now = clock.GetUtcNow();
+        var categories = new[] { "Pain Relief", "Vitamins & Supplements", "First Aid", "Diagnostic Devices", "Mobility Aids" }
+            .Select(name => new Category { Name = name, Slug = Slugger.From(name) })
+            .ToDictionary(c => c.Name);
+        db.Categories.AddRange(categories.Values);
+
+        var catalogue = new List<(Product Product, int Stock)>();
+        void Add(string sku, string name, string? generic, string? maker, string category, ProductType type,
+            decimal price, decimal cost, bool rx, int reorder, int stock, string description, bool published = true)
+        {
+            catalogue.Add((new Product
+            {
+                Sku = sku,
+                Name = name,
+                Slug = Slugger.From(name), // names are unique in the demo set; the SKU never goes into a public URL
+                GenericName = generic,
+                Manufacturer = maker,
+                Description = description,
+                CategoryId = categories[category].Id,
+                ProductType = type,
+                Price = price,
+                CostPrice = cost,
+                IsPrescriptionOnly = rx,
+                IsPublished = published,
+                ReorderLevel = reorder,
+                CreatedAt = now,
+                UpdatedAt = now,
+            }, stock));
+        }
+
+        const ProductType Medicine = ProductType.Pharmacy;
+        const ProductType Device = ProductType.MedicalEquipment;
+        Add("PCM500", "Paracetamol 500mg Tablet", "Paracetamol", "Generic Pharma", "Pain Relief", Medicine, 4.50m, 2.80m, false, 50, 400, "Relieves mild to moderate pain and reduces fever.");
+        Add("IBU200", "Ibuprofen 200mg Tablet", "Ibuprofen", "Generic Pharma", "Pain Relief", Medicine, 6.00m, 3.50m, false, 50, 30, "Anti-inflammatory pain reliever.");
+        Add("AMX500", "Amoxicillin 500mg Capsule", "Amoxicillin", "Generic Pharma", "Pain Relief", Medicine, 12.00m, 7.50m, true, 40, 120, "Antibiotic. Prescription required.");
+        Add("VITC500", "Vitamin C 500mg Tablet", "Ascorbic acid", "Wellness Labs", "Vitamins & Supplements", Medicine, 5.00m, 3.00m, false, 100, 0, "Daily immune support.");
+        Add("MULTI30", "Multivitamin Tablets (30s)", null, "Wellness Labs", "Vitamins & Supplements", Medicine, 350.00m, 240.00m, false, 10, 25, "Complete daily multivitamin.");
+        Add("ALC500", "Isopropyl Alcohol 70% 500ml", "Isopropyl alcohol", "CleanCare", "First Aid", Medicine, 95.00m, 60.00m, false, 20, 80, "Antiseptic for skin and surfaces.");
+        Add("BAND100", "Adhesive Bandages (100 pcs)", null, "CleanCare", "First Aid", Device, 120.00m, 75.00m, false, 15, 12, "Assorted sizes, breathable.");
+        Add("BPM-D01", "Digital Blood Pressure Monitor", null, "MediTech", "Diagnostic Devices", Device, 1850.00m, 1300.00m, false, 5, 14, "Upper-arm automatic monitor with memory.");
+        Add("THERM-IR", "Infrared Forehead Thermometer", null, "MediTech", "Diagnostic Devices", Device, 950.00m, 640.00m, false, 8, 22, "Non-contact reading in one second.");
+        Add("OXI-F1", "Fingertip Pulse Oximeter", null, "MediTech", "Diagnostic Devices", Device, 1200.00m, 800.00m, false, 5, 3, "SpO2 and pulse rate display.");
+        Add("WC-STD", "Standard Wheelchair", null, "CareMove", "Mobility Aids", Device, 7800.00m, 5600.00m, false, 2, 6, "Foldable steel frame with footrests.");
+        Add("CRUTCH-AL", "Aluminum Crutches (pair)", null, "CareMove", "Mobility Aids", Device, 1450.00m, 980.00m, false, 4, 9, "Adjustable height. Not yet listed.", published: false);
+
+        db.Products.AddRange(catalogue.Select(c => c.Product));
+        db.StockMovements.AddRange(catalogue.Where(c => c.Stock > 0).Select(c => new StockMovement
+        {
+            ProductId = c.Product.Id,
+            QuantityChange = c.Stock,
+            Reason = StockReason.Received,
+            Note = "Demo opening stock",
+            CreatedBy = "Demo data",
+            CreatedAt = now,
+        }));
+
+        Product Find(string sku) => catalogue.Single(c => c.Product.Sku == sku).Product;
+        InquiryItem Line(string sku, int qty) => new()
+        {
+            ProductId = Find(sku).Id,
+            ProductName = Find(sku).Name,
+            Quantity = qty,
+            IsPrescriptionOnly = Find(sku).IsPrescriptionOnly,
+        };
+        db.Inquiries.AddRange(
+            new Inquiry
+            {
+                CustomerName = "Maria Santos", Phone = "0917 123 4567", Email = "maria@example.com",
+                Message = "Is the monitor available for pickup today?", Status = InquiryStatus.New,
+                CreatedAt = now.AddHours(-3), Items = [Line("BPM-D01", 1), Line("THERM-IR", 1)],
+            },
+            new Inquiry
+            {
+                CustomerName = "Juan Dela Cruz", Phone = "0998 765 4321",
+                Message = "I have a prescription for this.", Status = InquiryStatus.Contacted,
+                CreatedAt = now.AddDays(-1), Items = [Line("AMX500", 2)],
+            });
+
+        await db.SaveChangesAsync();
+    }
+}

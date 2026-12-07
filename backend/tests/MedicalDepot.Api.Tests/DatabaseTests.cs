@@ -1,4 +1,4 @@
-using MedicalDepot.Api.Data;
+using MedicalDepot.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 

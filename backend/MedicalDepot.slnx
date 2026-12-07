@@ -3,6 +3,7 @@
     <Project Path="src/MedicalDepot.Api/MedicalDepot.Api.csproj" />
     <Project Path="src/MedicalDepot.Application/MedicalDepot.Application.csproj" />
     <Project Path="src/MedicalDepot.Domain/MedicalDepot.Domain.csproj" />
+    <Project Path="src/MedicalDepot.Infrastructure/MedicalDepot.Infrastructure.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/MedicalDepot.Api.Tests/MedicalDepot.Api.Tests.csproj" />

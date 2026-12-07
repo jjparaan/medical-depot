@@ -1,9 +1,9 @@
-using MedicalDepot.Api.Data;
-using MedicalDepot.Api.Data.Migrations;
-using MedicalDepot.Api.Settings;
 using MedicalDepot.Domain.Catalog;
 using MedicalDepot.Domain.Inquiries;
 using MedicalDepot.Domain.Settings;
+using MedicalDepot.Infrastructure.Persistence;
+using MedicalDepot.Infrastructure.Persistence.Migrations;
+using MedicalDepot.Infrastructure.Seeding;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
