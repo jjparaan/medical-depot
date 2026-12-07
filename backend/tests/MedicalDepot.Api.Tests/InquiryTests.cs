@@ -194,7 +194,7 @@ public class InquiryTests(ApiFactory factory) : IClassFixture<ApiFactory>
     {
         var (_, product) = await ArrangeAsync();
         // The limit is the inquiry_max_per_minute_per_visitor system setting (the config key only seeds its first value).
-        var owner = await factory.ClientAsync(Roles.Owner);
+        var owner = await factory.ClientAsync(Roles.SuperAdmin);
         await using var _ = await SettingsApi.OverrideAsync(owner, SettingNames.InquiryMaxPerMinutePerVisitor, "2");
 
         async Task<HttpStatusCode> SubmitAsync(string ip)

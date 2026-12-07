@@ -100,6 +100,7 @@ app.UseAuthorization();
 app.MapGet("/api/health", () => Results.Ok(new { status = "ok" }));
 app.MapAuth();
 app.MapUsers();
+app.MapRoles();
 app.MapSystemSettings();
 app.MapAdminCatalog();
 app.MapStock();

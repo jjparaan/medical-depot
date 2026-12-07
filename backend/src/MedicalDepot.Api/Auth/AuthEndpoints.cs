@@ -8,9 +8,10 @@ namespace MedicalDepot.Api.Auth;
 
 public record LoginRequest(string Username, string Password);
 
-public record LoginResponse(string AccessToken, DateTimeOffset ExpiresAt, string Id, string Username, string FullName, string[] Roles);
+public record LoginResponse(
+    string AccessToken, DateTimeOffset ExpiresAt, string Id, string Username, string FullName, string[] Roles, string[] Permissions);
 
-public record MeResponse(string Id, string Username, string FullName, string[] Roles);
+public record MeResponse(string Id, string Username, string FullName, string[] Roles, string[] Permissions);
 
 public static class AuthEndpoints
 {
@@ -27,7 +28,8 @@ public static class AuthEndpoints
         return app;
     }
 
-    private static async Task<IResult> Login(LoginRequest request, UserManager<AppUser> users, TokenService tokens)
+    private static async Task<IResult> Login(
+        LoginRequest request, UserManager<AppUser> users, TokenService tokens, PermissionCache permissions)
     {
         var errors = new ValidationErrors();
         if (string.IsNullOrWhiteSpace(request.Username)) errors.Add("username", "Username is required.");
@@ -51,15 +53,21 @@ public static class AuthEndpoints
         await users.ResetAccessFailedCountAsync(user);
         var roles = await users.GetRolesAsync(user);
         var (token, expiresAt) = tokens.Create(user, roles);
-        return Results.Ok(new LoginResponse(token, expiresAt, user.Id, user.UserName!, user.FullName, roles.ToArray()));
+        return Results.Ok(new LoginResponse(
+            token, expiresAt, user.Id, user.UserName!, user.FullName, roles.ToArray(), permissions.For(roles)));
     }
 
-    private static IResult Me(ClaimsPrincipal principal) =>
-        Results.Ok(new MeResponse(
+    // Permissions are judged now from the stored grants (not from the token), so a change shows without signing in again.
+    private static IResult Me(ClaimsPrincipal principal, PermissionCache permissions)
+    {
+        var roles = principal.FindAll("role").Select(c => c.Value).ToArray();
+        return Results.Ok(new MeResponse(
             principal.FindFirstValue("sub")!,
             principal.FindFirstValue("username")!,
             principal.FindFirstValue("name") ?? "",
-            principal.FindAll("role").Select(c => c.Value).ToArray()));
+            roles,
+            permissions.For(roles)));
+    }
 
     private static IResult InvalidCredentials() =>
         Results.Problem(title: "Invalid username or password.", statusCode: StatusCodes.Status401Unauthorized);

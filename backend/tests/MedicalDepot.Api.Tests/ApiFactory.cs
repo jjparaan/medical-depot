@@ -38,6 +38,7 @@ public sealed class TestClientIpStartupFilter : IStartupFilter
 public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
     public const string OwnerUsername = "owner";
+    public const string SuperAdminUsername = "superadmin";
     public const string Password = "Passw0rd!test";
 
     private readonly string _adminConnectionString =
@@ -71,6 +72,8 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
                 ["Jwt:Audience"] = "medical-depot-tests",
                 ["Seed:OwnerUsername"] = OwnerUsername,
                 ["Seed:OwnerPassword"] = Password,
+                ["Seed:SuperAdminUsername"] = SuperAdminUsername,
+                ["Seed:SuperAdminPassword"] = Password,
                 // The test host runs as Development, whose settings enable demo data; tests arrange their own data.
                 ["Seed:DemoData"] = "false",
                 ["RateLimiting:InquiriesPerMinute"] = "1000",
@@ -112,14 +115,19 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
     /// <summary>
     /// Returns a client. With no role it is anonymous; otherwise it is logged in (via the real login endpoint)
-    /// as the seeded owner, or as a freshly created Staff/Investor user.
+    /// as the seeded owner or superadmin, or as a freshly created Staff/Investor user.
     /// </summary>
     public async Task<HttpClient> ClientAsync(string? role = null)
     {
         var client = CreateClient();
         if (role is null) return client;
 
-        var username = role == Roles.Owner ? OwnerUsername : await CreateUserAsync(role);
+        var username = role switch
+        {
+            Roles.Owner => OwnerUsername,
+            Roles.SuperAdmin => SuperAdminUsername,
+            _ => await CreateUserAsync(role),
+        };
         var response = await client.PostJsonAsync("/api/auth/login", new { username, password = Password });
         response.EnsureSuccessStatusCode();
         var login = await response.ReadAsAsync<LoginResponse>();

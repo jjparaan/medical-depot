@@ -16,7 +16,7 @@ public static class UserEndpoints
 
     public static IEndpointRouteBuilder MapUsers(this IEndpointRouteBuilder app)
     {
-        var group = app.MapGroup("/api/admin/users").RequireAuthorization(Policies.OwnerOnly);
+        var group = app.MapGroup("/api/admin/users").RequirePermission(Permissions.Users);
         group.MapGet("/", List);
         group.MapPost("/", Create);
         return app;

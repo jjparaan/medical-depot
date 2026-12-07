@@ -78,9 +78,10 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     }
 
     [Theory]
+    [InlineData(Roles.Owner)]
     [InlineData(Roles.Staff)]
     [InlineData(Roles.Investor)]
-    public async Task Staff_and_investors_are_forbidden(string role)
+    public async Task Owner_staff_and_investors_are_forbidden(string role)
     {
         var client = await factory.ClientAsync(role);
 
@@ -92,9 +93,9 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     }
 
     [Fact]
-    public async Task The_owner_can_list_create_and_update()
+    public async Task The_superadmin_can_list_create_and_update()
     {
-        var owner = await factory.ClientAsync(Roles.Owner);
+        var owner = await factory.ClientAsync(Roles.SuperAdmin);
 
         Assert.Equal(HttpStatusCode.OK, (await owner.GetAsync(SettingsApi.Url)).StatusCode);
         var created = await CreateAsync(owner);
@@ -104,7 +105,7 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task There_is_no_delete_route()
     {
-        var owner = await factory.ClientAsync(Roles.Owner);
+        var owner = await factory.ClientAsync(Roles.SuperAdmin);
         var created = await CreateAsync(owner);
 
         var collection = await owner.DeleteAsync(SettingsApi.Url);
@@ -120,7 +121,7 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task The_list_contains_the_seven_built_ins_with_their_defaults_ordered_by_name()
     {
-        var owner = await factory.ClientAsync(Roles.Owner);
+        var owner = await factory.ClientAsync(Roles.SuperAdmin);
 
         var list = await SettingsApi.ListAsync(owner);
 
@@ -158,7 +159,7 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task Creating_a_setting_returns_201_and_the_new_row()
     {
-        var owner = await factory.ClientAsync(Roles.Owner);
+        var owner = await factory.ClientAsync(Roles.SuperAdmin);
         var name = NewName();
 
         var response = await owner.PostJsonAsync(SettingsApi.Url, new { name = $"  {name}  ", value = "  hello  ", remarks = "  why  " });
@@ -176,7 +177,7 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task Blank_remarks_are_stored_as_null()
     {
-        var owner = await factory.ClientAsync(Roles.Owner);
+        var owner = await factory.ClientAsync(Roles.SuperAdmin);
 
         var created = await CreateAsync(owner, remarks: "   ");
 
@@ -186,7 +187,7 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task A_name_that_differs_only_by_case_is_a_duplicate()
     {
-        var owner = await factory.ClientAsync(Roles.Owner);
+        var owner = await factory.ClientAsync(Roles.SuperAdmin);
         var created = await CreateAsync(owner);
 
         var response = await owner.PostJsonAsync(SettingsApi.Url, new { name = created.Name.ToUpperInvariant(), value = "x" });
@@ -198,7 +199,7 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task A_built_in_name_is_a_duplicate_in_any_case()
     {
-        var owner = await factory.ClientAsync(Roles.Owner);
+        var owner = await factory.ClientAsync(Roles.SuperAdmin);
 
         var response = await owner.PostJsonAsync(SettingsApi.Url, new { name = "INQUIRY_MAX_QUANTITY_PER_LINE", value = "5" });
 
@@ -209,7 +210,7 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task A_name_is_lower_cased_on_create()
     {
-        var owner = await factory.ClientAsync(Roles.Owner);
+        var owner = await factory.ClientAsync(Roles.SuperAdmin);
         var suffix = Guid.NewGuid().ToString("N")[..8];
 
         var response = await owner.PostJsonAsync(SettingsApi.Url, new { name = $"  Shop_Foo_{suffix.ToUpperInvariant()}  ", value = "x" });
@@ -223,7 +224,7 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task A_rejected_name_gets_the_snake_case_hint()
     {
-        var owner = await factory.ClientAsync(Roles.Owner);
+        var owner = await factory.ClientAsync(Roles.SuperAdmin);
 
         var errors = await SettingsApi.ErrorsAsync(await owner.PostJsonAsync(SettingsApi.Url, new { name = "Shop.PageSize2", value = "x" }));
 
@@ -246,7 +247,7 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [InlineData("trailing\nnewline\n")]
     public async Task A_name_that_does_not_match_the_pattern_is_rejected(string name)
     {
-        var owner = await factory.ClientAsync(Roles.Owner);
+        var owner = await factory.ClientAsync(Roles.SuperAdmin);
 
         var response = await owner.PostJsonAsync(SettingsApi.Url, new { name, value = "x" });
 
@@ -262,7 +263,7 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [InlineData("MixedCase_Name")]
     public async Task Valid_names_are_accepted(string name)
     {
-        var owner = await factory.ClientAsync(Roles.Owner);
+        var owner = await factory.ClientAsync(Roles.SuperAdmin);
         var unique = $"{name}_{Guid.NewGuid():N}"[..(name.Length + 9)];
 
         var response = await owner.PostJsonAsync(SettingsApi.Url, new { name = unique, value = "x" });
@@ -273,7 +274,7 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task Name_value_and_remarks_have_length_limits_and_the_value_is_required()
     {
-        var owner = await factory.ClientAsync(Roles.Owner);
+        var owner = await factory.ClientAsync(Roles.SuperAdmin);
 
         var longName = await SettingsApi.ErrorsAsync(await owner.PostJsonAsync(SettingsApi.Url, new { name = new string('a', 101), value = "x" }));
         var longValue = await SettingsApi.ErrorsAsync(await owner.PostJsonAsync(SettingsApi.Url, new { name = NewName(), value = new string('v', 501) }));
@@ -295,7 +296,7 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task All_field_errors_are_reported_together()
     {
-        var owner = await factory.ClientAsync(Roles.Owner);
+        var owner = await factory.ClientAsync(Roles.SuperAdmin);
 
         var errors = await SettingsApi.ErrorsAsync(await owner.PostJsonAsync(SettingsApi.Url, new { name = "bad name", value = "", remarks = new string('r', 501) }));
 
@@ -307,7 +308,7 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task A_bulk_update_changes_value_and_remarks_and_returns_the_full_list()
     {
-        var owner = await factory.ClientAsync(Roles.Owner);
+        var owner = await factory.ClientAsync(Roles.SuperAdmin);
         var a = await CreateAsync(owner, value: "a1", remarks: "ra");
         var b = await CreateAsync(owner, value: "b1");
 
@@ -328,7 +329,7 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task Clearing_the_remarks_stores_null()
     {
-        var owner = await factory.ClientAsync(Roles.Owner);
+        var owner = await factory.ClientAsync(Roles.SuperAdmin);
         var a = await CreateAsync(owner, remarks: "something");
 
         var list = await (await SettingsApi.PutAsync(owner, SettingsApi.Item(a.Id, a.Value, ""))).ReadAsAsync<List<SystemSettingDto>>();
@@ -341,7 +342,7 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     {
         var clock = new MutableClock(new DateTimeOffset(DateTime.UtcNow.Ticks / TimeSpan.TicksPerSecond * TimeSpan.TicksPerSecond, TimeSpan.Zero));
         using var host = factory.WithWebHostBuilder(b => b.ConfigureServices(s => s.AddSingleton<TimeProvider>(clock)));
-        var owner = await OwnerOnAsync(host);
+        var owner = await SuperAdminOnAsync(host);
         var valueChanged = await CreateAsync(owner, value: "1", remarks: "r");
         var remarksChanged = await CreateAsync(owner, value: "1", remarks: "r");
         var untouched = await CreateAsync(owner, value: "1", remarks: "r");
@@ -367,7 +368,7 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task One_invalid_row_saves_nothing()
     {
-        var owner = await factory.ClientAsync(Roles.Owner);
+        var owner = await factory.ClientAsync(Roles.SuperAdmin);
         var good = await CreateAsync(owner, value: "keep", remarks: "keep");
         var bad = await CreateAsync(owner, value: "keep2");
         var before = await SettingsApi.GetAsync(owner, good.Name);
@@ -388,7 +389,7 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task Errors_are_keyed_by_the_index_in_the_request_array()
     {
-        var owner = await factory.ClientAsync(Roles.Owner);
+        var owner = await factory.ClientAsync(Roles.SuperAdmin);
         var a = await CreateAsync(owner);
         var b = await CreateAsync(owner);
         var c = await CreateAsync(owner);
@@ -413,7 +414,7 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [InlineData("1,5")]
     public async Task A_built_in_whole_number_setting_rejects_out_of_range_and_non_integer_values(string value)
     {
-        var owner = await factory.ClientAsync(Roles.Owner);
+        var owner = await factory.ClientAsync(Roles.SuperAdmin);
         var setting = await SettingsApi.GetAsync(owner, SettingNames.InquiryMaxQuantityPerLine);
 
         var errors = await SettingsApi.ErrorsAsync(await SettingsApi.PutAsync(owner, SettingsApi.Item(setting.Id, value)));
@@ -425,7 +426,7 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task A_built_in_message_states_its_own_range()
     {
-        var owner = await factory.ClientAsync(Roles.Owner);
+        var owner = await factory.ClientAsync(Roles.SuperAdmin);
         var perMinute = await SettingsApi.GetAsync(owner, SettingNames.InquiryMaxPerMinutePerVisitor);
 
         var errors = await SettingsApi.ErrorsAsync(await SettingsApi.PutAsync(owner, SettingsApi.Item(perMinute.Id, "1001")));
@@ -440,7 +441,7 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [InlineData("1,000")]
     public async Task A_built_in_decimal_setting_rejects_out_of_range_and_unparsable_values(string value)
     {
-        var owner = await factory.ClientAsync(Roles.Owner);
+        var owner = await factory.ClientAsync(Roles.SuperAdmin);
         var setting = await SettingsApi.GetAsync(owner, SettingNames.ProductMaxRetailPrice);
 
         var errors = await SettingsApi.ErrorsAsync(await SettingsApi.PutAsync(owner, SettingsApi.Item(setting.Id, value)));
@@ -451,7 +452,7 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task Built_in_values_are_stored_in_canonical_form()
     {
-        var owner = await factory.ClientAsync(Roles.Owner);
+        var owner = await factory.ClientAsync(Roles.SuperAdmin);
         await using var whole = await SettingsApi.OverrideAsync(owner, SettingNames.DashboardLowStockListSize, "007");
         await using var price = await SettingsApi.OverrideAsync(owner, SettingNames.ProductMaxRetailPrice, "2500.50");
 
@@ -462,7 +463,7 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task Custom_settings_accept_any_text()
     {
-        var owner = await factory.ClientAsync(Roles.Owner);
+        var owner = await factory.ClientAsync(Roles.SuperAdmin);
         var setting = await CreateAsync(owner, value: "1");
 
         var response = await SettingsApi.PutAsync(owner, SettingsApi.Item(setting.Id, "not a number, 0, -5, or anything"));
@@ -473,7 +474,7 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task An_unknown_or_missing_id_is_reported_on_that_item()
     {
-        var owner = await factory.ClientAsync(Roles.Owner);
+        var owner = await factory.ClientAsync(Roles.SuperAdmin);
         var known = await CreateAsync(owner);
 
         var unknown = await SettingsApi.ErrorsAsync(await SettingsApi.PutAsync(owner, SettingsApi.Item(Guid.NewGuid(), "x")));
@@ -493,7 +494,7 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task A_malformed_id_is_reported_on_that_item_not_as_a_whole_request_failure()
     {
-        var owner = await factory.ClientAsync(Roles.Owner);
+        var owner = await factory.ClientAsync(Roles.SuperAdmin);
         var known = await CreateAsync(owner, value: "keep");
 
         var response = await owner.PutAsync(SettingsApi.Url, new StringContent(
@@ -508,7 +509,7 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task A_leftover_custom_row_named_like_a_retired_built_in_is_just_a_custom_setting()
     {
-        var owner = await factory.ClientAsync(Roles.Owner);
+        var owner = await factory.ClientAsync(Roles.SuperAdmin);
         // "Catalog.DefaultPageSize" was a built-in before it was split into shop_page_size and admin_products_page_size. Such a row
         // cannot be created through the API any more (dotted names are rejected), so it is inserted the way the old build left it.
         var staleId = Guid.NewGuid();
@@ -535,7 +536,7 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     {
         var cache = new FlakyCache();
         using var host = factory.WithWebHostBuilder(b => b.ConfigureServices(s => s.AddSingleton<SystemSettingsCache>(cache)));
-        var owner = await OwnerOnAsync(host);
+        var owner = await SuperAdminOnAsync(host);
         var existing = await CreateAsync(owner, value: "before");
         cache.FailRefresh = true;
 
@@ -551,7 +552,7 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task Duplicate_ids_are_rejected_on_the_repeat()
     {
-        var owner = await factory.ClientAsync(Roles.Owner);
+        var owner = await factory.ClientAsync(Roles.SuperAdmin);
         var a = await CreateAsync(owner, value: "keep");
 
         var errors = await SettingsApi.ErrorsAsync(await SettingsApi.PutAsync(owner,
@@ -565,7 +566,7 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task Empty_or_missing_items_is_an_items_error()
     {
-        var owner = await factory.ClientAsync(Roles.Owner);
+        var owner = await factory.ClientAsync(Roles.SuperAdmin);
 
         var empty = await SettingsApi.ErrorsAsync(await owner.PutJsonAsync(SettingsApi.Url, new { items = Array.Empty<object>() }));
         var missing = await SettingsApi.ErrorsAsync(await owner.PutJsonAsync(SettingsApi.Url, new { }));
@@ -579,7 +580,7 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task The_name_cannot_be_changed_through_a_bulk_update()
     {
-        var owner = await factory.ClientAsync(Roles.Owner);
+        var owner = await factory.ClientAsync(Roles.SuperAdmin);
         var a = await CreateAsync(owner);
 
         var list = await (await owner.PutJsonAsync(SettingsApi.Url, new { items = new[] { new { id = a.Id, name = "Renamed", value = "v2" } } }))
@@ -595,7 +596,7 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task Seeding_again_does_not_overwrite_an_edited_value_but_restores_a_missing_built_in()
     {
-        var owner = await factory.ClientAsync(Roles.Owner);
+        var owner = await factory.ClientAsync(Roles.SuperAdmin);
         var setting = await SettingsApi.GetAsync(owner, SettingNames.StockHistoryRows);
         await using var edited = await SettingsApi.OverrideAsync(owner, SettingNames.StockHistoryRows, "50");
         var config = factory.Services.GetRequiredService<IConfiguration>();
@@ -624,10 +625,10 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
         await SystemSettingsSeeder.SeedAsync(scope.ServiceProvider, config);
     }
 
-    internal static async Task<HttpClient> OwnerOnAsync(WebApplicationFactory<Program> host)
+    internal static async Task<HttpClient> SuperAdminOnAsync(WebApplicationFactory<Program> host)
     {
         var client = host.CreateClient();
-        var response = await client.PostJsonAsync("/api/auth/login", new { username = ApiFactory.OwnerUsername, password = ApiFactory.Password });
+        var response = await client.PostJsonAsync("/api/auth/login", new { username = ApiFactory.SuperAdminUsername, password = ApiFactory.Password });
         response.EnsureSuccessStatusCode();
         var login = await response.ReadAsAsync<LoginResponse>();
         client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", login.AccessToken);
@@ -658,7 +659,7 @@ public class SystemSettingsSeederConfigTests(ApiFactory factory) : IClassFixture
     public async Task The_configured_inquiry_rate_limit_only_supplies_the_initial_value()
     {
         // ApiFactory configures RateLimiting:InquiriesPerMinute=1000, which became the seeded value.
-        var owner = await factory.ClientAsync(Roles.Owner);
+        var owner = await factory.ClientAsync(Roles.SuperAdmin);
         Assert.Equal("1000", (await SettingsApi.GetAsync(owner, SettingNames.InquiryMaxPerMinutePerVisitor)).Value);
 
         // A different configured value does not overwrite it on the next start...
@@ -731,7 +732,7 @@ public class SystemSettingsCacheTests(ApiFactory factory) : IClassFixture<ApiFac
     [Fact]
     public async Task The_cache_is_refreshed_after_every_write()
     {
-        var owner = await factory.ClientAsync(Roles.Owner);
+        var owner = await factory.ClientAsync(Roles.SuperAdmin);
         var cache = factory.Services.GetRequiredService<SystemSettingsCache>();
         var before = cache.GetInt(SettingNames.StockHistoryRows);
 

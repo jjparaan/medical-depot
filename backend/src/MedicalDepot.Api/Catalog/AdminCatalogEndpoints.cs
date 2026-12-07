@@ -51,7 +51,7 @@ public static class AdminCatalogEndpoints
 {
     public static IEndpointRouteBuilder MapAdminCatalog(this IEndpointRouteBuilder app)
     {
-        var group = app.MapGroup("/api/admin").RequireAuthorization(Policies.StaffAccess);
+        var group = app.MapGroup("/api/admin").RequirePermission(Permissions.Products);
         group.MapGet("/categories", ListCategories);
         group.MapPost("/categories", CreateCategory);
         group.MapGet("/products", ListProducts);

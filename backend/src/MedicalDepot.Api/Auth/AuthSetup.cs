@@ -1,6 +1,7 @@
 using System.Text;
 using MedicalDepot.Api.Data;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
@@ -48,10 +49,16 @@ public static class AuthSetup
                 };
             });
 
-        services.AddAuthorizationBuilder()
-            .AddPolicy(Policies.StaffAccess, p => p.RequireRole(Roles.Owner, Roles.Staff))
-            .AddPolicy(Policies.FinancialsAccess, p => p.RequireRole(Roles.Owner, Roles.Investor))
-            .AddPolicy(Policies.OwnerOnly, p => p.RequireRole(Roles.Owner));
+        // One policy per permission; whether a caller holds it is decided live by PermissionHandler from the cache.
+        services.AddSingleton<PermissionCache>();
+        services.AddSingleton<IAuthorizationHandler, PermissionHandler>();
+        services.AddAuthorization(options =>
+        {
+            foreach (var permission in Permissions.All)
+                options.AddPolicy(Permissions.PolicyName(permission.Key), p => p
+                    .RequireAuthenticatedUser()
+                    .AddRequirements(new PermissionRequirement(permission.Key)));
+        });
 
         return services;
     }

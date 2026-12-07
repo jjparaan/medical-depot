@@ -1,0 +1,375 @@
+using System.Net;
+using MedicalDepot.Api.Auth;
+using MedicalDepot.Api.Data;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace MedicalDepot.Api.Tests;
+
+/// <summary>Shared helpers for the roles tests.</summary>
+internal static class RolesApi
+{
+    public const string Url = "/api/admin/roles";
+
+    public static readonly string[] AllKeys = ["dashboard", "products", "inquiries", "users", "system_config", "roles"];
+
+    public static async Task<RolesResponse> GetAsync(HttpClient superAdmin) =>
+        await (await superAdmin.GetAsync(Url)).ReadAsAsync<RolesResponse>();
+
+    public static Task<HttpResponseMessage> PutAsync(HttpClient client, params object[] roles) =>
+        client.PutJsonAsync(Url, new { roles });
+
+    public static object Item(string name, params string[] permissions) => new { name, permissions };
+
+    public static string[] Of(RolesResponse response, string role) =>
+        response.Roles.Single(r => r.Name == role).Permissions;
+
+    /// <summary>Replaces one role's grants through the API (asserting success).</summary>
+    public static async Task SetAsync(HttpClient superAdmin, string role, params string[] permissions) =>
+        Assert.Equal(HttpStatusCode.OK, (await PutAsync(superAdmin, Item(role, permissions))).StatusCode);
+}
+
+/// <summary>
+/// The roles API. Each test that changes grants puts them back, because the class shares one host and database.
+/// </summary>
+public class RolesTests(ApiFactory factory) : IClassFixture<ApiFactory>
+{
+    private static readonly string[] OwnerDefaults = ["dashboard", "products", "inquiries", "users"];
+    private static readonly string[] StaffDefaults = ["products", "inquiries"];
+    private static readonly string[] InvestorDefaults = ["dashboard"];
+
+    // ---- authorization ----
+
+    [Fact]
+    public async Task Anonymous_requests_are_unauthorized()
+    {
+        var client = factory.CreateClient();
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(RolesApi.Url)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await RolesApi.PutAsync(client, RolesApi.Item("Staff"))).StatusCode);
+    }
+
+    [Theory]
+    [InlineData(Roles.Owner)]
+    [InlineData(Roles.Staff)]
+    [InlineData(Roles.Investor)]
+    public async Task Everyone_but_the_superadmin_is_forbidden_by_default(string role)
+    {
+        var client = await factory.ClientAsync(role);
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(RolesApi.Url)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await RolesApi.PutAsync(client, RolesApi.Item("Staff", "products"))).StatusCode);
+    }
+
+    [Fact]
+    public async Task There_are_no_create_or_delete_routes()
+    {
+        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
+
+        var post = await superAdmin.PostJsonAsync(RolesApi.Url, new { name = "Auditor" });
+        var delete = await superAdmin.DeleteAsync($"{RolesApi.Url}/Staff");
+
+        Assert.Contains(post.StatusCode, new[] { HttpStatusCode.NotFound, HttpStatusCode.MethodNotAllowed });
+        Assert.Contains(delete.StatusCode, new[] { HttpStatusCode.NotFound, HttpStatusCode.MethodNotAllowed });
+    }
+
+    // ---- list ----
+
+    [Fact]
+    public async Task List_returns_the_registry_and_the_four_roles_in_order()
+    {
+        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
+
+        var response = await RolesApi.GetAsync(superAdmin);
+
+        Assert.Equal(RolesApi.AllKeys, response.Permissions.Select(p => p.Key));
+        Assert.Equal(
+            ["Dashboard", "Products", "Inquiries", "Users", "System Config", "Roles"],
+            response.Permissions.Select(p => p.Label));
+        Assert.All(response.Permissions, p => Assert.False(string.IsNullOrWhiteSpace(p.Description)));
+        Assert.Equal([Roles.SuperAdmin, Roles.Owner, Roles.Staff, Roles.Investor], response.Roles.Select(r => r.Name));
+        Assert.Equal([true, false, false, false], response.Roles.Select(r => r.Locked));
+        Assert.Equal(RolesApi.AllKeys, RolesApi.Of(response, Roles.SuperAdmin));
+        Assert.Equal(OwnerDefaults, RolesApi.Of(response, Roles.Owner));
+        Assert.Equal(StaffDefaults, RolesApi.Of(response, Roles.Staff));
+        Assert.Equal(InvestorDefaults, RolesApi.Of(response, Roles.Investor));
+    }
+
+    [Fact]
+    public async Task List_counts_the_users_in_each_role()
+    {
+        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
+        var before = await RolesApi.GetAsync(superAdmin);
+        await factory.CreateUserAsync(Roles.Staff);
+        await factory.CreateUserAsync(Roles.Staff);
+
+        var after = await RolesApi.GetAsync(superAdmin);
+
+        Assert.Equal(1, after.Roles.Single(r => r.Name == Roles.SuperAdmin).UserCount);
+        Assert.Equal(1, after.Roles.Single(r => r.Name == Roles.Owner).UserCount);
+        Assert.Equal(before.Roles.Single(r => r.Name == Roles.Staff).UserCount + 2, after.Roles.Single(r => r.Name == Roles.Staff).UserCount);
+    }
+
+    // ---- save ----
+
+    [Fact]
+    public async Task Save_replaces_the_listed_roles_only_and_returns_the_new_matrix()
+    {
+        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
+        try
+        {
+            var response = await RolesApi.PutAsync(superAdmin,
+                RolesApi.Item("Staff", "dashboard", "products"),
+                RolesApi.Item("Investor", "dashboard", "inquiries"));
+
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var saved = await response.ReadAsAsync<RolesResponse>();
+            Assert.Equal(["dashboard", "products"], RolesApi.Of(saved, Roles.Staff));
+            Assert.Equal(["dashboard", "inquiries"], RolesApi.Of(saved, Roles.Investor));
+            Assert.Equal(OwnerDefaults, RolesApi.Of(saved, Roles.Owner)); // not listed, not touched
+            Assert.Equal(RolesApi.AllKeys, RolesApi.Of(saved, Roles.SuperAdmin));
+            Assert.Equal(RolesApi.Of(saved, Roles.Staff), RolesApi.Of(await RolesApi.GetAsync(superAdmin), Roles.Staff));
+        }
+        finally
+        {
+            await RolesApi.SetAsync(superAdmin, Roles.Staff, "products", "inquiries");
+            await RolesApi.SetAsync(superAdmin, Roles.Investor, "dashboard");
+        }
+    }
+
+    [Fact]
+    public async Task Duplicate_permission_keys_are_stored_once_and_the_order_follows_the_registry()
+    {
+        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
+        try
+        {
+            var response = await RolesApi.PutAsync(superAdmin, RolesApi.Item("Staff", "inquiries", "products", "inquiries", "PRODUCTS"));
+
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Equal(["products", "inquiries"], RolesApi.Of(await response.ReadAsAsync<RolesResponse>(), Roles.Staff));
+            Assert.Equal(2, await factory.WithDbAsync(db => db.RolePermissions.CountAsync(r => r.RoleName == Roles.Staff)));
+        }
+        finally
+        {
+            await RolesApi.SetAsync(superAdmin, Roles.Staff, "products", "inquiries");
+        }
+    }
+
+    [Fact]
+    public async Task A_role_can_be_emptied_and_then_has_no_access()
+    {
+        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
+        var staff = await factory.ClientAsync(Roles.Staff);
+        try
+        {
+            var response = await RolesApi.PutAsync(superAdmin, RolesApi.Item("Staff"));
+
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Empty(RolesApi.Of(await response.ReadAsAsync<RolesResponse>(), Roles.Staff));
+            Assert.Equal(HttpStatusCode.Forbidden, (await staff.GetAsync("/api/admin/products")).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await staff.GetAsync("/api/admin/inquiries")).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await staff.GetAsync("/api/auth/me")).StatusCode); // still signed in, just no modules
+        }
+        finally
+        {
+            await RolesApi.SetAsync(superAdmin, Roles.Staff, "products", "inquiries");
+        }
+    }
+
+    [Fact]
+    public async Task Role_names_are_matched_case_insensitively()
+    {
+        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
+
+        var response = await RolesApi.PutAsync(superAdmin, RolesApi.Item(" staff ", "products", "inquiries"));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    // ---- live effect ----
+
+    [Fact]
+    public async Task A_grant_change_takes_effect_immediately_without_signing_in_again()
+    {
+        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
+        var staff = await factory.ClientAsync(Roles.Staff); // the token is issued once, before any change
+        Assert.Equal(HttpStatusCode.Forbidden, (await staff.GetAsync("/api/admin/users")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await staff.GetAsync("/api/admin/products")).StatusCode);
+        try
+        {
+            await RolesApi.SetAsync(superAdmin, Roles.Staff, "products", "inquiries", "users");
+            Assert.Equal(HttpStatusCode.OK, (await staff.GetAsync("/api/admin/users")).StatusCode);
+
+            await RolesApi.SetAsync(superAdmin, Roles.Staff, "inquiries", "users");
+            Assert.Equal(HttpStatusCode.Forbidden, (await staff.GetAsync("/api/admin/products")).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await staff.GetAsync("/api/admin/categories")).StatusCode);
+            var me = await (await staff.GetAsync("/api/auth/me")).ReadAsAsync<MeResponse>();
+            Assert.Equal(["inquiries", "users"], me.Permissions);
+        }
+        finally
+        {
+            await RolesApi.SetAsync(superAdmin, Roles.Staff, "products", "inquiries");
+        }
+
+        Assert.Equal(HttpStatusCode.OK, (await staff.GetAsync("/api/admin/products")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await staff.GetAsync("/api/admin/users")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Granting_the_roles_module_lets_that_role_manage_roles_but_never_the_superadmin_row()
+    {
+        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
+        var owner = await factory.ClientAsync(Roles.Owner);
+        try
+        {
+            await RolesApi.SetAsync(superAdmin, Roles.Owner, "dashboard", "products", "inquiries", "users", "roles");
+
+            Assert.Equal(HttpStatusCode.OK, (await owner.GetAsync(RolesApi.Url)).StatusCode);
+            var errors = await SettingsApi.ErrorsAsync(await RolesApi.PutAsync(owner, RolesApi.Item("SuperAdmin")));
+            Assert.Contains("roles[0].name", errors.Keys);
+        }
+        finally
+        {
+            await RolesApi.SetAsync(superAdmin, Roles.Owner, "dashboard", "products", "inquiries", "users");
+        }
+        Assert.Equal(HttpStatusCode.Forbidden, (await owner.GetAsync(RolesApi.Url)).StatusCode);
+    }
+
+    // ---- SuperAdmin is locked ----
+
+    [Fact]
+    public async Task The_superadmin_cannot_be_edited()
+    {
+        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
+
+        var response = await RolesApi.PutAsync(superAdmin,
+            RolesApi.Item("Staff", "products", "inquiries"),
+            RolesApi.Item("SuperAdmin"));
+
+        var errors = await SettingsApi.ErrorsAsync(response);
+        Assert.Equal(["roles[1].name"], errors.Keys);
+        var after = await RolesApi.GetAsync(superAdmin);
+        Assert.True(after.Roles.Single(r => r.Name == Roles.SuperAdmin).Locked);
+        Assert.Equal(RolesApi.AllKeys, RolesApi.Of(after, Roles.SuperAdmin));
+        Assert.Equal(0, await factory.WithDbAsync(db => db.RolePermissions.CountAsync(r => r.RoleName == Roles.SuperAdmin)));
+    }
+
+    // ---- validation ----
+
+    [Fact]
+    public async Task One_bad_item_saves_nothing()
+    {
+        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
+        var before = await RolesApi.GetAsync(superAdmin);
+
+        var response = await RolesApi.PutAsync(superAdmin,
+            RolesApi.Item("Staff", "dashboard"),
+            RolesApi.Item("Investor", "products", "not_a_module"));
+
+        var errors = await SettingsApi.ErrorsAsync(response);
+        Assert.Equal(["roles[1].permissions"], errors.Keys);
+        Assert.Contains("not_a_module", errors["roles[1].permissions"].Single());
+        var after = await RolesApi.GetAsync(superAdmin);
+        Assert.Equal(RolesApi.Of(before, Roles.Staff), RolesApi.Of(after, Roles.Staff));
+        Assert.Equal(RolesApi.Of(before, Roles.Investor), RolesApi.Of(after, Roles.Investor));
+    }
+
+    [Fact]
+    public async Task Unknown_and_blank_roles_are_reported_on_that_item()
+    {
+        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
+
+        var errors = await SettingsApi.ErrorsAsync(await RolesApi.PutAsync(superAdmin,
+            RolesApi.Item("Auditor", "products"),
+            RolesApi.Item("Staff", "products"),
+            RolesApi.Item("  ", "products"),
+            null!));
+
+        Assert.Equal(["roles[0].name", "roles[2].name", "roles[3].name"], errors.Keys);
+    }
+
+    [Fact]
+    public async Task A_role_listed_twice_is_an_error_on_the_repeat()
+    {
+        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
+
+        var errors = await SettingsApi.ErrorsAsync(await RolesApi.PutAsync(superAdmin,
+            RolesApi.Item("Staff", "products"),
+            RolesApi.Item("Staff", "inquiries"),
+            RolesApi.Item("staff")));
+
+        Assert.Equal(["roles[1].name", "roles[2].name"], errors.Keys);
+        Assert.Equal(StaffDefaults, RolesApi.Of(await RolesApi.GetAsync(superAdmin), Roles.Staff));
+    }
+
+    [Fact]
+    public async Task Missing_or_empty_roles_is_an_error()
+    {
+        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
+
+        var empty = await SettingsApi.ErrorsAsync(await superAdmin.PutJsonAsync(RolesApi.Url, new { roles = Array.Empty<object>() }));
+        var missing = await SettingsApi.ErrorsAsync(await superAdmin.PutJsonAsync(RolesApi.Url, new { }));
+        var nothing = await SettingsApi.ErrorsAsync(await superAdmin.PutJsonAsync(RolesApi.Url, new { roles = (object?)null }));
+
+        Assert.Equal(["roles"], empty.Keys);
+        Assert.Equal(["roles"], missing.Keys);
+        Assert.Equal(["roles"], nothing.Keys);
+    }
+
+    [Fact]
+    public async Task Null_permissions_is_an_error_but_an_empty_list_is_allowed()
+    {
+        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
+
+        var errors = await SettingsApi.ErrorsAsync(await superAdmin.PutJsonAsync(RolesApi.Url,
+            new { roles = new[] { new { name = "Staff", permissions = (string[]?)null } } }));
+
+        Assert.Equal(["roles[0].permissions"], errors.Keys);
+        Assert.Equal(StaffDefaults, RolesApi.Of(await RolesApi.GetAsync(superAdmin), Roles.Staff));
+    }
+
+    [Fact]
+    public async Task Binding_failures_are_reported_as_validation_problems_not_server_errors()
+    {
+        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
+
+        var response = await superAdmin.PutJsonAsync(RolesApi.Url, new { roles = "Staff" });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    // ---- cache refresh failure ----
+
+    [Fact]
+    public async Task A_failed_cache_refresh_after_a_committed_write_does_not_fail_the_request()
+    {
+        var cache = new FlakyPermissionCache();
+        using var host = factory.WithWebHostBuilder(b => b.ConfigureServices(s => s.AddSingleton<PermissionCache>(cache)));
+        var superAdmin = await SystemSettingsTests.SuperAdminOnAsync(host);
+        try
+        {
+            cache.FailRefresh = true;
+
+            var response = await RolesApi.PutAsync(superAdmin, RolesApi.Item("Investor", "dashboard", "inquiries"));
+
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            cache.FailRefresh = false;
+            Assert.Equal(["dashboard", "inquiries"], RolesApi.Of(await RolesApi.GetAsync(superAdmin), Roles.Investor)); // really committed
+        }
+        finally
+        {
+            cache.FailRefresh = false;
+            await RolesApi.SetAsync(superAdmin, Roles.Investor, "dashboard");
+        }
+    }
+}
+
+/// <summary>A cache whose refresh can be made to throw, to prove a committed write still succeeds.</summary>
+internal sealed class FlakyPermissionCache : PermissionCache
+{
+    public bool FailRefresh { get; set; }
+
+    public override Task RefreshAsync(AppDbContext db, CancellationToken cancellationToken = default) =>
+        FailRefresh ? throw new InvalidOperationException("refresh failed") : base.RefreshAsync(db, cancellationToken);
+}

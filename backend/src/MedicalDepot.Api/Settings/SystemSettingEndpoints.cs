@@ -28,7 +28,7 @@ public static partial class SystemSettingEndpoints
     // There is deliberately no DELETE route: settings can be edited but never removed.
     public static IEndpointRouteBuilder MapSystemSettings(this IEndpointRouteBuilder app)
     {
-        var group = app.MapGroup("/api/admin/settings").RequireAuthorization(Policies.OwnerOnly);
+        var group = app.MapGroup("/api/admin/settings").RequirePermission(Permissions.SystemConfig);
         group.MapGet("/", List);
         group.MapPost("/", Create);
         group.MapPut("/", Update);

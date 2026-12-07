@@ -17,7 +17,7 @@ public static class StockEndpoints
     public static IEndpointRouteBuilder MapStock(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/admin/products/{productId:guid}/stock-movements")
-            .RequireAuthorization(Policies.StaffAccess);
+            .RequirePermission(Permissions.Products);
         group.MapGet("/", List);
         group.MapPost("/", Record);
         return app;

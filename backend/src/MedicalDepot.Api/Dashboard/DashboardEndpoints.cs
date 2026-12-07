@@ -23,7 +23,7 @@ public static class DashboardEndpoints
 {
     public static IEndpointRouteBuilder MapDashboard(this IEndpointRouteBuilder app)
     {
-        app.MapGet("/api/admin/dashboard/summary", Summary).RequireAuthorization(Policies.FinancialsAccess);
+        app.MapGet("/api/admin/dashboard/summary", Summary).RequirePermission(Permissions.Dashboard);
         return app;
     }
 

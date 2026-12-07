@@ -110,7 +110,7 @@ public class SettingsRenameMigrationTests
             .Select(s => new Row(s.Id, s.Name, s.NormalizedName, s.Value, s.Remarks, s.ModifiedOn))
             .ToListAsync();
 
-    private sealed class ScratchDatabase : IAsyncDisposable
+    internal sealed class ScratchDatabase : IAsyncDisposable
     {
         private readonly string _admin;
         private readonly string _database;

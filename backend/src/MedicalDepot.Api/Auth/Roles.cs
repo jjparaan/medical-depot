@@ -2,16 +2,11 @@ namespace MedicalDepot.Api.Auth;
 
 public static class Roles
 {
+    public const string SuperAdmin = "SuperAdmin";
     public const string Owner = "Owner";
     public const string Staff = "Staff";
     public const string Investor = "Investor";
 
-    public static readonly string[] All = [Owner, Staff, Investor];
-}
-
-public static class Policies
-{
-    public const string StaffAccess = "StaffAccess";           // Owner + Staff
-    public const string FinancialsAccess = "FinancialsAccess"; // Owner + Investor
-    public const string OwnerOnly = "OwnerOnly";
+    /// <summary>Every role, in the order the Roles screen lists them.</summary>
+    public static readonly string[] All = [SuperAdmin, Owner, Staff, Investor];
 }

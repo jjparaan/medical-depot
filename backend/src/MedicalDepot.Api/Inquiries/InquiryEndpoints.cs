@@ -35,7 +35,7 @@ public static class InquiryEndpoints
     {
         app.MapPost("/api/inquiries", Create).AllowAnonymous().RequireRateLimiting(RateLimitPolicy);
 
-        var admin = app.MapGroup("/api/admin/inquiries").RequireAuthorization(Policies.StaffAccess);
+        var admin = app.MapGroup("/api/admin/inquiries").RequirePermission(Permissions.Inquiries);
         admin.MapGet("/", List);
         admin.MapPut("/{id:guid}/status", UpdateStatus);
         return app;

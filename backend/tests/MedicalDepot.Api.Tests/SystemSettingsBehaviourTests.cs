@@ -17,7 +17,7 @@ public class SystemSettingsBehaviourTests(ApiFactory factory) : IClassFixture<Ap
 {
     private async Task<(HttpClient Owner, HttpClient Staff, CategoryDto Category)> ArrangeAsync()
     {
-        var owner = await factory.ClientAsync(Roles.Owner);
+        var owner = await factory.ClientAsync(Roles.SuperAdmin);
         var staff = await factory.ClientAsync(Roles.Staff);
         return (owner, staff, await TestData.CreateCategoryAsync(staff));
     }
@@ -251,7 +251,7 @@ public class SystemSettingsDashboardTests(ApiFactory factory) : IClassFixture<Ap
     [Fact]
     public async Task Dashboard_LowStockListSize_caps_the_list_but_not_the_count_and_defaults_to_ten()
     {
-        var owner = await factory.ClientAsync(Roles.Owner);
+        var owner = await factory.ClientAsync(Roles.SuperAdmin);
         var staff = await factory.ClientAsync(Roles.Staff);
         var category = await TestData.CreateCategoryAsync(staff);
         async Task<DashboardSummary> SummaryAsync() =>

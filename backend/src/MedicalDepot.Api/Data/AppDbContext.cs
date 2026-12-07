@@ -1,3 +1,4 @@
+using MedicalDepot.Api.Auth;
 using MedicalDepot.Api.Catalog;
 using MedicalDepot.Api.Inquiries;
 using MedicalDepot.Api.Inventory;
@@ -14,6 +15,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public DbSet<StockMovement> StockMovements => Set<StockMovement>();
     public DbSet<Inquiry> Inquiries => Set<Inquiry>();
     public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();
+    public DbSet<RolePermission> RolePermissions => Set<RolePermission>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -73,6 +75,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             e.Property(s => s.Value).HasMaxLength(500).IsRequired();
             e.Property(s => s.Remarks).HasMaxLength(500);
             e.HasIndex(s => s.NormalizedName).IsUnique();
+        });
+
+        builder.Entity<RolePermission>(e =>
+        {
+            e.HasKey(r => new { r.RoleName, r.Permission });
+            e.Property(r => r.RoleName).HasMaxLength(256).IsRequired();
+            e.Property(r => r.Permission).HasMaxLength(100).IsRequired();
         });
 
         builder.Entity<InquiryItem>(e =>
