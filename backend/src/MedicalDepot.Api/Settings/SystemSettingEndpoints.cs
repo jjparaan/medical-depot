@@ -11,7 +11,8 @@ public record SystemSettingDto(Guid Id, string Name, string Value, string? Remar
 
 public record CreateSettingRequest(string? Name, string? Value, string? Remarks);
 
-public record UpdateSettingItem(Guid? Id, string? Value, string? Remarks);
+// The id is text so a malformed one is reported on that item (items[i].id) instead of failing the whole request.
+public record UpdateSettingItem(string? Id, string? Value, string? Remarks);
 
 public record UpdateSettingsRequest(List<UpdateSettingItem?>? Items);
 
@@ -37,7 +38,8 @@ public static partial class SystemSettingEndpoints
     private static async Task<IResult> List(AppDbContext db) => Results.Ok(await LoadAllAsync(db));
 
     private static async Task<IResult> Create(
-        CreateSettingRequest request, AppDbContext db, TimeProvider clock, SystemSettingsCache cache)
+        CreateSettingRequest request, AppDbContext db, TimeProvider clock, SystemSettingsCache cache,
+        ILogger<SystemSettingsCache> logger)
     {
         var errors = new ValidationErrors();
 
@@ -75,19 +77,20 @@ public static partial class SystemSettingEndpoints
             return errors.Add("name", "A setting with this name already exists.").ToResult();
         }
 
-        await cache.RefreshAsync(db);
+        await TryRefreshAsync(cache, db, logger);
         return Results.Created("/api/admin/settings", ToDto(setting));
     }
 
     private static async Task<IResult> Update(
-        UpdateSettingsRequest request, AppDbContext db, TimeProvider clock, SystemSettingsCache cache)
+        UpdateSettingsRequest request, AppDbContext db, TimeProvider clock, SystemSettingsCache cache,
+        ILogger<SystemSettingsCache> logger)
     {
         var errors = new ValidationErrors();
         var items = request.Items;
         if (items is null || items.Count == 0)
             return errors.Add("items", "Provide at least one setting to update.").ToResult();
 
-        var ids = items.Where(i => i?.Id is { } id && id != Guid.Empty).Select(i => i!.Id!.Value).Distinct().ToList();
+        var ids = items.Select(i => ParseId(i?.Id)).Where(id => id is not null).Select(id => id!.Value).Distinct().ToList();
         var rows = await db.SystemSettings.Where(s => ids.Contains(s.Id)).ToDictionaryAsync(s => s.Id);
 
         // Validate every item first so one bad row saves nothing. Errors are keyed by the index in the request array.
@@ -97,9 +100,14 @@ public static partial class SystemSettingEndpoints
         {
             var key = $"items[{index}]";
             var item = items[index];
-            if (item?.Id is not { } id || id == Guid.Empty)
+            if (string.IsNullOrWhiteSpace(item?.Id))
             {
                 errors.Add($"{key}.id", "Setting id is required.");
+                continue;
+            }
+            if (ParseId(item.Id) is not { } id)
+            {
+                errors.Add($"{key}.id", "Setting id is not valid.");
                 continue;
             }
             if (!seen.Add(id))
@@ -131,13 +139,32 @@ public static partial class SystemSettingEndpoints
                 row.ModifiedOn = now;
             }
             await db.SaveChangesAsync();
-            await cache.RefreshAsync(db);
+            await TryRefreshAsync(cache, db, logger);
         }
 
         return Results.Ok(await LoadAllAsync(db));
     }
 
     // ---- helpers ----
+
+    private static Guid? ParseId(string? text) =>
+        Guid.TryParse(text, out var id) && id != Guid.Empty ? id : null;
+
+    /// <summary>
+    /// The write is already committed when this runs, so a failed cache refresh must not turn the request into a 500
+    /// (the client would think nothing was saved). It is logged; the cache catches up on the next write or restart.
+    /// </summary>
+    private static async Task TryRefreshAsync(SystemSettingsCache cache, AppDbContext db, ILogger logger)
+    {
+        try
+        {
+            await cache.RefreshAsync(db);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "The system settings were saved but the in-memory cache could not be refreshed; it keeps its previous values until the next successful refresh.");
+        }
+    }
 
     /// <summary>Trims and validates a value (required, length, and the built-in's type/range). Returns the text to store, or null on error.</summary>
     private static string? ValidateValue(ValidationErrors errors, string field, string settingName, string? raw)

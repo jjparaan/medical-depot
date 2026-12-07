@@ -10,17 +10,29 @@ namespace MedicalDepot.Api.Settings;
 /// successful write. It is process-local: with several API instances, the others pick a change up only when they restart
 /// (or write a setting themselves).
 /// </summary>
-public sealed class SystemSettingsCache
+public class SystemSettingsCache
 {
+    private readonly SemaphoreSlim _refreshLock = new(1, 1);
     private volatile IReadOnlyDictionary<string, string> _values = new Dictionary<string, string>();
 
-    /// <summary>Replaces the snapshot with the current database contents.</summary>
-    public async Task RefreshAsync(AppDbContext db, CancellationToken cancellationToken = default)
+    /// <summary>
+    /// Replaces the snapshot with the current database contents. Query and publish are serialised, so with concurrent writes
+    /// each refresh starts after its own commit and the last one to run publishes the newest data (never an older query result).
+    /// </summary>
+    public virtual async Task RefreshAsync(AppDbContext db, CancellationToken cancellationToken = default)
     {
-        var rows = await db.SystemSettings.AsNoTracking()
-            .Select(s => new { s.NormalizedName, s.Value })
-            .ToListAsync(cancellationToken);
-        _values = rows.ToDictionary(r => r.NormalizedName, r => r.Value);
+        await _refreshLock.WaitAsync(cancellationToken);
+        try
+        {
+            var rows = await db.SystemSettings.AsNoTracking()
+                .Select(s => new { s.NormalizedName, s.Value })
+                .ToListAsync(cancellationToken);
+            _values = rows.ToDictionary(r => r.NormalizedName, r => r.Value);
+        }
+        finally
+        {
+            _refreshLock.Release();
+        }
     }
 
     /// <summary>A built-in integer setting. A missing or invalid (unparsable, out of range) value gives the built-in default.</summary>

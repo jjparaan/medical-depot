@@ -118,7 +118,7 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     // ---- list ----
 
     [Fact]
-    public async Task The_list_contains_the_six_built_ins_with_their_defaults_ordered_by_name()
+    public async Task The_list_contains_the_seven_built_ins_with_their_defaults_ordered_by_name()
     {
         var owner = await factory.ClientAsync(Roles.Owner);
 
@@ -133,7 +133,7 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
             var expected = definition.Name == SettingNames.InquiryMaxPerMinutePerVisitor ? "1000" : definition.DefaultValue;
             Assert.Equal(expected, row.Value);
         }
-        Assert.Equal(6, SettingDefinitions.All.Count);
+        Assert.Equal(7, SettingDefinitions.All.Count);
         Assert.Equal(
             list.Select(s => s.Name.ToUpperInvariant()).OrderBy(n => n, StringComparer.Ordinal),
             list.Select(s => s.Name.ToUpperInvariant()));
@@ -147,7 +147,8 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal(("999", 1m, 999m), defaults["Inquiry.MaxQuantityPerLine"]);
         Assert.Equal(("10", 1m, 1000m), defaults["Inquiry.MaxPerMinutePerVisitor"]);
         Assert.Equal(("10", 1m, 100m), defaults["Dashboard.LowStockListSize"]);
-        Assert.Equal(("20", 1m, 100m), defaults["Catalog.DefaultPageSize"]);
+        Assert.Equal(("12", 1m, 48m), defaults["Shop.PageSize"]);
+        Assert.Equal(("20", 1m, 100m), defaults["Admin.ProductsPageSize"]);
         Assert.Equal(("200", 1m, 1000m), defaults["Stock.HistoryRows"]);
         Assert.Equal(("10000000", 1m, 1_000_000_000m), defaults["Product.MaxRetailPrice"]);
     }
@@ -285,7 +286,7 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var list = await response.ReadAsAsync<List<SystemSettingDto>>();
-        Assert.True(list.Count >= 8); // six built-ins plus the custom rows
+        Assert.True(list.Count >= 8); // seven built-ins plus the custom rows
         var updatedA = list.Single(s => s.Id == a.Id);
         Assert.Equal("a2", updatedA.Value);
         Assert.Equal("new remark", updatedA.Remarks);
@@ -459,6 +460,53 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task A_malformed_id_is_reported_on_that_item_not_as_a_whole_request_failure()
+    {
+        var owner = await factory.ClientAsync(Roles.Owner);
+        var known = await CreateAsync(owner, value: "keep");
+
+        var response = await owner.PutAsync(SettingsApi.Url, new StringContent(
+            $$"""{"items":[{"id":"{{known.Id}}","value":"changed"},{"id":"not-a-guid","value":"x"}]}""",
+            System.Text.Encoding.UTF8, "application/json"));
+
+        var errors = await SettingsApi.ErrorsAsync(response);
+        Assert.Equal(new[] { "items[1].id" }, errors.Keys);
+        Assert.Equal("keep", (await SettingsApi.GetAsync(owner, known.Name)).Value);
+    }
+
+    [Fact]
+    public async Task A_leftover_custom_row_named_like_a_retired_built_in_is_just_a_custom_setting()
+    {
+        var owner = await factory.ClientAsync(Roles.Owner);
+        // "Catalog.DefaultPageSize" was a built-in before it was split into Shop.PageSize and Admin.ProductsPageSize.
+        var stale = await CreateAsync(owner, name: "Catalog.DefaultPageSize", value: "anything at all");
+
+        var response = await SettingsApi.PutAsync(owner, SettingsApi.Item(stale.Id, "still free text"));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var shop = await factory.CreateClient().GetAsync("/api/catalog/products");
+        Assert.Equal(HttpStatusCode.OK, shop.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_failed_cache_refresh_after_a_committed_write_does_not_fail_the_request()
+    {
+        var cache = new FlakyCache();
+        using var host = factory.WithWebHostBuilder(b => b.ConfigureServices(s => s.AddSingleton<SystemSettingsCache>(cache)));
+        var owner = await OwnerOnAsync(host);
+        var existing = await CreateAsync(owner, value: "before");
+        cache.FailRefresh = true;
+
+        var created = await owner.PostJsonAsync(SettingsApi.Url, new { name = NewName(), value = "v" });
+        var updated = await SettingsApi.PutAsync(owner, SettingsApi.Item(existing.Id, "after"));
+
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
+        cache.FailRefresh = false;
+        Assert.Equal("after", (await SettingsApi.GetAsync(owner, existing.Name)).Value); // the writes really were committed
+    }
+
+    [Fact]
     public async Task Duplicate_ids_are_rejected_on_the_repeat()
     {
         var owner = await factory.ClientAsync(Roles.Owner);
@@ -545,6 +593,15 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     }
 }
 
+/// <summary>A cache whose refresh can be made to throw, to prove a committed write still succeeds.</summary>
+internal sealed class FlakyCache : SystemSettingsCache
+{
+    public bool FailRefresh { get; set; }
+
+    public override Task RefreshAsync(AppDbContext db, CancellationToken cancellationToken = default) =>
+        FailRefresh ? throw new InvalidOperationException("refresh failed") : base.RefreshAsync(db, cancellationToken);
+}
+
 /// <summary>A clock that only moves when a test says so. It starts at the real time so issued JWTs stay valid.</summary>
 internal sealed class MutableClock(DateTimeOffset start) : TimeProvider
 {
@@ -601,14 +658,16 @@ public class SystemSettingsCacheTests(ApiFactory factory) : IClassFixture<ApiFac
             });
         }
 
-        await SetRawAsync(SettingNames.CatalogDefaultPageSize, "abc");
-        Assert.Equal(20, cache.GetInt(SettingNames.CatalogDefaultPageSize));
-        await SetRawAsync(SettingNames.CatalogDefaultPageSize, "0");
-        Assert.Equal(20, cache.GetInt(SettingNames.CatalogDefaultPageSize));
-        await SetRawAsync(SettingNames.CatalogDefaultPageSize, "101");
-        Assert.Equal(20, cache.GetInt(SettingNames.CatalogDefaultPageSize));
-        await SetRawAsync(SettingNames.CatalogDefaultPageSize, "30");
-        Assert.Equal(30, cache.GetInt(SettingNames.CatalogDefaultPageSize));
+        await SetRawAsync(SettingNames.AdminProductsPageSize, "abc");
+        Assert.Equal(20, cache.GetInt(SettingNames.AdminProductsPageSize));
+        await SetRawAsync(SettingNames.AdminProductsPageSize, "0");
+        Assert.Equal(20, cache.GetInt(SettingNames.AdminProductsPageSize));
+        await SetRawAsync(SettingNames.AdminProductsPageSize, "101");
+        Assert.Equal(20, cache.GetInt(SettingNames.AdminProductsPageSize));
+        await SetRawAsync(SettingNames.AdminProductsPageSize, "30");
+        Assert.Equal(30, cache.GetInt(SettingNames.AdminProductsPageSize));
+        await SetRawAsync(SettingNames.ShopPageSize, "49"); // above the shop's own range of 1-48
+        Assert.Equal(12, cache.GetInt(SettingNames.ShopPageSize));
 
         await SetRawAsync(SettingNames.ProductMaxRetailPrice, "lots");
         Assert.Equal(10_000_000m, cache.GetDecimal(SettingNames.ProductMaxRetailPrice));

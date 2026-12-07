@@ -54,6 +54,7 @@ builder.Services.AddRateLimiter(options =>
 // goes idle, so a changed limit applies to new clients and after a quiet minute.
 static RateLimitPartition<string> PerClientFixedWindow(HttpContext context, int limit)
 {
+    // The inquiry limit comes from the settings cache, which already guarantees 1-1000; the clamp still protects the login limit, which is raw configuration.
     var permitLimit = Math.Max(1, limit);
     return RateLimitPartition.GetFixedWindowLimiter(
         context.Connection.RemoteIpAddress?.ToString() ?? "unknown",

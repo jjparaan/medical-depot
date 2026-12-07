@@ -99,72 +99,84 @@ public class SystemSettingsBehaviourTests(ApiFactory factory) : IClassFixture<Ap
         Assert.Equal(HttpStatusCode.TooManyRequests, second.StatusCode);
     }
 
-    // ---- Dashboard.LowStockListSize ----
+    // ---- Shop.PageSize / Admin.ProductsPageSize ----
 
     [Fact]
-    public async Task Dashboard_LowStockListSize_caps_the_low_stock_list_but_not_the_count()
+    public async Task At_the_defaults_the_shop_lists_12_per_page_and_admin_Products_20()
     {
-        var (owner, staff, category) = await ArrangeAsync();
-        for (var i = 0; i < 3; i++) // no stock movements, so all three are at or below their reorder level
-            await TestData.CreateProductAsync(staff, TestData.Product(category.Id) with { Name = $"Low {i}" });
-        await using var _ = await SettingsApi.OverrideAsync(owner, SettingNames.DashboardLowStockListSize, "2");
+        var (_, staff, _) = await ArrangeAsync();
 
-        var summary = await (await owner.GetAsync("/api/admin/dashboard/summary")).ReadAsAsync<DashboardSummary>();
+        var shop = await (await factory.CreateClient().GetAsync("/api/catalog/products")).ReadAsAsync<PagedResult<CatalogProductDto>>();
+        var admin = await (await staff.GetAsync("/api/admin/products")).ReadAsAsync<PagedResult<AdminProductDto>>();
 
-        Assert.Equal(2, summary.LowStock.Count);
-        Assert.True(summary.LowStockCount >= 3);
+        Assert.Equal(12, shop.PageSize);
+        Assert.Equal(20, admin.PageSize);
     }
 
     [Fact]
-    public async Task Dashboard_LowStockListSize_default_lists_up_to_ten()
-    {
-        var (owner, staff, category) = await ArrangeAsync();
-        for (var i = 0; i < 11; i++)
-            await TestData.CreateProductAsync(staff, TestData.Product(category.Id) with { Name = $"Low {i}" });
-
-        var summary = await (await owner.GetAsync("/api/admin/dashboard/summary")).ReadAsAsync<DashboardSummary>();
-
-        Assert.Equal(10, summary.LowStock.Count);
-    }
-
-    // ---- Catalog.DefaultPageSize ----
-
-    [Fact]
-    public async Task Catalog_DefaultPageSize_sets_the_page_size_of_the_public_and_admin_lists_when_none_is_asked_for()
+    public async Task Shop_PageSize_sets_only_the_public_list_default()
     {
         var (owner, staff, category) = await ArrangeAsync();
         for (var i = 0; i < 3; i++)
             await TestData.CreateProductAsync(staff, TestData.Product(category.Id) with { Name = $"P{i}" });
-        await using var _ = await SettingsApi.OverrideAsync(owner, SettingNames.CatalogDefaultPageSize, "2");
+        await using var _ = await SettingsApi.OverrideAsync(owner, SettingNames.ShopPageSize, "2");
 
-        var publicList = await (await factory.CreateClient().GetAsync($"/api/catalog/products?categoryId={category.Id}"))
+        var shop = await (await factory.CreateClient().GetAsync($"/api/catalog/products?categoryId={category.Id}"))
             .ReadAsAsync<PagedResult<CatalogProductDto>>();
-        var adminList = await (await staff.GetAsync($"/api/admin/products?categoryId={category.Id}"))
-            .ReadAsAsync<PagedResult<AdminProductDto>>();
-        var explicitSize = await (await staff.GetAsync($"/api/admin/products?categoryId={category.Id}&pageSize=3"))
-            .ReadAsAsync<PagedResult<AdminProductDto>>();
+        var explicitSize = await (await factory.CreateClient().GetAsync($"/api/catalog/products?categoryId={category.Id}&pageSize=3"))
+            .ReadAsAsync<PagedResult<CatalogProductDto>>();
+        var admin = await (await staff.GetAsync($"/api/admin/products?categoryId={category.Id}")).ReadAsAsync<PagedResult<AdminProductDto>>();
 
-        Assert.Equal(2, publicList.PageSize);
-        Assert.Equal(2, publicList.Items.Count);
-        Assert.Equal(3, publicList.Total);
-        Assert.Equal(2, adminList.PageSize);
-        Assert.Equal(2, adminList.Items.Count);
+        Assert.Equal(2, shop.PageSize);
+        Assert.Equal(2, shop.Items.Count);
+        Assert.Equal(3, shop.Total);
         Assert.Equal(3, explicitSize.PageSize); // a size the client asks for still wins
-        Assert.Equal(3, explicitSize.Items.Count);
+        Assert.Equal(20, admin.PageSize);       // the admin list is not affected
     }
 
     [Fact]
-    public async Task Catalog_DefaultPageSize_stays_within_each_list_s_hard_maximum()
+    public async Task Shop_PageSize_cannot_exceed_the_shop_maximum_of_48()
+    {
+        var (owner, _, _) = await ArrangeAsync();
+        var setting = await SettingsApi.GetAsync(owner, SettingNames.ShopPageSize);
+
+        var rejected = await SettingsApi.ErrorsAsync(await SettingsApi.PutAsync(owner, SettingsApi.Item(setting.Id, "49")));
+        await using var __ = await SettingsApi.OverrideAsync(owner, SettingNames.ShopPageSize, "48");
+        var shop = await (await factory.CreateClient().GetAsync("/api/catalog/products")).ReadAsAsync<PagedResult<CatalogProductDto>>();
+
+        Assert.Equal("Enter a whole number from 1 to 48.", rejected["items[0].value"][0]);
+        Assert.Equal(48, shop.PageSize);
+    }
+
+    [Fact]
+    public async Task Admin_ProductsPageSize_sets_only_the_admin_list_default()
+    {
+        var (owner, staff, category) = await ArrangeAsync();
+        for (var i = 0; i < 3; i++)
+            await TestData.CreateProductAsync(staff, TestData.Product(category.Id) with { Name = $"P{i}" });
+        await using var _ = await SettingsApi.OverrideAsync(owner, SettingNames.AdminProductsPageSize, "2");
+
+        var admin = await (await staff.GetAsync($"/api/admin/products?categoryId={category.Id}")).ReadAsAsync<PagedResult<AdminProductDto>>();
+        var explicitSize = await (await staff.GetAsync($"/api/admin/products?categoryId={category.Id}&pageSize=3"))
+            .ReadAsAsync<PagedResult<AdminProductDto>>();
+        var shop = await (await factory.CreateClient().GetAsync($"/api/catalog/products?categoryId={category.Id}"))
+            .ReadAsAsync<PagedResult<CatalogProductDto>>();
+
+        Assert.Equal(2, admin.PageSize);
+        Assert.Equal(2, admin.Items.Count);
+        Assert.Equal(3, explicitSize.PageSize);
+        Assert.Equal(12, shop.PageSize); // the shop is not affected
+    }
+
+    [Fact]
+    public async Task Admin_ProductsPageSize_can_be_raised_to_the_admin_maximum_of_100()
     {
         var (owner, staff, _) = await ArrangeAsync();
-        await using var __ = await SettingsApi.OverrideAsync(owner, SettingNames.CatalogDefaultPageSize, "100");
+        await using var __ = await SettingsApi.OverrideAsync(owner, SettingNames.AdminProductsPageSize, "100");
 
-        var publicList = await (await factory.CreateClient().GetAsync("/api/catalog/products"))
-            .ReadAsAsync<PagedResult<CatalogProductDto>>();
-        var adminList = await (await staff.GetAsync("/api/admin/products")).ReadAsAsync<PagedResult<AdminProductDto>>();
+        var admin = await (await staff.GetAsync("/api/admin/products")).ReadAsAsync<PagedResult<AdminProductDto>>();
 
-        Assert.Equal(48, publicList.PageSize);
-        Assert.Equal(100, adminList.PageSize);
+        Assert.Equal(100, admin.PageSize);
     }
 
     // ---- Stock.HistoryRows ----
@@ -230,5 +242,35 @@ public class SystemSettingsBehaviourTests(ApiFactory factory) : IClassFixture<Ap
 
         Assert.Equal(HttpStatusCode.Created, ok.StatusCode);
         Assert.Equal("Price must be between 0 and 10,000,000.", (await SettingsApi.ErrorsAsync(over))["price"][0]);
+    }
+}
+
+/// <summary>Own host and database, so the exact low-stock counts below cannot be disturbed by other tests' products.</summary>
+public class SystemSettingsDashboardTests(ApiFactory factory) : IClassFixture<ApiFactory>
+{
+    [Fact]
+    public async Task Dashboard_LowStockListSize_caps_the_list_but_not_the_count_and_defaults_to_ten()
+    {
+        var owner = await factory.ClientAsync(Roles.Owner);
+        var staff = await factory.ClientAsync(Roles.Staff);
+        var category = await TestData.CreateCategoryAsync(staff);
+        async Task<DashboardSummary> SummaryAsync() =>
+            await (await owner.GetAsync("/api/admin/dashboard/summary")).ReadAsAsync<DashboardSummary>();
+        // No stock movements, so every product is at or below its reorder level.
+        for (var i = 0; i < 3; i++)
+            await TestData.CreateProductAsync(staff, TestData.Product(category.Id) with { Name = $"Low {i}" });
+
+        await using (await SettingsApi.OverrideAsync(owner, SettingNames.DashboardLowStockListSize, "2"))
+        {
+            var capped = await SummaryAsync();
+            Assert.Equal(2, capped.LowStock.Count);
+            Assert.Equal(3, capped.LowStockCount);
+        }
+
+        for (var i = 3; i < 11; i++)
+            await TestData.CreateProductAsync(staff, TestData.Product(category.Id) with { Name = $"Low {i}" });
+        var byDefault = await SummaryAsync();
+        Assert.Equal(10, byDefault.LowStock.Count);
+        Assert.Equal(11, byDefault.LowStockCount);
     }
 }

@@ -139,7 +139,7 @@ public class PublicCatalogTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var capped = await ListAsync(factory.CreateClient(), $"categoryId={category.Id}&pageSize=1000");
         var second = await ListAsync(factory.CreateClient(), $"categoryId={category.Id}&page=2&pageSize=2");
 
-        Assert.Equal(20, defaults.PageSize); // the Catalog.DefaultPageSize built-in (was a hard-coded 12 before it existed)
+        Assert.Equal(12, defaults.PageSize);
         Assert.Equal(48, capped.PageSize);
         Assert.Equal(3, second.Total);
         Assert.Single(second.Items);

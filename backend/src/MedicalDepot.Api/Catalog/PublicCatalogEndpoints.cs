@@ -44,8 +44,8 @@ public static class PublicCatalogEndpoints
     private static async Task<IResult> ListProducts(
         AppDbContext db, SystemSettingsCache settings, string? search, Guid? categoryId, ProductType? type, int page = 1, int? pageSize = null)
     {
-        // The public list is capped at 48 per page even when the default-page-size setting is higher.
-        (page, var size) = Paging.Normalize(page, pageSize, settings.GetInt(SettingNames.CatalogDefaultPageSize), max: 48);
+        // The Shop.PageSize setting (1-48) is the default; the public list is capped at 48 per page.
+        (page, var size) = Paging.Normalize(page, pageSize, settings.GetInt(SettingNames.ShopPageSize), max: 48);
 
         var query = db.Products.AsNoTracking().Where(p => p.IsPublished);
         if (!string.IsNullOrWhiteSpace(search))

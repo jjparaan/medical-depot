@@ -99,7 +99,7 @@ public static class AdminCatalogEndpoints
     private static async Task<IResult> ListProducts(
         AppDbContext db, SystemSettingsCache settings, string? search, Guid? categoryId, bool lowStockOnly = false, int page = 1, int? pageSize = null)
     {
-        (page, var size) = Paging.Normalize(page, pageSize, settings.GetInt(SettingNames.CatalogDefaultPageSize));
+        (page, var size) = Paging.Normalize(page, pageSize, settings.GetInt(SettingNames.AdminProductsPageSize));
 
         var query = db.Products.AsNoTracking().AsQueryable();
         if (!string.IsNullOrWhiteSpace(search))

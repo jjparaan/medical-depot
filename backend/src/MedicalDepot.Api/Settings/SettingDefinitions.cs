@@ -8,7 +8,8 @@ public static class SettingNames
     public const string InquiryMaxQuantityPerLine = "Inquiry.MaxQuantityPerLine";
     public const string InquiryMaxPerMinutePerVisitor = "Inquiry.MaxPerMinutePerVisitor";
     public const string DashboardLowStockListSize = "Dashboard.LowStockListSize";
-    public const string CatalogDefaultPageSize = "Catalog.DefaultPageSize";
+    public const string ShopPageSize = "Shop.PageSize";
+    public const string AdminProductsPageSize = "Admin.ProductsPageSize";
     public const string StockHistoryRows = "Stock.HistoryRows";
     public const string ProductMaxRetailPrice = "Product.MaxRetailPrice";
 }
@@ -69,8 +70,10 @@ public static class SettingDefinitions
             "Inquiries one visitor (IP address) may send per minute. Applies to new visitors and after a quiet minute."),
         new(SettingNames.DashboardLowStockListSize, "10", SettingKind.Integer, 1, 100,
             "How many low-stock products the dashboard lists."),
-        new(SettingNames.CatalogDefaultPageSize, "20", SettingKind.Integer, 1, 100,
-            "Products per page on the shop and in Products when the client does not ask for a size."),
+        new(SettingNames.ShopPageSize, "12", SettingKind.Integer, 1, 48,
+            "Products per page in the public shop (the shop shows at most 48)."),
+        new(SettingNames.AdminProductsPageSize, "20", SettingKind.Integer, 1, 100,
+            "Products per page in the admin Products list."),
         new(SettingNames.StockHistoryRows, "200", SettingKind.Integer, 1, 1000,
             "How many recent stock movements the stock panel shows per product."),
         new(SettingNames.ProductMaxRetailPrice, "10000000", SettingKind.Decimal, 1, 1_000_000_000,
