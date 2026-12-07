@@ -6,7 +6,7 @@ export function signedIn(role: Role, fullName = `Test ${role}`) {
   return {
     'GET /api/auth/me': (): Me => ({
       id: 'u1',
-      email: `${role.toLowerCase()}@test.local`,
+      username: role.toLowerCase(),
       fullName,
       roles: [role],
     }),

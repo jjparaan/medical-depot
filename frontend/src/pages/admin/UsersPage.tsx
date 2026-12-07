@@ -6,8 +6,8 @@ import { ApiError } from '../../api/client'
 import type { CreateUserInput } from '../../api/types'
 import { Field, firstError } from '../../components/Field'
 
-const emptyForm: CreateUserInput = { email: '', fullName: '', password: '', role: 'Staff' }
-const fieldKeys = ['email', 'fullName', 'password', 'role']
+const emptyForm: CreateUserInput = { username: '', fullName: '', password: '', role: 'Staff' }
+const fieldKeys = ['username', 'fullName', 'password', 'role']
 const fallbackMessage = 'Could not add the user.'
 
 /** Field errors the form can render, or a form-level message so a failure is never silent. */
@@ -48,7 +48,7 @@ export function UsersPage() {
     event.preventDefault()
     setAdded(false)
     setErrors({})
-    create.mutate({ ...form, email: form.email.trim(), fullName: form.fullName.trim() })
+    create.mutate({ ...form, username: form.username.trim(), fullName: form.fullName.trim() })
   }
 
   const set = (key: keyof CreateUserInput) => (event: { target: { value: string } }) =>
@@ -69,7 +69,7 @@ export function UsersPage() {
           {users.data.map((user) => (
             <li key={user.id} className="card row row--between">
               <span>
-                <strong>{user.fullName}</strong> <span className="muted">{user.email}</span>
+                <strong>{user.fullName}</strong> <span className="muted">{user.username}</span>
               </span>
               <span className="row">
                 {user.roles.map((role) => (
@@ -99,8 +99,8 @@ export function UsersPage() {
           <Field id="fullName" label="Full name" error={firstError(errors, 'fullName')}>
             <input id="fullName" autoComplete="off" value={form.fullName} onChange={set('fullName')} />
           </Field>
-          <Field id="userEmail" label="Email" error={firstError(errors, 'email')}>
-            <input id="userEmail" type="email" autoComplete="off" value={form.email} onChange={set('email')} />
+          <Field id="userUsername" label="Username" error={firstError(errors, 'username')}>
+            <input id="userUsername" autoComplete="off" autoCapitalize="none" spellCheck={false} value={form.username} onChange={set('username')} />
           </Field>
           <Field id="userPassword" label="Password" error={firstError(errors, 'password')}>
             <input id="userPassword" type="password" autoComplete="new-password" value={form.password} onChange={set('password')} />

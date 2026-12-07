@@ -14,11 +14,11 @@ import { UsersPage } from './UsersPage'
 
 const USERS = 'GET /api/admin/users'
 
-const owner: UserSummary = { id: 'u0', email: 'owner@test.local', fullName: 'Olivia Owner', roles: ['Owner'] }
+const owner: UserSummary = { id: 'u0', username: 'owner', fullName: 'Olivia Owner', roles: ['Owner'] }
 
 async function fillForm(user: ReturnType<typeof userEvent.setup>) {
   await user.type(await screen.findByLabelText('Full name'), 'Sam Staff')
-  await user.type(screen.getByLabelText('Email'), 'sam@test.local')
+  await user.type(screen.getByLabelText('Username'), 'sam')
   await user.type(screen.getByLabelText('Password'), 'Str0ng!pass')
 }
 
@@ -36,7 +36,7 @@ describe('UsersPage', () => {
     let client: QueryClient | undefined
     mockApi({
       [USERS]: () => [owner],
-      'POST /api/admin/users': () => ({ id: 'u9', email: 'sam@test.local', fullName: 'Sam Staff', roles: ['Staff'] }),
+      'POST /api/admin/users': () => ({ id: 'u9', username: 'sam', fullName: 'Sam Staff', roles: ['Staff'] }),
     })
     render(
       <AppProviders>
@@ -56,7 +56,7 @@ describe('UsersPage', () => {
   })
 
   it('lists users with their roles', async () => {
-    mockApi({ ...signedIn('Owner'), [USERS]: () => [owner, { ...owner, id: 'u1', email: 'inv@test.local', fullName: 'Ivy Investor', roles: ['Investor'] }] })
+    mockApi({ ...signedIn('Owner'), [USERS]: () => [owner, { ...owner, id: 'u1', username: 'ivy', fullName: 'Ivy Investor', roles: ['Investor'] }] })
 
     renderApp('/admin/users')
 
@@ -75,8 +75,8 @@ describe('UsersPage', () => {
       ...signedIn('Owner'),
       [USERS]: () => users,
       'POST /api/admin/users': (request: MockRequest) => {
-        const input = request.body as { email: string; fullName: string; role: 'Staff' | 'Investor' }
-        const created: UserSummary = { id: 'u9', email: input.email, fullName: input.fullName, roles: [input.role] }
+        const input = request.body as { username: string; fullName: string; role: 'Staff' | 'Investor' }
+        const created: UserSummary = { id: 'u9', username: input.username, fullName: input.fullName, roles: [input.role] }
         users.push(created)
         return created
       },
@@ -89,7 +89,7 @@ describe('UsersPage', () => {
     expect(await screen.findByText('User added.')).toBeInTheDocument()
     await waitFor(() => expect(screen.getByText('Sam Staff')).toBeInTheDocument())
     expect(api.callsTo('POST /api/admin/users')[0].body).toEqual({
-      email: 'sam@test.local',
+      username: 'sam',
       fullName: 'Sam Staff',
       password: 'Str0ng!pass',
       role: 'Staff',
@@ -102,7 +102,7 @@ describe('UsersPage', () => {
     const api = mockApi({
       ...signedIn('Owner'),
       [USERS]: () => [owner],
-      'POST /api/admin/users': () => ({ id: 'u9', email: 'x', fullName: 'x', roles: ['Investor'] }),
+      'POST /api/admin/users': () => ({ id: 'u9', username: 'x', fullName: 'x', roles: ['Investor'] }),
     })
     renderApp('/admin/users')
 
@@ -122,7 +122,7 @@ describe('UsersPage', () => {
       'POST /api/admin/users': () =>
         jsonResponse(400, {
           title: 'Invalid',
-          errors: { email: ['Email is already taken.'], password: ['Passwords must be at least 8 characters.'] },
+          errors: { username: ['Username is already taken.'], password: ['Passwords must be at least 8 characters.'] },
         }),
     })
     renderApp('/admin/users')
@@ -130,7 +130,7 @@ describe('UsersPage', () => {
     await fillForm(user)
     await user.click(screen.getByRole('button', { name: 'Add user' }))
 
-    expect(await screen.findByText('Email is already taken.')).toBeInTheDocument()
+    expect(await screen.findByText('Username is already taken.')).toBeInTheDocument()
     expect(screen.getByText('Passwords must be at least 8 characters.')).toBeInTheDocument()
   })
 
@@ -139,16 +139,16 @@ describe('UsersPage', () => {
     mockApi({
       ...signedIn('Owner'),
       [USERS]: () => [owner],
-      'POST /api/admin/users': () => jsonResponse(400, { errors: { email: ['Email is already taken.'] } }),
+      'POST /api/admin/users': () => jsonResponse(400, { errors: { username: ['Username is already taken.'] } }),
     })
     renderApp('/admin/users')
 
     await fillForm(user)
     await user.click(screen.getByRole('button', { name: 'Add user' }))
 
-    const email = await screen.findByLabelText('Email')
-    await waitFor(() => expect(email).toBeInvalid())
-    expect(email).toHaveAccessibleDescription('Email is already taken.')
+    const username = await screen.findByLabelText('Username')
+    await waitFor(() => expect(username).toBeInvalid())
+    expect(username).toHaveAccessibleDescription('Username is already taken.')
     expect(screen.getByLabelText('Password')).not.toBeInvalid()
     expect(screen.getByLabelText('Full name')).not.toBeInvalid()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
@@ -170,7 +170,7 @@ describe('UsersPage', () => {
     const password = screen.getByLabelText('Password')
     await waitFor(() => expect(password).toBeInvalid())
     expect(password).toHaveAccessibleDescription('Passwords must have at least one digit.')
-    expect(screen.getByLabelText('Email')).not.toBeInvalid()
+    expect(screen.getByLabelText('Username')).not.toBeInvalid()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
@@ -243,7 +243,7 @@ describe('UsersPage', () => {
       [USERS]: () => [owner],
       'POST /api/admin/users': () => {
         if (fail) throw new TypeError('Failed to fetch')
-        return { id: 'u9', email: 'sam@test.local', fullName: 'Sam Staff', roles: ['Staff'] }
+        return { id: 'u9', username: 'sam', fullName: 'Sam Staff', roles: ['Staff'] }
       },
     })
     renderApp('/admin/users')
@@ -267,7 +267,7 @@ describe('UsersPage', () => {
     const api = mockApi({
       ...signedIn('Owner'),
       [USERS]: () => [owner],
-      'POST /api/admin/users': () => ({ id: 'u9', email: 'sam@test.local', fullName: 'Sam Staff', roles: ['Staff'] }),
+      'POST /api/admin/users': () => ({ id: 'u9', username: 'sam', fullName: 'Sam Staff', roles: ['Staff'] }),
     })
     // mockApi handlers are synchronous, so hold the POST open by wrapping the mocked fetch.
     const mockedFetch = vi.mocked(globalThis.fetch)

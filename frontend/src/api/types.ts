@@ -13,7 +13,7 @@ export interface Paged<T> {
 // ---- auth & users ----
 export interface Me {
   id: string
-  email: string
+  username: string
   fullName: string
   roles: Role[]
 }
@@ -23,12 +23,12 @@ export interface LoginResponse extends Me {
 }
 export interface UserSummary {
   id: string
-  email: string
+  username: string
   fullName: string
   roles: Role[]
 }
 export interface CreateUserInput {
-  email: string
+  username: string
   fullName: string
   password: string
   role: 'Staff' | 'Investor'

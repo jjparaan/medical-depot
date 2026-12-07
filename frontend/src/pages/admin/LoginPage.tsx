@@ -10,7 +10,7 @@ export function LoginPage() {
   const { login } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
-  const [email, setEmail] = useState('')
+  const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -21,12 +21,12 @@ export function LoginPage() {
     setError(null)
     setBusy(true)
     try {
-      const me = await login(email.trim(), password)
+      const me = await login(username.trim(), password)
       // Return to the page they were sent away from only if this account may open it; otherwise this role's default screen.
       navigate(from && canOpenAdminPath(from, me.roles) ? from : defaultAdminPath(me.roles), { replace: true })
     } catch (caught) {
-      if (caught instanceof ApiError && caught.status === 401) setError('Invalid email or password.')
-      else if (caught instanceof ApiError && caught.status === 400) setError('Enter your email and password.')
+      if (caught instanceof ApiError && caught.status === 401) setError('Invalid username or password.')
+      else if (caught instanceof ApiError && caught.status === 400) setError('Enter your username and password.')
       else if (caught instanceof ApiError && caught.status === 429) setError('Too many sign-in attempts. Please wait a minute and try again.')
       else setError('Could not sign in. Please try again.')
       setBusy(false)
@@ -42,8 +42,14 @@ export function LoginPage() {
           {error}
         </div>
       )}
-      <Field id="email" label="Email">
-        <input id="email" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} />
+      <Field id="username" label="Username">
+        <input
+          id="username"
+          type="text"
+          autoComplete="username"
+          value={username}
+          onChange={(e) => setUsername(e.target.value)}
+        />
       </Field>
       <Field id="password" label="Password">
         <input

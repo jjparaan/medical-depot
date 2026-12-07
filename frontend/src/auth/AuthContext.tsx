@@ -7,7 +7,7 @@ import type { LoginResponse, Me, Role } from '../api/types'
 interface AuthApi {
   user: Me | null
   loading: boolean
-  login: (email: string, password: string) => Promise<Me>
+  login: (username: string, password: string) => Promise<Me>
   logout: () => void
   hasRole: (...roles: Role[]) => boolean
 }
@@ -43,10 +43,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [queryClient])
 
-  const login = useCallback(async (email: string, password: string) => {
-    const response = await api<LoginResponse>('/auth/login', { method: 'POST', body: { email, password } })
+  const login = useCallback(async (username: string, password: string) => {
+    const response = await api<LoginResponse>('/auth/login', { method: 'POST', body: { username, password } })
     tokenStore.set(response.accessToken)
-    const me: Me = { id: response.id, email: response.email, fullName: response.fullName, roles: response.roles }
+    const me: Me = { id: response.id, username: response.username, fullName: response.fullName, roles: response.roles }
     setUser(me)
     setLoading(false)
     return me

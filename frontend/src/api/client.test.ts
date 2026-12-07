@@ -68,11 +68,11 @@ describe('api client', () => {
   it('does not notify on 401 when no token was sent (for example a failed login)', async () => {
     const handler = vi.fn()
     setUnauthorizedHandler(handler)
-    mockApi({ 'POST /api/auth/login': () => jsonResponse(401, { title: 'Invalid email or password.' }) })
+    mockApi({ 'POST /api/auth/login': () => jsonResponse(401, { title: 'Invalid username or password.' }) })
 
     await expect(api('/auth/login', { method: 'POST', body: {} })).rejects.toMatchObject({
       status: 401,
-      message: 'Invalid email or password.',
+      message: 'Invalid username or password.',
     })
 
     expect(handler).not.toHaveBeenCalled()

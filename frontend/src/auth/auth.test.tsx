@@ -34,20 +34,20 @@ describe('sign in', () => {
         accessToken: 'jwt-123',
         expiresAt: '2030-01-01T00:00:00Z',
         id: 'u1',
-        email: 'staff@test.local',
+        username: 'staff',
         fullName: 'Sam Staff',
         roles: ['Staff'],
       }),
     })
     renderApp('/admin/login')
 
-    await user.type(screen.getByLabelText('Email'), 'staff@test.local')
+    await user.type(screen.getByLabelText('Username'), 'staff')
     await user.type(screen.getByLabelText('Password'), 'Passw0rd!x')
     await user.click(screen.getByRole('button', { name: 'Sign in' }))
 
     expect(await screen.findByRole('heading', { name: 'Products' })).toBeInTheDocument()
     expect(localStorage.getItem('md.token')).toBe('jwt-123')
-    expect(api.calls[0].body).toEqual({ email: 'staff@test.local', password: 'Passw0rd!x' })
+    expect(api.calls[0].body).toEqual({ username: 'staff', password: 'Passw0rd!x' })
   })
 
   async function signInAfterBeingSentAwayFrom(path: string, role: 'Owner' | 'Staff' | 'Investor') {
@@ -58,14 +58,14 @@ describe('sign in', () => {
         accessToken: 'jwt-123',
         expiresAt: '2030-01-01T00:00:00Z',
         id: 'u1',
-        email: `${role.toLowerCase()}@test.local`,
+        username: role.toLowerCase(),
         fullName: `Test ${role}`,
         roles: [role],
       }),
       'GET /api/admin/users': () => [],
     })
     renderApp(path) // anonymous, so the protected route redirects to the login page and remembers the target
-    await user.type(await screen.findByLabelText('Email'), `${role.toLowerCase()}@test.local`)
+    await user.type(await screen.findByLabelText('Username'), role.toLowerCase())
     await user.type(screen.getByLabelText('Password'), 'Passw0rd!x')
     await user.click(screen.getByRole('button', { name: 'Sign in' }))
   }
@@ -94,23 +94,49 @@ describe('sign in', () => {
     mockApi({ 'POST /api/auth/login': () => jsonResponse(429, {}) })
     renderApp('/admin/login')
 
-    await user.type(screen.getByLabelText('Email'), 'staff@test.local')
+    await user.type(screen.getByLabelText('Username'), 'staff')
     await user.type(screen.getByLabelText('Password'), 'whatever')
     await user.click(screen.getByRole('button', { name: 'Sign in' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/too many sign-in attempts/i)
   })
 
-  it('shows an error for wrong credentials and stores nothing', async () => {
+  it('posts the username as typed (trimmed, not lower-cased) and labels it as a text field', async () => {
     const user = userEvent.setup()
-    mockApi({ 'POST /api/auth/login': () => jsonResponse(401, { title: 'Invalid email or password.' }) })
+    const api = mockApi({ 'POST /api/auth/login': () => jsonResponse(401, { title: 'Invalid username or password.' }) })
     renderApp('/admin/login')
 
-    await user.type(screen.getByLabelText('Email'), 'staff@test.local')
+    const username = screen.getByLabelText('Username')
+    expect(username).toHaveAttribute('type', 'text')
+    expect(username).toHaveAttribute('autocomplete', 'username')
+    await user.type(username, '  Staff  ')
+    await user.type(screen.getByLabelText('Password'), 'whatever')
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+
+    await screen.findByRole('alert')
+    expect(api.calls[0].body).toEqual({ username: 'Staff', password: 'whatever' })
+  })
+
+  it('asks for both fields when the server rejects an empty form', async () => {
+    const user = userEvent.setup()
+    mockApi({ 'POST /api/auth/login': () => jsonResponse(400, { errors: { username: ['Username is required.'] } }) })
+    renderApp('/admin/login')
+
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Enter your username and password.')
+  })
+
+  it('shows an error for wrong credentials and stores nothing', async () => {
+    const user = userEvent.setup()
+    mockApi({ 'POST /api/auth/login': () => jsonResponse(401, { title: 'Invalid username or password.' }) })
+    renderApp('/admin/login')
+
+    await user.type(screen.getByLabelText('Username'), 'staff')
     await user.type(screen.getByLabelText('Password'), 'wrong')
     await user.click(screen.getByRole('button', { name: 'Sign in' }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Invalid email or password.')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Invalid username or password.')
     expect(localStorage.getItem('md.token')).toBeNull()
   })
 })
