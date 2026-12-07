@@ -6,6 +6,7 @@
 **Amendment 2026-12-07 (2):** added an Owner-only System Config module (sections 3.2-3.5): tunable settings stored in the database, with built-in settings the code reads at runtime.
 **Amendment 2026-12-07 (3):** setting names are lowercase snake_case grouped by area prefix (e.g. `shop_page_size`); the server lower-cases a new name and requires `^[a-z][a-z0-9_]*$`. The seven built-ins were renamed in place from their dotted names by a migration.
 **Amendment 2026-12-07 (4):** navigation position is fixed per area: the public site keeps a top bar; the admin area always uses a left sidebar for every role (a slide-in drawer opened by a Menu button on narrow screens). The public site's last nav link reads "Back to admin" instead of "Sign in" when a user is signed in.
+**Amendment 2026-12-07 (5):** added a `SuperAdmin` role and permission-based access control (sections 3.2-3.5): access is granted per module through permissions stored per role, and a superadmin-only Roles module edits them. The Owner no longer has System Config.
 
 ## 1. Vision
 
@@ -47,16 +48,19 @@ A responsive web app (works well on phones) for a business that sells pharmacy p
 
 ### 3.2 Roles
 
-`Owner`, `Staff`, `Investor`. Public visitors are anonymous.
+`SuperAdmin`, `Owner`, `Staff`, `Investor`. Public visitors are anonymous. Access is granted by **permissions**, where a permission is a module (it opens the module's screens and its API, read and write): `dashboard`, `products` (products, categories, stock), `inquiries`, `users`, `system_config`, `roles`. A user holds the permissions of all their roles, judged live on every request. The matrix below shows the **default grants**; **SuperAdmin is computed (every permission, including future ones), never stored and not editable**.
 
-| Capability | Anonymous | Staff | Investor | Owner |
-|---|---|---|---|---|
-| Browse published catalog, submit inquiry | ✔ | ✔ | ✔ | ✔ |
-| Manage categories, products, stock movements | | ✔ | | ✔ |
-| View and update inquiries | | ✔ | | ✔ |
-| View dashboard (includes cost-based values) | | | ✔ | ✔ |
-| Create and list users | | | | ✔ |
-| Manage system settings | | | | ✔ |
+| Capability (permission) | Anonymous | Staff | Investor | Owner | SuperAdmin |
+|---|---|---|---|---|---|
+| Browse published catalog, submit inquiry | ✔ | ✔ | ✔ | ✔ | ✔ |
+| Manage categories, products, stock movements (`products`) | | ✔ | | ✔ | ✔ |
+| View and update inquiries (`inquiries`) | | ✔ | | ✔ | ✔ |
+| View dashboard, includes cost-based values (`dashboard`) | | | ✔ | ✔ | ✔ |
+| Create and list users (`users`) | | | | ✔ | ✔ |
+| Manage system settings (`system_config`) | | | | | ✔ |
+| Edit which modules each role can open (`roles`) | | | | | ✔ |
+
+The Owner has no System Config or Roles by default; the superadmin can grant any module to any role, except that SuperAdmin itself cannot be changed.
 
 ### 3.3 Domain model
 
@@ -65,19 +69,20 @@ A responsive web app (works well on phones) for a business that sells pharmacy p
 - **StockMovement** — append-only ledger: signed quantity, reason (`Received`, `Sold`, `Adjustment`, `Damaged`, `Expired`, `Returned`), note, created-by, timestamp. **Stock on hand = sum of movements** and may never go below zero.
 - **Inquiry / InquiryItem** — customer name, phone (required), email (optional), message, status (`New` → `Contacted` → `Closed`), line items snapshotting product name and Rx flag.
 - **SystemSetting** — name (lowercase snake_case, unique, fixed once created), value (text, required), remarks, modified-on. Built-in settings (inquiry quantity cap and rate limit, dashboard low-stock list size, shop and admin page sizes, stock history rows, maximum product price) are created at startup if missing, have a default and an allowed range, and are read by the code at runtime through an in-memory cache. Other settings are stored for future use only. Settings are never deleted.
+- **RolePermission** — role name and permission key (composite key). Holds the grants of Owner, Staff and Investor; the `AddRolePermissions` migration inserts the defaults of section 3.2 once and the seeder never re-adds a grant, so a role emptied by the superadmin stays empty. SuperAdmin has no rows. Grants are read from an in-memory cache refreshed after every successful write.
 - **AppUser** (ASP.NET Core Identity) — username, full name, role. Staff sign in with their username (not case sensitive; letters, digits and `- . _ @ +`). Accounts have no email address.
 
 ### 3.4 API surface
 
 Public: `GET /api/catalog/categories`, `GET /api/catalog/products`, `GET /api/catalog/products/{slug}`, `POST /api/inquiries` (rate limited).
-Auth: `POST /api/auth/login`, `GET /api/auth/me`.
-Staff/Owner: `/api/admin/categories`, `/api/admin/products`, `/api/admin/products/{id}/stock-movements`, `/api/admin/inquiries`.
-Owner: `/api/admin/users`, `/api/admin/settings` (`GET` list, `POST` create, `PUT` atomic bulk update of value and remarks; no `DELETE`). Owner/Investor: `GET /api/admin/dashboard/summary`.
+Auth: `POST /api/auth/login`, `GET /api/auth/me` (both return the caller's `permissions`, computed live).
+Each admin route requires a permission (401 when anonymous, 403 without it): `products` for `/api/admin/categories`, `/api/admin/products` and `/api/admin/products/{id}/stock-movements`; `inquiries` for `/api/admin/inquiries`; `dashboard` for `GET /api/admin/dashboard/summary`; `users` for `/api/admin/users`.
+`system_config` (SuperAdmin by default): `/api/admin/settings` (`GET` list, `POST` create, `PUT` atomic bulk update of value and remarks; no `DELETE`). `roles` (SuperAdmin by default): `GET /api/admin/roles` (the permission registry and the four roles with their grants and user counts) and `PUT /api/admin/roles` (atomic bulk replace of the grants of the listed roles; errors keyed `roles[i].name` / `roles[i].permissions`; SuperAdmin cannot be edited; no create or delete).
 
 ### 3.5 Front-end surface
 
 Public: catalog (search, category and type filters, pagination), product detail, inquiry cart and submit form.
-Admin: login, dashboard, products (list, create/edit, stock panel), inquiries inbox, users, System Config (Owner only: edit settings in a table, add a setting in a dialog).
+Admin: login, dashboard, products (list, create/edit, stock panel), inquiries inbox, users, System Config (`system_config`: edit settings in a table, add a setting in a dialog), Roles (`roles`: an access matrix of modules by role, or one card per role on narrow screens; Save and Discard), and a no-access page for a user whose roles hold no module. Menus and route guards follow the permissions returned by `/api/auth/me`, not role names.
 
 ## 4. Non-functional requirements
 

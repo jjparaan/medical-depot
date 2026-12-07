@@ -1,6 +1,6 @@
 # Medical Depot — Phase 1 Manual Test Plan
 
-Hand-run acceptance test for phase 1 (public catalogue, inquiry, staff tools, dashboard, users).
+Hand-run acceptance test for phase 1 (public catalogue, inquiry, staff tools, dashboard, users, system config, roles & access).
 Expected results come from the spec (`docs/superpowers/specs/2026-12-04-medical-depot-design.md`) and the current UI text.
 
 ---
@@ -31,6 +31,7 @@ Use **http://localhost:5173** for everything. Test on a **desktop window and a p
 
 | Role | Username | Password | Notes |
 |---|---|---|---|
+| SuperAdmin | `superadmin` | `Superadmin#12345` | Seeded (dev only); the only account that sees System Config and Roles by default |
 | Owner | `owner` | `Owner#12345` | Seeded (dev only) |
 | Staff | `staff` | `Staff#12345` | You create this in scenario S4 |
 | Investor | `investor` | `Invest#12345` | You create this in scenario S4 |
@@ -75,8 +76,9 @@ Do these in order. Each step points to the detailed test cases in section 2.
 | S6 | Investor | Sign in as Investor. See the dashboard (costs included), confirm nothing is editable and other pages are blocked | R1–R4 |
 | S7 | Consumer | Confirm the shop reflects staff changes (new product visible, hidden product gone, stock label correct, no leaks) | C10–C12, L1–L3 |
 | S8 | Anyone | Security and robustness checks | X1–X6 |
-| S9 | Phone view | Re-walk S1 and S5 at 375 px and 320 px, and System Config (S10) at 320 px | M1–M12, G14 |
-| S10 | Owner | Open System Config: edit several settings and save, add a setting, lower the inquiry quantity limit and confirm the shop enforces it; confirm Staff and Investor cannot see it | G1–G15 |
+| S9 | Phone view | Re-walk S1 and S5 at 375 px and 320 px, and System Config (S10) and Roles (S11) at 320 px | M1–M12, G14, RB14 |
+| S10 | SuperAdmin | Open System Config: edit several settings and save, add a setting, lower the inquiry quantity limit and confirm the shop enforces it; confirm the Owner, Staff and Investor cannot see it | G1–G15 |
+| S11 | SuperAdmin, then each role | Open Roles, change what Staff and Investor can open, confirm the change applies without signing in again, confirm SuperAdmin is locked and an emptied role gets the no-access page | RB1–RB16 |
 
 ---
 
@@ -117,9 +119,10 @@ Mark each **P**ass / **F**ail and note anything odd. "Expect" is what must happe
 | A1 | Open `/admin` while signed out | Redirected to the sign-in page | |
 | A2 | Sign in with a wrong password | "Invalid username or password." Same message for an unknown username | |
 | A2b | Sign in as `OWNER` (and ` Owner `) with the right password | Succeeds: usernames are not case sensitive | |
-| A3 | Click **Sign in** in the shop nav, sign in as Owner | Lands on the **Dashboard**; the left sidebar shows Dashboard, Products, Inquiries, Users, System Config, then (after a divider) View shop, your name and role, and a Sign out button | |
+| A3 | Click **Sign in** in the shop nav, sign in as Owner | Lands on the **Dashboard**; the left sidebar shows Dashboard, Products, Inquiries, Users (no System Config, no Roles), then (after a divider) View shop, your name and role, and a Sign out button | |
 | A3b | While signed in as Owner, click **View shop** | The shop nav's last link reads **Back to admin** (not "Sign in"; it never flashes "Sign in" on a reload either). Click it → back on the **Dashboard**. Repeat as Staff (lands on Products) and Investor (lands on Dashboard) | |
 | A3c | **Sign out**, then open the shop | The last nav link reads **Sign in** again and goes to the login page | |
+| A3d | Sign in as `SUPERADMIN` (username case does not matter) | Lands on the **Dashboard**; the sidebar shows Dashboard, Products, Inquiries, Users, System Config, Roles, then View shop, your name and role (SuperAdmin) and Sign out | |
 | A4 | Fail the Owner password 5 times, then use the right one | Account is locked (still refused) for about 5 minutes. **Wait or skip**, then it works again | |
 | A5 | Click **Sign out**, press browser Back | Cannot see admin data; sent to sign-in | |
 | A6 | Make 11 rapid wrong sign-ins (use a throw-away username so you don't lock Owner) | "Too many sign-in attempts. Please wait a minute and try again." | |
@@ -150,13 +153,13 @@ Mark each **P**ass / **F**ail and note anything odd. "Expect" is what must happe
 | U3 | Create username `investor` / `Invest#12345`, role **Investor** | Appears in the list | |
 | U4 | Try the same username again, the same username in different capitalisation (`STAFF`), a username with a space, a weak password (`abc`), and an empty name | Clear field-level errors for each; nothing created | |
 
-### 2.6b System Config (Owner) — S10
+### 2.6b System Config (SuperAdmin) — S10
 
-Signed in as **Owner**. (Numbered 2.6b so the existing section numbers stay stable.)
+Signed in as **SuperAdmin**. (Numbered 2.6b so the existing section numbers stay stable.)
 
 | ID | Steps | Expect | Result |
 |---|---|---|---|
-| G1 | Owner → **System Config** | Heading "System Config" and the note "Changes to built-in settings apply immediately. Added settings are stored for future use." A table "System settings" lists the seven built-ins (admin_products_page_size 20, dashboard_low_stock_list_size 10, inquiry_max_per_minute_per_visitor 10, inquiry_max_quantity_per_line 999, product_max_retail_price 10000000, shop_page_size 12, stock_history_rows 200) with columns Name, Value, Remarks, Modified On (date and time in your locale). Name is plain text; Value and Remarks are always editable. Save and Discard are disabled | |
+| G1 | SuperAdmin → **System Config** | Heading "System Config" and the note "Changes to built-in settings apply immediately. Added settings are stored for future use." A table "System settings" lists the seven built-ins (admin_products_page_size 20, dashboard_low_stock_list_size 10, inquiry_max_per_minute_per_visitor 10, inquiry_max_quantity_per_line 999, product_max_retail_price 10000000, shop_page_size 12, stock_history_rows 200) with columns Name, Value, Remarks, Modified On (date and time in your locale). Name is plain text; Value and Remarks are always editable. Save and Discard are disabled | |
 | G2 | Change Value of two rows (e.g. dashboard_low_stock_list_size `5`, stock_history_rows `50`) and edit one Remarks | Each edited row is tinted and shows a **Modified** badge; other rows do not. Save and Discard become enabled | |
 | G3 | Click **Save** | Message "Saved 3 settings." (or the number of rows changed); badges disappear; Modified On changed **only** on the edited rows | |
 | G4 | Edit a Value and press **Enter** inside any input | Saves exactly like clicking Save | |
@@ -167,10 +170,33 @@ Signed in as **Owner**. (Numbered 2.6b so the existing section numbers stay stab
 | G9 | Add: Name `Shop.Banner Text` (a dot and a space), then `9lives` | Error under Name each time ("Use lowercase letters, digits and underscores, starting with a letter (e.g. shop_page_size)."); the hint "Lowercase letters, digits and underscores, e.g. shop_page_size." stays visible. Change to `Shop_BannerText` (capitals are fine), Value `Welcome`, Remarks blank, press **Enter** → dialog closes, "Setting added.", the row is named `shop_bannertext` (lower-cased) and appears in alphabetical position; any unsaved edits in the table are untouched | |
 | G10 | Add again with Name `SHOP_BANNERTEXT` (different case), and with `stock_history_rows` | Error under Name: a setting with this name already exists | |
 | G11 | Look for any Delete / Remove control, and try `DELETE /api/admin/settings` (e.g. from dev tools) | None in the UI; the API answers 404 or 405 | |
-| G12 | Sign in as **Staff**, then as **Investor**; check the sidebar and open `/admin/system-config` | No System Config link; the page shows "Access denied". `/api/admin/settings` returns 403 | |
-| G13 | Behaviour check: as Owner set `inquiry_max_quantity_per_line` to `3`, save. In the shop add a product to the inquiry list with quantity `4` and send | The send is refused with "Quantity must be between 1 and 3 for each product." Quantity 3 is accepted. Set it back to `999` afterwards. (Optional: `shop_page_size` `2` makes the shop show 2 per page and `admin_products_page_size` `2` does the same for Products; `product_max_retail_price` `100` makes a price of `150` fail on save.) | |
-| G14 | At 320 px wide (browser dev tools, or a phone) open System Config as Owner, edit a Value, then tap **Add setting** | Rows are stacked cards with a visible label above Value, Remarks and Modified On; no horizontal page scroll; every input and button is at least 44 px tall; the edited card shows the tint and the **Modified** badge; the Add dialog fits the screen, its fields and buttons are all reachable and usable, and the page behind it does not scroll | |
+| G12 | Sign in as **Owner**, then as **Staff**, then as **Investor**; check the sidebar and open `/admin/system-config` | No System Config link; the page shows "Access denied". `/api/admin/settings` returns 403 | |
+| G13 | Behaviour check: as SuperAdmin set `inquiry_max_quantity_per_line` to `3`, save. In the shop add a product to the inquiry list with quantity `4` and send | The send is refused with "Quantity must be between 1 and 3 for each product." Quantity 3 is accepted. Set it back to `999` afterwards. (Optional: `shop_page_size` `2` makes the shop show 2 per page and `admin_products_page_size` `2` does the same for Products; `product_max_retail_price` `100` makes a price of `150` fail on save.) | |
+| G14 | At 320 px wide (browser dev tools, or a phone) open System Config as SuperAdmin, edit a Value, then tap **Add setting** | Rows are stacked cards with a visible label above Value, Remarks and Modified On; no horizontal page scroll; every input and button is at least 44 px tall; the edited card shows the tint and the **Modified** badge; the Add dialog fits the screen, its fields and buttons are all reachable and usable, and the page behind it does not scroll | |
 | G15 | Upgrade check (only on a database that ran an earlier build): apply the migrations, then open System Config | The seven built-ins now show their snake_case names (e.g. `shop_page_size`) with the values, remarks and Modified On they had before; no dotted duplicates; any custom rows you added keep their names | |
+
+### 2.6c Roles and access (RBAC) — S11
+
+Signed in as **SuperAdmin** unless a case says otherwise. Cases that need two roles at once are easiest with a second browser profile (or a private window) signed in as the other role. Put every grant back to the defaults when you finish (Owner: Dashboard, Products, Inquiries, Users; Staff: Products, Inquiries; Investor: Dashboard).
+
+| ID | Steps | Expect | Result |
+|---|---|---|---|
+| RB1 | SuperAdmin → **Roles** (on a window 720 px or wider) | Heading "Roles" and the note "Choose which modules each role can open. Changes apply immediately. SuperAdmin always has full access and cannot be changed." A table "Role access matrix" has the columns Module, SuperAdmin, Owner, Staff, Investor, each role header showing its user count (e.g. "1 user"), and six rows: Dashboard, Products, Inquiries, Users, System Config, Roles, each with a one-line description. Ticks match the defaults: Owner has the first four, Staff has Products and Inquiries, Investor has Dashboard. Save and Discard are disabled | |
+| RB2 | Look at the SuperAdmin column and try to click its boxes | Every box is ticked and disabled, and the header carries a visible **Locked** label (not colour only). Clicking changes nothing and Save stays disabled | |
+| RB3 | Sign in as **Owner**: check the sidebar, open `/admin/system-config` and `/admin/roles`; in dev tools call `GET /api/admin/settings` and `GET /api/admin/roles` | Sidebar shows Dashboard, Products, Inquiries, Users only. Both pages show "Access denied". Both API calls return 403 | |
+| RB4 | On Roles tick **Users** for Staff and **Inquiries** for Investor | Each changed cell is tinted, outlined and shows the text **Changed**; the Staff and Investor headers show a **Modified** badge; Owner does not. Save and Discard are enabled. Untick both again: the marks disappear and Save is disabled | |
+| RB5 | Make the two edits of RB4 and click **Save** (watch the network tab) | "Saved 2 roles."; exactly one `PUT /api/admin/roles` whose body lists only Staff and Investor; marks gone; after a reload the ticks persist | |
+| RB6 | Tick one box, press **Enter** while a checkbox has focus; then make two edits and click **Discard** | Enter saves exactly like Save ("Saved 1 role."). Discard puts the ticks back, nothing is sent | |
+| RB7 | **Grant takes effect without signing in again.** Have Staff signed in and on Products. As SuperAdmin tick **Users** for Staff and save. As Staff reload the page (do not sign in again) | The Staff sidebar now has a Users link and `/admin/users` opens; a `GET /api/admin/users` that failed with 403 before now returns 200 | |
+| RB8 | **Revoke takes effect without signing in again.** As SuperAdmin untick **Products** for Staff and save. As Staff, without signing in again, reload (and, from dev tools, call `GET /api/admin/products` before reloading) | The API call already returns 403; after the reload the Products link is gone and `/admin/products` shows "Access denied" | |
+| RB9 | **No-access page.** Untick every Investor box, save, then as Investor reload `/admin` | A page "No access yet": "Your role has no access to any module yet. Ask your administrator." It is inside the admin layout (top bar, sidebar with View shop, your name and **Sign out**, which works). No module link appears. Tick Dashboard for Investor again and reload: you land on the Dashboard | |
+| RB10 | **Own grants refresh the menu.** As SuperAdmin give Owner the **Roles** module. As Owner open Roles, untick **Users** for Owner and save | "Saved 1 role." and the Owner's own sidebar drops Users straight away (no reload). Restore Users as SuperAdmin | |
+| RB11 | Stop the API (or go offline), edit a tick and Save; then restart/reconnect and Save again | While the API is down a red alert "Could not save the roles. Please try again." appears, the ticks stay as edited and Save stays enabled. After reconnecting, Save succeeds | |
+| RB12 | **SuperAdmin cannot be locked out.** Empty Owner, Staff and Investor completely and save; reload as SuperAdmin; restart the API and look at Roles again | SuperAdmin still opens every module. After the restart the three roles are still empty (the seeder never re-adds grants). Restore the defaults. In dev tools `PUT /api/admin/roles` with `{"roles":[{"name":"SuperAdmin","permissions":[]}]}` returns 400 with an error on `roles[0].name` | |
+| RB13 | Users page and counts | As Owner the Users list shows the superadmin and owner accounts, and the role choice when creating still offers only **Staff** and **Investor**. On Roles the user counts are SuperAdmin 1, Owner 1 and the number of Staff and Investor accounts you created; create another Staff user and the Staff count goes up by one after a reload | |
+| RB14 | At 320 px and 375 px wide open Roles as SuperAdmin; then widen to 720 px and beyond | Below 720 px there is **no table**: one card per role (SuperAdmin, Owner, Staff, Investor) with the role name, its user count and a checkbox list of the six modules with their descriptions; the SuperAdmin card shows **Locked** and disabled, ticked boxes. No horizontal page scroll; every checkbox and its label is at least 44 px tall; an edited card shows **Modified** and the changed item says **Changed**; Save and Discard are reachable and work the same. From 720 px up the matrix table returns with the edits kept | |
+| RB15 | Keyboard only on Roles (Tab, Space, Enter) | Every enabled checkbox and both buttons are reachable with a visible focus; Space ticks; a save error is listed under the toolbar as "Role: message" and is read out as the description of that role's checkboxes | |
+| RB16 | Upgrade check (only on a database from an earlier build): apply the migration and start the API with `Seed__SuperAdminUsername` and `Seed__SuperAdminPassword` set | `SELECT * FROM "RolePermissions" ORDER BY 1, 2` shows seven rows (Investor dashboard; Owner dashboard, inquiries, products, users; Staff inquiries, products). The Owner no longer has System Config; Staff and Investor behave as before; the superadmin signs in and sees everything | |
 
 ### 2.7 Products (Staff or Owner) — S5
 
@@ -239,7 +265,7 @@ Open the browser dev tools → Network tab, then use the shop signed out.
 
 | ID | Steps | Expect | Result |
 |---|---|---|---|
-| X1 | As Staff, open `/admin/dashboard` and `/admin/users` | Access denied for both | |
+| X1 | As Staff, open `/admin/dashboard`, `/admin/users`, `/admin/system-config` and `/admin/roles` | Access denied for all four | |
 | X2 | Open `/admin/products/not-a-real-id` | A tidy "not found" / error state, no blank page | |
 | X3 | Open `/nonsense` | "Page not found" page with a way back | |
 | X4 | In dev tools, change the stored login token (Application → Local Storage) to garbage, reload `/admin` | Sent back to sign-in, no crash | |
@@ -255,19 +281,20 @@ Open the browser dev tools → Network tab, then use the shop signed out.
 | M3 | Dashboard stat tiles with large values (after S5 the cost value is ₱90,925.00+) | Number stays inside its tile — no overflow at 320 px | |
 | M4 | Product form and stock panel | Fields stack, labels visible, error text visible | |
 | M5 | Keyboard only (Tab / Enter / Space) through login and the inquiry form | Every control reachable, visible focus, errors announced next to the field | |
-| M6 | Admin at 375 px and 320 px, as Owner: look at the top bar | Slim bar with "Medical Depot Admin" and a **Menu** button (no sidebar, no horizontal scroll). The Menu button is announced as collapsed | |
-| M7 | Tap **Menu** | A drawer slides in from the left (not wider than about 85% of the screen) over a dimmed backdrop, with Dashboard, Products, Inquiries, Users, System Config, View shop, your name and role, Sign out and a **Close menu** button. Focus is on the first link; the page behind does not scroll; Tab and Shift+Tab stay inside the drawer | |
+| M6 | Admin at 375 px and 320 px, as SuperAdmin: look at the top bar | Slim bar with "Medical Depot Admin" and a **Menu** button (no sidebar, no horizontal scroll). The Menu button is announced as collapsed | |
+| M7 | Tap **Menu** (as SuperAdmin) | A drawer slides in from the left (not wider than about 85% of the screen) over a dimmed backdrop, with Dashboard, Products, Inquiries, Users, System Config, Roles, View shop, your name and role, Sign out and a **Close menu** button. Focus is on the first link; the page behind does not scroll; Tab and Shift+Tab stay inside the drawer | |
 | M8 | With the drawer open press **Escape** (keyboard), tap the dimmed backdrop, tap **Close menu**, tap **Menu** again | Each closes the drawer, focus returns to the Menu button and the page scrolls again | |
 | M9 | Open the drawer and tap a link (also try the link of the page you are already on) | The drawer closes and you land on that page; the current page link is highlighted | |
 | M10 | Closed drawer, keyboard only: Tab from the Menu button | Focus goes straight to the page content; no hidden drawer link takes focus | |
-| M11 | Staff (2 links) and Investor (1 link) at 320 px | Same Menu button and drawer layout as Owner, just fewer links | |
-| M12 | Desktop (900 px or wider), every role in turn (Owner, Staff, Investor) | A fixed ~232 px sidebar is on the **left** for every role (never a top nav, no Menu button): role-filtered links, a divider, View shop, your name and role and Sign out at the bottom. The current page link is highlighted; hover and keyboard focus are visible; links are at least 44 px tall; the content to its right keeps a max width of about 1100 px. Narrow the window below 900 px and the sidebar becomes the Menu drawer | |
+| M11 | Owner (4 links), Staff (2 links) and Investor (1 link) at 320 px | Same Menu button and drawer layout as SuperAdmin, just fewer links | |
+| M12 | Desktop (900 px or wider), every role in turn (SuperAdmin, Owner, Staff, Investor) | A fixed ~232 px sidebar is on the **left** for every role (never a top nav, no Menu button): role-filtered links, a divider, View shop, your name and role and Sign out at the bottom. The current page link is highlighted; hover and keyboard focus are visible; links are at least 44 px tall; the content to its right keeps a max width of about 1100 px. Narrow the window below 900 px and the sidebar becomes the Menu drawer | |
 
 ---
 
 ## 3. Known limits (don't log as bugs)
 
-- Owner **cannot disable a user or change a password** in this phase.
+- Owner **cannot disable a user or change a password** in this phase. The Users page offers only Staff and Investor; there is no screen to create Owner or SuperAdmin accounts.
+- Role grants are cached per API process: with several instances a change reaches the others only after a restart. The menu of an already-open page updates on the next page load (or straight away for the signed-in user who saved a change to their own role).
 - Custom (added) settings are only stored: nothing reads them yet. Settings cannot be deleted. The cache is per API process, so with several instances a change reaches the others only after a restart.
 - No payments, online ordering, images upload, batches/expiry, reports export, or audit log (later phases).
 - Inquiry status can move freely (New ⇄ Contacted ⇄ Closed) by design.
@@ -281,6 +308,7 @@ Open the browser dev tools → Network tab, then use the shop signed out.
 | Public shop (C, Q, L) | | | |
 | Staff tools (P, ST, I) | | | |
 | Auth, roles, users (A, U, R, X) | | | |
+| Roles & access (RB) | | | |
 | System Config (G) | | | |
 | Dashboard (D) | | | |
 | Mobile (M) | | | |

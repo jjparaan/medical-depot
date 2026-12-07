@@ -1,6 +1,6 @@
 # Medical Depot
 
-Mobile-first web app for a pharmacy and medical-equipment business: a public catalogue with inquiries for consumers, and role-based tools (products, stock, inquiries, dashboard) for staff, the owner and investors.
+Mobile-first web app for a pharmacy and medical-equipment business: a public catalogue with inquiries for consumers, and permission-based tools (products, stock, inquiries, dashboard, users, system settings, roles) for staff, the owner, investors and a superadmin.
 
 - Design: `docs/superpowers/specs/2026-12-04-medical-depot-design.md`
 - Phase 1 plan: `docs/superpowers/plans/2026-12-04-phase1-foundation-catalog-inventory.md`
@@ -14,7 +14,7 @@ Mobile-first web app for a pharmacy and medical-equipment business: a public cat
 ## Run it locally
 
 ```powershell
-# 1. API (creates and migrates the medical_depot database, seeds roles, the owner and demo data)
+# 1. API (creates and migrates the medical_depot database, seeds roles, the owner, the superadmin and demo data)
 dotnet run --project backend/src/MedicalDepot.Api        # http://localhost:5080
 
 # 2. Web app (proxies /api to the API)
@@ -23,7 +23,7 @@ npm install
 npm run dev                                              # http://localhost:5173
 ```
 
-Development owner login: username `owner` / password `Owner#12345` (usernames are not case sensitive) (development settings only). Sign in at `/admin/login`, then add staff and investor accounts under **Users**.
+Development logins (development settings only; usernames are not case sensitive): `owner` / `Owner#12345` and `superadmin` / `Superadmin#12345`. Sign in at `/admin/login`. The owner adds staff and investor accounts under **Users**; only the superadmin sees **System Config** and **Roles**.
 
 ## Tests
 
@@ -44,6 +44,7 @@ Set through environment variables (double underscore for nesting):
 | `Jwt__Key` | Signing key, at least 32 random characters |
 | `Jwt__Issuer`, `Jwt__Audience` | Token issuer/audience (defaults in `appsettings.json`) |
 | `Seed__OwnerUsername`, `Seed__OwnerPassword` | Creates the first owner on startup if no user with that username exists |
+| `Seed__SuperAdminUsername`, `Seed__SuperAdminPassword` | Creates the SuperAdmin account (full name "Super Admin") on startup if no user with that username exists; same password policy as every account |
 | `Database__MigrateOnStartup` | `true` to apply EF migrations at startup (otherwise run `dotnet ef database update`) |
 | `RateLimiting__InquiriesPerMinute` | Only the first value of the **inquiry_max_per_minute_per_visitor** system setting (default 10, clamped to 1-1000): used when that setting is first created; afterwards the System Config value wins |
 | `RateLimiting__LoginPerMinute` | `POST /api/auth/login` attempts per client IP per minute (default 10); extra attempts get `429` |
@@ -57,12 +58,12 @@ Notes:
 - **Login lockout.** An account locks for 5 minutes after 5 failed passwords. The login limiter slows repeated guessing (and repeated lock-outs) from one address; it cannot stop a distributed attacker.
 - **Product links.** A product's public URL slug is generated from its name only (`paracetamol-500mg`, then `paracetamol-500mg-2` for a duplicate name) and never changes, so the SKU, which is internal, never appears publicly. Image URLs must be `https`.
 - **Inquiry statuses** can be moved freely (New, Contacted, Closed, and back), so a closed inquiry can be reopened.
-- **After first boot** remove `Seed__OwnerPassword` from the environment: it is only used to create the first owner. (This phase has no screen for changing a password or disabling a user.)
+- **After first boot** remove `Seed__OwnerPassword` and `Seed__SuperAdminPassword` from the environment: they are only used to create the first accounts. (This phase has no screen for changing a password or disabling a user.)
 - Never enable `Seed__DemoData` in production.
 
 ## System Config
 
-An **Owner-only** page (`/admin/system-config`) lists the system's tunable settings (Name, Value, Remarks, Modified On). The owner edits Value and Remarks in place on as many rows as needed and saves them together (one request, all-or-nothing), or adds a setting with **Add setting**. Name is fixed once created, and **there is no delete by design**: settings can be edited but never removed. Staff and investors cannot see or call it (`/api/admin/settings` returns 403).
+A **SuperAdmin-only** page by default (`/admin/system-config`, permission `system_config`) lists the system's tunable settings (Name, Value, Remarks, Modified On). The superadmin edits Value and Remarks in place on as many rows as needed and saves them together (one request, all-or-nothing), or adds a setting with **Add setting**. Name is fixed once created, and **there is no delete by design**: settings can be edited but never removed. Everyone else, the owner included, cannot see or call it (`/api/admin/settings` returns 403) unless the superadmin grants them the module on the Roles page.
 
 **Built-in settings** are created at startup if missing (an existing value is never overwritten) and are read by the code. A value must be a number in the range shown; otherwise the save is rejected with a message that states the range.
 
@@ -89,6 +90,36 @@ Notes:
 - **API note.** `PUT /api/admin/settings` takes `{ "items": [{ "id", "value", "remarks" }] }` and replaces both fields of every item it contains: an item that leaves out `remarks` (or sends it blank) **clears** the remarks. The web page always sends both. A malformed or unknown `id` is reported on `items[i].id`.
 - **Upgrading.** This version adds the `AddSystemSettings` migration (the `SystemSettings` table) and the `RenameSettingsToSnakeCase` migration, which renames the seven built-in rows in place from the old dotted names (e.g. `Shop.PageSize` to `shop_page_size`), keeping their values, remarks and modified time (custom rows are untouched). Apply them before the API starts: set `Database__MigrateOnStartup=true` or run `dotnet ef database update`; otherwise startup fails when it seeds the built-in settings.
 
+## Roles & access (RBAC)
+
+Access is granted by **permissions**, and a permission is a **module**: it opens the module's screens and its API (read and write). Roles hold permissions; a user holds the permissions of all their roles.
+
+| Permission | Module | Covers |
+|---|---|---|
+| `dashboard` | Dashboard | `/admin/dashboard`, `GET /api/admin/dashboard/summary` |
+| `products` | Products | Products, categories and stock movements (`/api/admin/products`, `/api/admin/categories`, stock movements) |
+| `inquiries` | Inquiries | `/api/admin/inquiries` |
+| `users` | Users | `/api/admin/users` |
+| `system_config` | System Config | `/api/admin/settings` |
+| `roles` | Roles | `/api/admin/roles` |
+
+**Default grants** (what the migration installs):
+
+| Role | dashboard | products | inquiries | users | system_config | roles |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|
+| SuperAdmin | yes | yes | yes | yes | yes | yes |
+| Owner | yes | yes | yes | yes | | |
+| Staff | | yes | yes | | | |
+| Investor | yes | | | | | |
+
+- **SuperAdmin is computed and locked.** It is granted every registered permission in code and has no stored rows, so a permission added in a future release reaches it automatically and nobody can lock the superadmin out. It cannot be edited on the Roles page or through `PUT /api/admin/roles`.
+- **The Roles page** (`/admin/roles`, needs `roles`, i.e. the superadmin by default) shows an access matrix (modules down the side, one column per role; one card per role below 720 px). Tick or untick modules, then **Save** (only changed roles are sent, atomically; **Discard** drops the edits). A role can be emptied: it then has no access and its users see "Your role has no access to any module yet."
+- **Changes take effect immediately**, without signing in again: permissions are checked on every request against the stored grants, not read from the token. The web app re-reads `/api/auth/me` after you save a change to one of your own roles.
+- **Roles are fixed** (SuperAdmin, Owner, Staff, Investor): there is no create or delete. The Users page still assigns only Staff and Investor, and the API refuses to create Owner or SuperAdmin accounts.
+- **Cache.** Grants are read from an in-memory cache loaded at startup and refreshed after every successful save. It is **process-local**: with more than one API instance the others keep the old grants until they restart (or save a grant themselves).
+- **Seeding never re-adds a grant.** The `AddRolePermissions` migration inserts the defaults once; startup only creates missing roles and accounts. A role the superadmin has emptied stays empty after a restart.
+- **API.** `GET /api/auth/me` and the login response return `permissions` (sorted in the table order above). `PUT /api/admin/roles` takes `{ "roles": [{ "name", "permissions": [..] }] }`, replaces the listed roles' grants atomically and answers with the same payload as `GET`; errors are keyed `roles[i].name` / `roles[i].permissions` (unknown role or permission, SuperAdmin, a role listed twice, missing `permissions`).
+- **Upgrading.** This version adds the `AddRolePermissions` migration (the `RolePermissions` table plus the default grants). Apply it before the API starts: set `Database__MigrateOnStartup=true` or run `dotnet ef database update`; otherwise the API fails at startup. **The Owner no longer has System Config after the upgrade**: sign in as the SuperAdmin (set `Seed__SuperAdminUsername` and `Seed__SuperAdminPassword` before the first start of the new version) to use System Config, and to give the Owner the module back on the Roles page if you want it.
 ## Layout
 
-`backend/src/MedicalDepot.Api` — feature folders (Auth, Users, Settings, Catalog, Inventory, Inquiries, Dashboard). `backend/tests` — xUnit integration tests. `frontend/src` — React app (`api`, `auth`, `inquiry`, `components`, `pages/public`, `pages/admin`).
+`backend/src/MedicalDepot.Api` — feature folders (Auth (accounts, permissions, roles), Users, Settings, Catalog, Inventory, Inquiries, Dashboard). `backend/tests` — xUnit integration tests. `frontend/src` — React app (`api`, `auth`, `inquiry`, `components`, `pages/public`, `pages/admin`).
