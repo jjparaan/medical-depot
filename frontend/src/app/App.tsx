@@ -13,9 +13,9 @@ import { ProductsPage } from '../pages/admin/ProductsPage'
 import { RolesPage } from '../pages/admin/RolesPage'
 import { SystemConfigPage } from '../pages/admin/SystemConfigPage'
 import { UsersPage } from '../pages/admin/UsersPage'
-import { CatalogPage } from '../pages/public/CatalogPage'
-import { InquiryPage } from '../pages/public/InquiryPage'
-import { ProductDetailPage } from '../pages/public/ProductDetailPage'
+import { CatalogPage } from '@/features/catalog'
+import { InquiryPage } from '@/features/inquiry-cart'
+import { ProductDetailPage } from '@/features/catalog'
 
 export function App() {
   return (

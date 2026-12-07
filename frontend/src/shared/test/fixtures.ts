@@ -1,4 +1,5 @@
-import type { AdminProduct, CatalogCategory, CatalogProduct, Category, RolesMatrix, SystemSetting } from '../../api/types'
+import type { AdminProduct, Category, RolesMatrix, SystemSetting } from '../../api/types'
+import type { CatalogCategory, CatalogProduct } from '@/features/catalog'
 import type { Paged } from '@/shared/api/types'
 
 export function catalogProduct(overrides: Partial<CatalogProduct> = {}): CatalogProduct {

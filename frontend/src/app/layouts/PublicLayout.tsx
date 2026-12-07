@@ -1,6 +1,6 @@
 import { Link, NavLink, Outlet } from 'react-router-dom'
 import { useAuth } from '@/features/auth'
-import { useInquiryCart } from '../../inquiry/InquiryCartContext'
+import { useInquiryCart } from '@/features/inquiry-cart'
 
 export function PublicLayout() {
   const { count } = useInquiryCart()

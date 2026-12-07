@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
-import type { CatalogProduct } from '../api/types'
+import type { CartProduct } from './types'
 
 export interface CartLine {
   productId: string
@@ -14,7 +14,7 @@ export interface CartLine {
 interface CartApi {
   lines: CartLine[]
   count: number
-  add: (product: CatalogProduct, quantity?: number) => void
+  add: (product: CartProduct, quantity?: number) => void
   setQuantity: (productId: string, quantity: number) => void
   remove: (productId: string) => void
   clear: () => void

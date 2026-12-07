@@ -56,38 +56,6 @@ export interface SettingUpdate {
   value: string
   remarks: string | null
 }
-export interface CatalogCategory {
-  id: string
-  name: string
-  slug: string
-  productCount: number
-}
-export interface CatalogProduct {
-  id: string
-  slug: string
-  name: string
-  genericName: string | null
-  manufacturer: string | null
-  description: string | null
-  categoryId: string
-  categoryName: string
-  productType: ProductType
-  price: number
-  isPrescriptionOnly: boolean
-  imageUrl: string | null
-  inStock: boolean
-}
-export interface CreateInquiryRequest {
-  customerName: string
-  phone: string
-  email: string | null
-  message: string | null
-  items: { productId: string; quantity: number }[]
-}
-export interface InquiryCreated {
-  id: string
-  requiresPrescription: boolean
-}
 export interface InquiryLine {
   productId: string
   productName: string

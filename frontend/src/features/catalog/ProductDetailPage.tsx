@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { catalogApi } from '../../api/catalog'
+import { catalogApi } from './api'
 import { ApiError } from '@/shared/api/client'
-import { useInquiryCart } from '../../inquiry/InquiryCartContext'
+import { useInquiryCart } from '@/features/inquiry-cart'
 import { formatMoney } from '@/shared/lib/format'
 
 export function ProductDetailPage() {

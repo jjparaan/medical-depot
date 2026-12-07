@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import type { CatalogProduct } from '../api/types'
+import type { CatalogProduct } from './types'
 import { formatMoney } from '@/shared/lib/format'
 
 export function ProductCard({ product }: { product: CatalogProduct }) {

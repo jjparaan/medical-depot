@@ -2,10 +2,10 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { catalogApi } from '../../api/catalog'
+import { catalogApi } from './api'
 import type { ProductType } from '@/shared/api/types'
 import { Pagination } from '@/shared/components/Pagination'
-import { ProductCard } from '../../components/ProductCard'
+import { ProductCard } from './ProductCard'
 
 export function CatalogPage() {
   const [params, setParams] = useSearchParams()

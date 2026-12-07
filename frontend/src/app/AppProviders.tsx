@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { AuthProvider } from '@/features/auth'
-import { InquiryCartProvider } from '../inquiry/InquiryCartContext'
+import { InquiryCartProvider } from '@/features/inquiry-cart'
 
 function createQueryClient() {
   return new QueryClient({
