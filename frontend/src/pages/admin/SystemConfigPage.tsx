@@ -10,8 +10,8 @@ import { formatLocalDateTime } from '../../lib/format'
 
 const MAX_TEXT = 500
 const MAX_NAME = 100
-const NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
-const NAME_PATTERN_MESSAGE = 'Name may only contain letters, digits, dot, dash and underscore, and must start with a letter or digit.'
+const NAME_PATTERN = /^[a-z][a-z0-9_]*$/
+const NAME_PATTERN_MESSAGE = 'Use lowercase letters, digits and underscores, starting with a letter (e.g. shop_page_size).'
 const SETTINGS_KEY = ['admin', 'settings']
 
 interface Draft {
@@ -284,7 +284,7 @@ function AddSettingDialog({ returnFocusTo, onClose, onAdded }: AddSettingDialogP
     const problems: Record<string, string[]> = {}
     if (name.length === 0) problems.name = ['Name is required.']
     else if (name.length > MAX_NAME) problems.name = [`Name must be ${MAX_NAME} characters or fewer.`]
-    else if (!NAME_PATTERN.test(name)) problems.name = [NAME_PATTERN_MESSAGE]
+    else if (!NAME_PATTERN.test(name.toLowerCase())) problems.name = [NAME_PATTERN_MESSAGE]
     if (value.length === 0) problems.value = ['Value is required.']
     else if (value.length > MAX_TEXT) problems.value = [`Value must be ${MAX_TEXT} characters or fewer.`]
     if (remarks.length > MAX_TEXT) problems.remarks = [`Remarks must be ${MAX_TEXT} characters or fewer.`]
@@ -304,7 +304,7 @@ function AddSettingDialog({ returnFocusTo, onClose, onAdded }: AddSettingDialogP
             {formError}
           </div>
         )}
-        <Field id="newSettingName" label="Name" hint="Letters, digits, dot, dash, underscore." error={firstError(errors, 'name')}>
+        <Field id="newSettingName" label="Name" hint="Lowercase letters, digits and underscores, e.g. shop_page_size." error={firstError(errors, 'name')}>
           <input id="newSettingName" autoComplete="off" autoCapitalize="none" spellCheck={false} value={form.name} onChange={set('name')} />
         </Field>
         <Field id="newSettingValue" label="Value" error={firstError(errors, 'value')}>

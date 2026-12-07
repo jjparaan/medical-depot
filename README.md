@@ -45,7 +45,7 @@ Set through environment variables (double underscore for nesting):
 | `Jwt__Issuer`, `Jwt__Audience` | Token issuer/audience (defaults in `appsettings.json`) |
 | `Seed__OwnerUsername`, `Seed__OwnerPassword` | Creates the first owner on startup if no user with that username exists |
 | `Database__MigrateOnStartup` | `true` to apply EF migrations at startup (otherwise run `dotnet ef database update`) |
-| `RateLimiting__InquiriesPerMinute` | Only the first value of the **Inquiry.MaxPerMinutePerVisitor** system setting (default 10, clamped to 1-1000): used when that setting is first created; afterwards the System Config value wins |
+| `RateLimiting__InquiriesPerMinute` | Only the first value of the **inquiry_max_per_minute_per_visitor** system setting (default 10, clamped to 1-1000): used when that setting is first created; afterwards the System Config value wins |
 | `RateLimiting__LoginPerMinute` | `POST /api/auth/login` attempts per client IP per minute (default 10); extra attempts get `429` |
 | `ForwardedHeaders__Enabled` | `true` to trust `X-Forwarded-For` / `X-Forwarded-Proto` from the reverse proxy (default `false`) |
 
@@ -68,15 +68,17 @@ An **Owner-only** page (`/admin/system-config`) lists the system's tunable setti
 
 | Setting | Default | Allowed | Affects |
 |---|---|---|---|
-| `Inquiry.MaxQuantityPerLine` | 999 | whole number 1-999 | Most units of one product on a single inquiry (the server rejects more; the shop's quantity box still stops at 999) |
-| `Inquiry.MaxPerMinutePerVisitor` | 10 | whole number 1-1000 | Inquiries one visitor (IP address) may send per minute |
-| `Dashboard.LowStockListSize` | 10 | whole number 1-100 | Rows in the dashboard's low-stock list (the low-stock count is unaffected) |
-| `Shop.PageSize` | 12 | whole number 1-48 | Products per page in the public shop when the client does not ask for a size (the app never does). The shop shows at most 48 per page |
-| `Admin.ProductsPageSize` | 20 | whole number 1-100 | Products per page in the admin Products list when the client does not ask for a size |
-| `Stock.HistoryRows` | 200 | whole number 1-1000 | Recent stock movements shown per product |
-| `Product.MaxRetailPrice` | 10000000 | number 1-1,000,000,000 | Highest retail **and** cost price (PHP) accepted when saving a product |
+| `inquiry_max_quantity_per_line` | 999 | whole number 1-999 | Most units of one product on a single inquiry (the server rejects more; the shop's quantity box still stops at 999) |
+| `inquiry_max_per_minute_per_visitor` | 10 | whole number 1-1000 | Inquiries one visitor (IP address) may send per minute |
+| `dashboard_low_stock_list_size` | 10 | whole number 1-100 | Rows in the dashboard's low-stock list (the low-stock count is unaffected) |
+| `shop_page_size` | 12 | whole number 1-48 | Products per page in the public shop when the client does not ask for a size (the app never does). The shop shows at most 48 per page |
+| `admin_products_page_size` | 20 | whole number 1-100 | Products per page in the admin Products list when the client does not ask for a size |
+| `stock_history_rows` | 200 | whole number 1-1000 | Recent stock movements shown per product |
+| `product_max_retail_price` | 10000000 | number 1-1,000,000,000 | Highest retail **and** cost price (PHP) accepted when saving a product |
 
-**Custom settings** (any other name, including a leftover `Catalog.DefaultPageSize` row from an earlier build, which is now just a custom setting and can be ignored; letters, digits, dot, dash, underscore, case-insensitively unique) are free text and **only stored**: nothing reads them yet.
+**Naming.** Setting names are lowercase snake_case grouped by an area prefix (`shop_`, `admin_`, `inquiry_`, ...). A new name is trimmed and lower-cased by the server (so `Shop_Foo` is stored as `shop_foo`), then must match `^[a-z][a-z0-9_]*$` and be at most 100 characters; names are unique regardless of case.
+
+**Custom settings** (any other valid name; an older leftover row such as `Catalog.DefaultPageSize` keeps its name and is just a custom setting that can be ignored) are free text and **only stored**: nothing reads them yet.
 
 Notes:
 
@@ -85,7 +87,7 @@ Notes:
 - An invalid or missing stored value never breaks the app: the built-in default is used.
 - `ModifiedOn` only moves for rows whose value or remarks really changed.
 - **API note.** `PUT /api/admin/settings` takes `{ "items": [{ "id", "value", "remarks" }] }` and replaces both fields of every item it contains: an item that leaves out `remarks` (or sends it blank) **clears** the remarks. The web page always sends both. A malformed or unknown `id` is reported on `items[i].id`.
-- **Upgrading.** This version adds the `AddSystemSettings` migration (the `SystemSettings` table). Apply it before the API starts: set `Database__MigrateOnStartup=true` or run `dotnet ef database update`; otherwise startup fails when it seeds the built-in settings.
+- **Upgrading.** This version adds the `AddSystemSettings` migration (the `SystemSettings` table) and the `RenameSettingsToSnakeCase` migration, which renames the seven built-in rows in place from the old dotted names (e.g. `Shop.PageSize` to `shop_page_size`), keeping their values, remarks and modified time (custom rows are untouched). Apply them before the API starts: set `Database__MigrateOnStartup=true` or run `dotnet ef database update`; otherwise startup fails when it seeds the built-in settings.
 
 ## Layout
 

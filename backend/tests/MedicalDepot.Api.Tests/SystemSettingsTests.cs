@@ -54,7 +54,7 @@ internal static class SettingsApi
 
 public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
 {
-    private static string NewName() => "Custom.Setting-" + Guid.NewGuid().ToString("N")[..10];
+    private static string NewName() => "custom_setting_" + Guid.NewGuid().ToString("N")[..10];
 
     private static async Task<SystemSettingDto> CreateAsync(HttpClient owner, string? name = null, string value = "v", string? remarks = null)
     {
@@ -144,13 +144,13 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     {
         var defaults = SettingDefinitions.All.ToDictionary(d => d.Name, d => (d.DefaultValue, d.Min, d.Max));
 
-        Assert.Equal(("999", 1m, 999m), defaults["Inquiry.MaxQuantityPerLine"]);
-        Assert.Equal(("10", 1m, 1000m), defaults["Inquiry.MaxPerMinutePerVisitor"]);
-        Assert.Equal(("10", 1m, 100m), defaults["Dashboard.LowStockListSize"]);
-        Assert.Equal(("12", 1m, 48m), defaults["Shop.PageSize"]);
-        Assert.Equal(("20", 1m, 100m), defaults["Admin.ProductsPageSize"]);
-        Assert.Equal(("200", 1m, 1000m), defaults["Stock.HistoryRows"]);
-        Assert.Equal(("10000000", 1m, 1_000_000_000m), defaults["Product.MaxRetailPrice"]);
+        Assert.Equal(("999", 1m, 999m), defaults["inquiry_max_quantity_per_line"]);
+        Assert.Equal(("10", 1m, 1000m), defaults["inquiry_max_per_minute_per_visitor"]);
+        Assert.Equal(("10", 1m, 100m), defaults["dashboard_low_stock_list_size"]);
+        Assert.Equal(("12", 1m, 48m), defaults["shop_page_size"]);
+        Assert.Equal(("20", 1m, 100m), defaults["admin_products_page_size"]);
+        Assert.Equal(("200", 1m, 1000m), defaults["stock_history_rows"]);
+        Assert.Equal(("10000000", 1m, 1_000_000_000m), defaults["product_max_retail_price"]);
     }
 
     // ---- create ----
@@ -200,9 +200,34 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     {
         var owner = await factory.ClientAsync(Roles.Owner);
 
-        var response = await owner.PostJsonAsync(SettingsApi.Url, new { name = "inquiry.maxquantityperline", value = "5" });
+        var response = await owner.PostJsonAsync(SettingsApi.Url, new { name = "INQUIRY_MAX_QUANTITY_PER_LINE", value = "5" });
 
-        Assert.Contains("name", (await SettingsApi.ErrorsAsync(response)).Keys);
+        var errors = await SettingsApi.ErrorsAsync(response);
+        Assert.Contains("already exists", errors["name"][0]);
+    }
+
+    [Fact]
+    public async Task A_name_is_lower_cased_on_create()
+    {
+        var owner = await factory.ClientAsync(Roles.Owner);
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+
+        var response = await owner.PostJsonAsync(SettingsApi.Url, new { name = $"  Shop_Foo_{suffix.ToUpperInvariant()}  ", value = "x" });
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var created = await response.ReadAsAsync<SystemSettingDto>();
+        Assert.Equal($"shop_foo_{suffix}", created.Name);
+        Assert.Contains(await SettingsApi.ListAsync(owner), s => s.Id == created.Id && s.Name == $"shop_foo_{suffix}");
+    }
+
+    [Fact]
+    public async Task A_rejected_name_gets_the_snake_case_hint()
+    {
+        var owner = await factory.ClientAsync(Roles.Owner);
+
+        var errors = await SettingsApi.ErrorsAsync(await owner.PostJsonAsync(SettingsApi.Url, new { name = "Shop.PageSize2", value = "x" }));
+
+        Assert.Equal("Use lowercase letters, digits and underscores, starting with a letter (e.g. shop_page_size).", errors["name"][0]);
     }
 
     [Theory]
@@ -210,6 +235,11 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [InlineData("-leading-dash")]
     [InlineData(".leading.dot")]
     [InlineData("_leading_underscore")]
+    [InlineData("shop.page_size")]
+    [InlineData("shop-page-size")]
+    [InlineData("Shop.PageSize")]
+    [InlineData("9lives")]
+    [InlineData("1_leading_digit")]
     [InlineData("semi;colon")]
     [InlineData("slash/name")]
     [InlineData("josé")]
@@ -225,14 +255,15 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     }
 
     [Theory]
-    [InlineData("Inquiry.MaxQuantityPerLine2")]
+    [InlineData("inquiry_max_quantity_per_line2")]
     [InlineData("a")]
-    [InlineData("9lives")]
-    [InlineData("under_score-dash.dot")]
+    [InlineData("a9")]
+    [InlineData("under_score_9")]
+    [InlineData("MixedCase_Name")]
     public async Task Valid_names_are_accepted(string name)
     {
         var owner = await factory.ClientAsync(Roles.Owner);
-        var unique = $"{name}-{Guid.NewGuid():N}"[..(name.Length + 9)];
+        var unique = $"{name}_{Guid.NewGuid():N}"[..(name.Length + 9)];
 
         var response = await owner.PostJsonAsync(SettingsApi.Url, new { name = unique, value = "x" });
 
@@ -478,8 +509,19 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     public async Task A_leftover_custom_row_named_like_a_retired_built_in_is_just_a_custom_setting()
     {
         var owner = await factory.ClientAsync(Roles.Owner);
-        // "Catalog.DefaultPageSize" was a built-in before it was split into Shop.PageSize and Admin.ProductsPageSize.
-        var stale = await CreateAsync(owner, name: "Catalog.DefaultPageSize", value: "anything at all");
+        // "Catalog.DefaultPageSize" was a built-in before it was split into shop_page_size and admin_products_page_size. Such a row
+        // cannot be created through the API any more (dotted names are rejected), so it is inserted the way the old build left it.
+        var staleId = Guid.NewGuid();
+        await factory.WithDbAsync(async db =>
+        {
+            db.SystemSettings.Add(new SystemSetting
+            {
+                Id = staleId, Name = "Catalog.DefaultPageSize", NormalizedName = "CATALOG.DEFAULTPAGESIZE",
+                Value = "anything at all", ModifiedOn = DateTimeOffset.UtcNow,
+            });
+            await db.SaveChangesAsync();
+        });
+        var stale = await SettingsApi.GetAsync(owner, "Catalog.DefaultPageSize");
 
         var response = await SettingsApi.PutAsync(owner, SettingsApi.Item(stale.Id, "still free text"));
 
@@ -568,7 +610,7 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
 
         // A built-in that is missing is inserted again, with its default value; the others are untouched.
         await factory.WithDbAsync(async db =>
-            await db.SystemSettings.Where(s => s.NormalizedName == "DASHBOARD.LOWSTOCKLISTSIZE").ExecuteDeleteAsync());
+            await db.SystemSettings.Where(s => s.NormalizedName == "DASHBOARD_LOW_STOCK_LIST_SIZE").ExecuteDeleteAsync());
         await SeedAsync(config);
         var reseeded = await SettingsApi.GetAsync(owner, SettingNames.DashboardLowStockListSize);
         Assert.Equal("10", reseeded.Value);
@@ -627,12 +669,12 @@ public class SystemSettingsSeederConfigTests(ApiFactory factory) : IClassFixture
         Assert.Equal("1000", (await SettingsApi.GetAsync(owner, SettingNames.InquiryMaxPerMinutePerVisitor)).Value);
 
         // ...but is used when the row does not exist yet (out-of-range values are clamped).
-        await factory.WithDbAsync(db => db.SystemSettings.Where(s => s.NormalizedName == "INQUIRY.MAXPERMINUTEPERVISITOR").ExecuteDeleteAsync());
+        await factory.WithDbAsync(db => db.SystemSettings.Where(s => s.NormalizedName == "INQUIRY_MAX_PER_MINUTE_PER_VISITOR").ExecuteDeleteAsync());
         using (var scope = factory.Services.CreateScope())
             await SystemSettingsSeeder.SeedAsync(scope.ServiceProvider, config);
         Assert.Equal("7", (await SettingsApi.GetAsync(owner, SettingNames.InquiryMaxPerMinutePerVisitor)).Value);
 
-        await factory.WithDbAsync(db => db.SystemSettings.Where(s => s.NormalizedName == "INQUIRY.MAXPERMINUTEPERVISITOR").ExecuteDeleteAsync());
+        await factory.WithDbAsync(db => db.SystemSettings.Where(s => s.NormalizedName == "INQUIRY_MAX_PER_MINUTE_PER_VISITOR").ExecuteDeleteAsync());
         var huge = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { ["RateLimiting:InquiriesPerMinute"] = "99999" }).Build();
         using (var scope = factory.Services.CreateScope())

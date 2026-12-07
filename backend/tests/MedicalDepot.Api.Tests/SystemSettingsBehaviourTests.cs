@@ -25,7 +25,7 @@ public class SystemSettingsBehaviourTests(ApiFactory factory) : IClassFixture<Ap
     private static CreateInquiryRequest Inquiry(Guid productId, int quantity) => new(
         "Maria Santos", "0917 123 4567", null, null, [new InquiryItemRequest(productId, quantity)]);
 
-    // ---- Inquiry.MaxQuantityPerLine ----
+    // ---- inquiry_max_quantity_per_line ----
 
     [Fact]
     public async Task Inquiry_MaxQuantityPerLine_limits_the_quantity_of_one_product()
@@ -59,7 +59,7 @@ public class SystemSettingsBehaviourTests(ApiFactory factory) : IClassFixture<Ap
         Assert.Equal(HttpStatusCode.Created, after.StatusCode);
     }
 
-    // ---- Inquiry.MaxPerMinutePerVisitor ----
+    // ---- inquiry_max_per_minute_per_visitor ----
 
     [Fact]
     public async Task Inquiry_MaxPerMinutePerVisitor_limits_inquiries_per_client_ip()
@@ -99,7 +99,7 @@ public class SystemSettingsBehaviourTests(ApiFactory factory) : IClassFixture<Ap
         Assert.Equal(HttpStatusCode.TooManyRequests, second.StatusCode);
     }
 
-    // ---- Shop.PageSize / Admin.ProductsPageSize ----
+    // ---- shop_page_size / admin_products_page_size ----
 
     [Fact]
     public async Task At_the_defaults_the_shop_lists_12_per_page_and_admin_Products_20()
@@ -179,7 +179,7 @@ public class SystemSettingsBehaviourTests(ApiFactory factory) : IClassFixture<Ap
         Assert.Equal(100, admin.PageSize);
     }
 
-    // ---- Stock.HistoryRows ----
+    // ---- stock_history_rows ----
 
     [Fact]
     public async Task Stock_HistoryRows_limits_how_many_recent_movements_are_listed()
@@ -197,7 +197,7 @@ public class SystemSettingsBehaviourTests(ApiFactory factory) : IClassFixture<Ap
         Assert.Equal(new[] { "n3", "n2" }, movements.Select(m => m.Note)); // newest first
     }
 
-    // ---- Product.MaxRetailPrice ----
+    // ---- product_max_retail_price ----
 
     [Fact]
     public async Task Product_MaxRetailPrice_is_the_ceiling_for_retail_and_cost_price()

@@ -32,7 +32,7 @@ function settingsServer(initial: SystemSetting[] = systemSettings()) {
       },
       [ADD]: (request: MockRequest) => {
         const input = request.body as { name: string; value: string; remarks: string | null }
-        const created = systemSetting({ id: 'new1', ...input, modifiedOn: '2026-12-07T10:00:00Z' })
+        const created = systemSetting({ id: 'new1', ...input, name: input.name.toLowerCase(), modifiedOn: '2026-12-07T10:00:00Z' })
         rows.push(created)
         rows.sort((a, b) => (a.name.toUpperCase() < b.name.toUpperCase() ? -1 : 1))
         return jsonResponse(201, created)
@@ -70,11 +70,11 @@ describe('SystemConfigPage', () => {
 
     const rows = within(table).getAllByRole('row').slice(1)
     expect(rows).toHaveLength(3)
-    expect(within(rows[0]).getByRole('rowheader')).toHaveTextContent('Admin.ProductsPageSize')
-    expect(within(rows[0]).getByLabelText('Value for Admin.ProductsPageSize')).toHaveValue('20')
-    expect(within(rows[0]).getByLabelText('Remarks for Admin.ProductsPageSize')).toHaveValue('Products per page.')
+    expect(within(rows[0]).getByRole('rowheader')).toHaveTextContent('admin_products_page_size')
+    expect(within(rows[0]).getByLabelText('Value for admin_products_page_size')).toHaveValue('20')
+    expect(within(rows[0]).getByLabelText('Remarks for admin_products_page_size')).toHaveValue('Products per page.')
     expect(within(rows[0]).getByText(formatLocalDateTime('2026-12-04T07:45:00Z'))).toBeInTheDocument()
-    expect(within(rows[2]).getByLabelText('Remarks for Stock.HistoryRows')).toHaveValue('')
+    expect(within(rows[2]).getByLabelText('Remarks for stock_history_rows')).toHaveValue('')
   })
 
   it('formats Modified On with the date and the time', async () => {
@@ -94,7 +94,7 @@ describe('SystemConfigPage', () => {
     await openPage()
 
     expect(screen.queryByRole('textbox', { name: /^Name/ })).not.toBeInTheDocument()
-    for (const input of screen.getAllByRole('textbox')) expect(input).not.toHaveValue('Admin.ProductsPageSize')
+    for (const input of screen.getAllByRole('textbox')) expect(input).not.toHaveValue('admin_products_page_size')
     expect(screen.getAllByRole('textbox')).toHaveLength(6) // a value and a remarks input on each of the three rows
   })
 
@@ -114,7 +114,7 @@ describe('SystemConfigPage', () => {
     expect(save()).toBeDisabled()
     expect(discard()).toBeDisabled()
 
-    await user.type(valueInput('Stock.HistoryRows'), '1')
+    await user.type(valueInput('stock_history_rows'), '1')
 
     expect(save()).toBeEnabled()
     expect(discard()).toBeEnabled()
@@ -126,8 +126,8 @@ describe('SystemConfigPage', () => {
     const api = mockApi(server.routes)
     await openPage()
 
-    await replace(user, valueInput('Admin.ProductsPageSize'), '30')
-    await replace(user, remarksInput('Stock.HistoryRows'), '  Recent movements  ')
+    await replace(user, valueInput('admin_products_page_size'), '30')
+    await replace(user, remarksInput('stock_history_rows'), '  Recent movements  ')
     await user.click(save())
 
     expect(await screen.findByText('Saved 2 settings.')).toBeInTheDocument()
@@ -142,8 +142,8 @@ describe('SystemConfigPage', () => {
     // The page now shows what the server returned, so nothing is marked modified and Save is idle again.
     await waitFor(() => expect(save()).toBeDisabled())
     expect(screen.queryByText('Modified')).not.toBeInTheDocument()
-    expect(valueInput('Admin.ProductsPageSize')).toHaveValue('30')
-    expect(remarksInput('Stock.HistoryRows')).toHaveValue('Recent movements')
+    expect(valueInput('admin_products_page_size')).toHaveValue('30')
+    expect(remarksInput('stock_history_rows')).toHaveValue('Recent movements')
     // Both saved rows show the new timestamp; the untouched one keeps its own.
     expect(screen.getAllByText(formatLocalDateTime('2026-12-07T10:00:00Z'), { selector: 'time' })).toHaveLength(2)
     expect(screen.getByText(formatLocalDateTime('2026-12-05T01:00:00Z'), { selector: 'time' })).toBeInTheDocument()
@@ -154,7 +154,7 @@ describe('SystemConfigPage', () => {
     mockApi(settingsServer().routes)
     await openPage()
 
-    await user.type(valueInput('Stock.HistoryRows'), '0')
+    await user.type(valueInput('stock_history_rows'), '0')
     await user.click(save())
 
     expect(await screen.findByText('Saved 1 setting.')).toBeInTheDocument()
@@ -165,8 +165,8 @@ describe('SystemConfigPage', () => {
     const api = mockApi(settingsServer().routes)
     await openPage()
 
-    await replace(user, valueInput('Dashboard.LowStockListSize'), '12')
-    await user.type(remarksInput('Admin.ProductsPageSize'), '!{Enter}')
+    await replace(user, valueInput('dashboard_low_stock_list_size'), '12')
+    await user.type(remarksInput('admin_products_page_size'), '!{Enter}')
 
     expect(await screen.findByText('Saved 2 settings.')).toBeInTheDocument()
     expect(api.callsTo(SAVE)).toHaveLength(1)
@@ -183,7 +183,7 @@ describe('SystemConfigPage', () => {
     const api = mockApi(settingsServer().routes)
     await openPage()
 
-    await user.click(valueInput('Stock.HistoryRows'))
+    await user.click(valueInput('stock_history_rows'))
     await user.keyboard('{Enter}')
 
     expect(api.callsTo(SAVE)).toHaveLength(0)
@@ -194,7 +194,7 @@ describe('SystemConfigPage', () => {
     mockApi(settingsServer().routes)
     await openPage()
 
-    await user.type(valueInput('Stock.HistoryRows'), '  ')
+    await user.type(valueInput('stock_history_rows'), '  ')
 
     expect(save()).toBeDisabled()
     expect(screen.queryByText('Modified')).not.toBeInTheDocument()
@@ -204,13 +204,13 @@ describe('SystemConfigPage', () => {
     const user = userEvent.setup()
     const api = mockApi(settingsServer().routes)
     await openPage()
-    await replace(user, valueInput('Admin.ProductsPageSize'), '99')
-    await replace(user, remarksInput('Dashboard.LowStockListSize'), 'changed')
+    await replace(user, valueInput('admin_products_page_size'), '99')
+    await replace(user, remarksInput('dashboard_low_stock_list_size'), 'changed')
 
     await user.click(discard())
 
-    expect(valueInput('Admin.ProductsPageSize')).toHaveValue('20')
-    expect(remarksInput('Dashboard.LowStockListSize')).toHaveValue('Low-stock rows.')
+    expect(valueInput('admin_products_page_size')).toHaveValue('20')
+    expect(remarksInput('dashboard_low_stock_list_size')).toHaveValue('Low-stock rows.')
     expect(save()).toBeDisabled()
     expect(discard()).toBeDisabled()
     expect(screen.queryByText('Modified')).not.toBeInTheDocument()
@@ -222,19 +222,19 @@ describe('SystemConfigPage', () => {
     mockApi(settingsServer().routes)
     await openPage()
 
-    await replace(user, valueInput('Dashboard.LowStockListSize'), '11')
+    await replace(user, valueInput('dashboard_low_stock_list_size'), '11')
 
     const badges = screen.getAllByText('Modified')
     expect(badges).toHaveLength(1)
     expect(badges[0]).toHaveClass('settings-badge')
     expect(badges[0]).not.toHaveClass('badge--rx')
     const row = badges[0].closest('tr')!
-    expect(within(row).getByRole('rowheader')).toHaveTextContent('Dashboard.LowStockListSize')
+    expect(within(row).getByRole('rowheader')).toHaveTextContent('dashboard_low_stock_list_size')
     expect(row).toHaveClass('settings-row--modified')
     const untouched = within(screen.getByRole('table')).getAllByRole('row').filter((r) => r !== row && r.classList.contains('settings-row'))
     for (const other of untouched) expect(other).not.toHaveClass('settings-row--modified')
 
-    await replace(user, valueInput('Dashboard.LowStockListSize'), '10')
+    await replace(user, valueInput('dashboard_low_stock_list_size'), '10')
     expect(screen.queryByText('Modified')).not.toBeInTheDocument()
   })
 
@@ -248,14 +248,14 @@ describe('SystemConfigPage', () => {
       return original(input, init)
     })
     await openPage()
-    await replace(user, valueInput('Stock.HistoryRows'), '300')
+    await replace(user, valueInput('stock_history_rows'), '300')
 
     await user.click(save())
     await waitFor(() => expect(save()).toBeDisabled())
     expect(discard()).toBeDisabled()
-    await user.type(valueInput('Stock.HistoryRows'), '9') // read-only while saving
+    await user.type(valueInput('stock_history_rows'), '9') // read-only while saving
     await user.keyboard('{Enter}')
-    expect(valueInput('Stock.HistoryRows')).toHaveValue('300')
+    expect(valueInput('stock_history_rows')).toHaveValue('300')
 
     release()
     expect(await screen.findByText('Saved 1 setting.')).toBeInTheDocument()
@@ -276,23 +276,23 @@ describe('SystemConfigPage', () => {
           }),
       })
       await openPage()
-      await replace(user, valueInput('Admin.ProductsPageSize'), '30')
-      await replace(user, valueInput('Stock.HistoryRows'), '5000')
+      await replace(user, valueInput('admin_products_page_size'), '30')
+      await replace(user, valueInput('stock_history_rows'), '5000')
 
       await user.click(save())
 
-      const bad = valueInput('Stock.HistoryRows')
+      const bad = valueInput('stock_history_rows')
       await waitFor(() => expect(bad).toBeInvalid())
       expect(bad).toHaveAccessibleDescription('Enter a whole number from 1 to 1,000.')
-      expect(remarksInput('Admin.ProductsPageSize')).toBeInvalid()
-      expect(remarksInput('Admin.ProductsPageSize')).toHaveAccessibleDescription('Remarks must be 500 characters or fewer.')
-      expect(valueInput('Admin.ProductsPageSize')).not.toBeInvalid()
-      expect(valueInput('Dashboard.LowStockListSize')).not.toBeInvalid()
-      expect(remarksInput('Stock.HistoryRows')).not.toBeInvalid()
+      expect(remarksInput('admin_products_page_size')).toBeInvalid()
+      expect(remarksInput('admin_products_page_size')).toHaveAccessibleDescription('Remarks must be 500 characters or fewer.')
+      expect(valueInput('admin_products_page_size')).not.toBeInvalid()
+      expect(valueInput('dashboard_low_stock_list_size')).not.toBeInvalid()
+      expect(remarksInput('stock_history_rows')).not.toBeInvalid()
       expect(screen.queryByRole('alert')).not.toBeInTheDocument()
       // The owner's edits are kept so they can fix them and save again.
       expect(bad).toHaveValue('5000')
-      expect(valueInput('Admin.ProductsPageSize')).toHaveValue('30')
+      expect(valueInput('admin_products_page_size')).toHaveValue('30')
       expect(save()).toBeEnabled()
     })
 
@@ -300,11 +300,11 @@ describe('SystemConfigPage', () => {
       const user = userEvent.setup()
       mockApi({ ...settingsServer().routes, [SAVE]: () => jsonResponse(500, { title: 'Boom' }) })
       await openPage()
-      await replace(user, valueInput('Stock.HistoryRows'), '300')
+      await replace(user, valueInput('stock_history_rows'), '300')
       await user.click(save())
       expect(await screen.findByRole('alert')).toBeInTheDocument()
 
-      await user.type(valueInput('Stock.HistoryRows'), '1')
+      await user.type(valueInput('stock_history_rows'), '1')
 
       expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     })
@@ -321,12 +321,12 @@ describe('SystemConfigPage', () => {
             : server.routes[SAVE](request),
       })
       await openPage()
-      await replace(user, valueInput('Stock.HistoryRows'), '5000')
+      await replace(user, valueInput('stock_history_rows'), '5000')
       await user.click(save())
-      await waitFor(() => expect(valueInput('Stock.HistoryRows')).toBeInvalid())
+      await waitFor(() => expect(valueInput('stock_history_rows')).toBeInvalid())
 
-      await replace(user, valueInput('Stock.HistoryRows'), '500')
-      expect(valueInput('Stock.HistoryRows')).not.toBeInvalid()
+      await replace(user, valueInput('stock_history_rows'), '500')
+      expect(valueInput('stock_history_rows')).not.toBeInvalid()
       await user.click(save())
 
       expect(await screen.findByText('Saved 1 setting.')).toBeInTheDocument()
@@ -350,12 +350,12 @@ describe('SystemConfigPage', () => {
       const user = userEvent.setup()
       mockApi({ ...settingsServer().routes, [SAVE]: respond })
       await openPage()
-      await replace(user, valueInput('Stock.HistoryRows'), '300')
+      await replace(user, valueInput('stock_history_rows'), '300')
 
       await user.click(save())
 
       expect(await screen.findByRole('alert')).toHaveTextContent(message)
-      expect(valueInput('Stock.HistoryRows')).toHaveValue('300')
+      expect(valueInput('stock_history_rows')).toHaveValue('300')
       expect(screen.queryByText(/^Saved/)).not.toBeInTheDocument()
       expect(save()).toBeEnabled()
     })
@@ -364,18 +364,18 @@ describe('SystemConfigPage', () => {
       const user = userEvent.setup()
       const api = mockApi(settingsServer().routes)
       await openPage()
-      await replace(user, valueInput('Stock.HistoryRows'), '   ')
-      await user.click(remarksInput('Admin.ProductsPageSize'))
+      await replace(user, valueInput('stock_history_rows'), '   ')
+      await user.click(remarksInput('admin_products_page_size'))
       await user.paste('x'.repeat(501))
-      await user.click(valueInput('Dashboard.LowStockListSize'))
+      await user.click(valueInput('dashboard_low_stock_list_size'))
       await user.paste('v'.repeat(501))
 
       await user.click(save())
 
-      expect(valueInput('Stock.HistoryRows')).toHaveAccessibleDescription('Value is required.')
-      expect(valueInput('Stock.HistoryRows')).toBeInvalid()
-      expect(remarksInput('Admin.ProductsPageSize')).toHaveAccessibleDescription('Remarks must be 500 characters or fewer.')
-      expect(valueInput('Dashboard.LowStockListSize')).toHaveAccessibleDescription('Value must be 500 characters or fewer.')
+      expect(valueInput('stock_history_rows')).toHaveAccessibleDescription('Value is required.')
+      expect(valueInput('stock_history_rows')).toBeInvalid()
+      expect(remarksInput('admin_products_page_size')).toHaveAccessibleDescription('Remarks must be 500 characters or fewer.')
+      expect(valueInput('dashboard_low_stock_list_size')).toHaveAccessibleDescription('Value must be 500 characters or fewer.')
       expect(api.callsTo(SAVE)).toHaveLength(0)
     })
 
@@ -406,7 +406,7 @@ describe('SystemConfigPage', () => {
       expect(within(dialog).getByRole('heading', { name: 'Add setting' })).toBeInTheDocument()
       expect(within(dialog).getByLabelText('Name')).toHaveFocus()
       expect(dialog).toContainElement(document.activeElement as HTMLElement)
-      expect(within(dialog).getByLabelText('Name')).toHaveAccessibleDescription('Letters, digits, dot, dash, underscore.')
+      expect(within(dialog).getByLabelText('Name')).toHaveAccessibleDescription('Lowercase letters, digits and underscores, e.g. shop_page_size.')
       expect(within(dialog).getByLabelText('Value')).toBeInTheDocument()
       expect(within(dialog).getByLabelText('Remarks')).toBeInTheDocument()
       expect(within(dialog).getByRole('button', { name: 'Add' })).toBeInTheDocument()
@@ -494,7 +494,7 @@ describe('SystemConfigPage', () => {
       const value = within(dialog).getByLabelText('Value')
       expect(name).toBeInvalid()
       expect(name).toHaveAccessibleDescription(expect.stringContaining('Name is required.'))
-      expect(name).toHaveAccessibleDescription(expect.stringContaining('Letters, digits, dot, dash, underscore.'))
+      expect(name).toHaveAccessibleDescription(expect.stringContaining('Lowercase letters, digits and underscores, e.g. shop_page_size.'))
       expect(value).toBeInvalid()
       expect(value).toHaveAccessibleDescription('Value is required.')
       expect(api.callsTo(ADD)).toHaveLength(0)
@@ -502,7 +502,7 @@ describe('SystemConfigPage', () => {
       await user.type(name, 'bad name!')
       await user.type(value, 'x')
       await user.click(within(dialog).getByRole('button', { name: 'Add' }))
-      expect(name).toHaveAccessibleDescription(expect.stringContaining('letters, digits, dot, dash and underscore'))
+      expect(name).toHaveAccessibleDescription(expect.stringContaining('Use lowercase letters, digits and underscores, starting with a letter'))
       expect(value).not.toBeInvalid()
       expect(api.callsTo(ADD)).toHaveLength(0)
     })
@@ -515,7 +515,7 @@ describe('SystemConfigPage', () => {
       })
       await openPage()
       const dialog = await openDialog(user)
-      await user.type(within(dialog).getByLabelText('Name'), 'stock.historyrows')
+      await user.type(within(dialog).getByLabelText('Name'), 'stock_history_rows')
       await user.type(within(dialog).getByLabelText('Value'), '5')
 
       await user.click(within(dialog).getByRole('button', { name: 'Add' }))
@@ -525,7 +525,7 @@ describe('SystemConfigPage', () => {
       expect(name).toHaveAccessibleDescription(expect.stringContaining('A setting with this name already exists.'))
       expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument()
       expect(screen.getByRole('dialog')).toBeInTheDocument()
-      expect(name).toHaveValue('stock.historyrows')
+      expect(name).toHaveValue('stock_history_rows')
     })
 
     it('shows value and remarks server errors under their own fields', async () => {
@@ -536,7 +536,7 @@ describe('SystemConfigPage', () => {
       })
       await openPage()
       const dialog = await openDialog(user)
-      await user.type(within(dialog).getByLabelText('Name'), 'My.Setting')
+      await user.type(within(dialog).getByLabelText('Name'), 'my_setting')
       await user.type(within(dialog).getByLabelText('Value'), 'x')
 
       await user.click(within(dialog).getByRole('button', { name: 'Add' }))
@@ -561,7 +561,7 @@ describe('SystemConfigPage', () => {
       mockApi({ ...settingsServer().routes, [ADD]: respond })
       await openPage()
       const dialog = await openDialog(user)
-      await user.type(within(dialog).getByLabelText('Name'), 'My.Setting')
+      await user.type(within(dialog).getByLabelText('Name'), 'my_setting')
       await user.type(within(dialog).getByLabelText('Value'), 'x')
 
       await user.click(within(dialog).getByRole('button', { name: 'Add' }))
@@ -576,7 +576,7 @@ describe('SystemConfigPage', () => {
       await openPage()
       const dialog = await openDialog(user)
 
-      await user.type(within(dialog).getByLabelText('Name'), '  Dashboard.Banner  ')
+      await user.type(within(dialog).getByLabelText('Name'), '  Dashboard_Banner  ')
       await user.type(within(dialog).getByLabelText('Value'), ' hello ')
       await user.click(within(dialog).getByRole('button', { name: 'Add' }))
 
@@ -585,25 +585,56 @@ describe('SystemConfigPage', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'Add setting' })).toHaveFocus()
       expect(api.callsTo(ADD)).toHaveLength(1)
-      expect(api.callsTo(ADD)[0].body).toEqual({ name: 'Dashboard.Banner', value: 'hello', remarks: null })
+      expect(api.callsTo(ADD)[0].body).toEqual({ name: 'Dashboard_Banner', value: 'hello', remarks: null })
       const names = within(screen.getByRole('table')).getAllByRole('rowheader').map((h) => h.textContent)
-      expect(names).toEqual(['Admin.ProductsPageSize', 'Dashboard.Banner', 'Dashboard.LowStockListSize', 'Stock.HistoryRows'])
-      expect(valueInput('Dashboard.Banner')).toHaveValue('hello')
+      expect(names).toEqual(['admin_products_page_size', 'dashboard_banner', 'dashboard_low_stock_list_size', 'stock_history_rows'])
+      expect(valueInput('dashboard_banner')).toHaveValue('hello')
+    })
+
+    it('checks the name case-insensitively but sends it as typed, and shows the stored lowercase name', async () => {
+      const user = userEvent.setup()
+      const api = mockApi(settingsServer().routes)
+      await openPage()
+      const dialog = await openDialog(user)
+
+      await user.type(within(dialog).getByLabelText('Name'), 'Shop_Foo')
+      await user.type(within(dialog).getByLabelText('Value'), '1')
+      await user.click(within(dialog).getByRole('button', { name: 'Add' }))
+
+      expect(await screen.findByText('Setting added.')).toBeInTheDocument()
+      expect(api.callsTo(ADD)[0].body).toEqual({ name: 'Shop_Foo', value: '1', remarks: null })
+      expect(valueInput('shop_foo')).toHaveValue('1')
+    })
+
+    it.each(['shop.page_size', 'shop-page-size', '9lives', '_leading', 'has space'])('rejects the name "%s" before sending', async (typed) => {
+      const user = userEvent.setup()
+      const api = mockApi(settingsServer().routes)
+      await openPage()
+      const dialog = await openDialog(user)
+
+      await user.type(within(dialog).getByLabelText('Name'), typed)
+      await user.type(within(dialog).getByLabelText('Value'), '1')
+      await user.click(within(dialog).getByRole('button', { name: 'Add' }))
+
+      expect(within(dialog).getByLabelText('Name')).toHaveAccessibleDescription(
+        expect.stringContaining('Use lowercase letters, digits and underscores, starting with a letter (e.g. shop_page_size).'),
+      )
+      expect(api.callsTo(ADD)).toHaveLength(0)
     })
 
     it('keeps unsaved edits in the table when a setting is added', async () => {
       const user = userEvent.setup()
       mockApi(settingsServer().routes)
       await openPage()
-      await replace(user, valueInput('Stock.HistoryRows'), '300')
+      await replace(user, valueInput('stock_history_rows'), '300')
       const dialog = await openDialog(user)
-      await user.type(within(dialog).getByLabelText('Name'), 'My.Setting')
+      await user.type(within(dialog).getByLabelText('Name'), 'my_setting')
       await user.type(within(dialog).getByLabelText('Value'), '1')
 
       await user.click(within(dialog).getByRole('button', { name: 'Add' }))
 
       await screen.findByText('Setting added.')
-      expect(valueInput('Stock.HistoryRows')).toHaveValue('300')
+      expect(valueInput('stock_history_rows')).toHaveValue('300')
       expect(save()).toBeEnabled()
     })
 
@@ -611,9 +642,9 @@ describe('SystemConfigPage', () => {
       const user = userEvent.setup()
       const api = mockApi(settingsServer().routes)
       await openPage()
-      await replace(user, valueInput('Stock.HistoryRows'), '300') // a pending edit that must not be saved by the dialog's Enter
+      await replace(user, valueInput('stock_history_rows'), '300') // a pending edit that must not be saved by the dialog's Enter
       const dialog = await openDialog(user)
-      await user.type(within(dialog).getByLabelText('Name'), 'My.Setting')
+      await user.type(within(dialog).getByLabelText('Name'), 'my_setting')
       await user.type(within(dialog).getByLabelText('Value'), '1{Enter}')
 
       expect(await screen.findByText('Setting added.')).toBeInTheDocument()

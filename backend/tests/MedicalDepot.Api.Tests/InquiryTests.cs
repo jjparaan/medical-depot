@@ -193,7 +193,7 @@ public class InquiryTests(ApiFactory factory) : IClassFixture<ApiFactory>
     public async Task Submissions_are_rate_limited_per_client_ip()
     {
         var (_, product) = await ArrangeAsync();
-        // The limit is the Inquiry.MaxPerMinutePerVisitor system setting (the config key only seeds its first value).
+        // The limit is the inquiry_max_per_minute_per_visitor system setting (the config key only seeds its first value).
         var owner = await factory.ClientAsync(Roles.Owner);
         await using var _ = await SettingsApi.OverrideAsync(owner, SettingNames.InquiryMaxPerMinutePerVisitor, "2");
 

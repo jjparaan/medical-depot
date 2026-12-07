@@ -76,7 +76,7 @@ Do these in order. Each step points to the detailed test cases in section 2.
 | S7 | Consumer | Confirm the shop reflects staff changes (new product visible, hidden product gone, stock label correct, no leaks) | C10–C12, L1–L3 |
 | S8 | Anyone | Security and robustness checks | X1–X6 |
 | S9 | Phone view | Re-walk S1 and S5 at 375 px and 320 px, and System Config (S10) at 320 px | M1–M5, G14 |
-| S10 | Owner | Open System Config: edit several settings and save, add a setting, lower the inquiry quantity limit and confirm the shop enforces it; confirm Staff and Investor cannot see it | G1–G14 |
+| S10 | Owner | Open System Config: edit several settings and save, add a setting, lower the inquiry quantity limit and confirm the shop enforces it; confirm Staff and Investor cannot see it | G1–G15 |
 
 ---
 
@@ -154,20 +154,21 @@ Signed in as **Owner**. (Numbered 2.6b so the existing section numbers stay stab
 
 | ID | Steps | Expect | Result |
 |---|---|---|---|
-| G1 | Owner → **System Config** | Heading "System Config" and the note "Changes to built-in settings apply immediately. Added settings are stored for future use." A table "System settings" lists the seven built-ins (Admin.ProductsPageSize 20, Dashboard.LowStockListSize 10, Inquiry.MaxPerMinutePerVisitor 10, Inquiry.MaxQuantityPerLine 999, Product.MaxRetailPrice 10000000, Shop.PageSize 12, Stock.HistoryRows 200) with columns Name, Value, Remarks, Modified On (date and time in your locale). Name is plain text; Value and Remarks are always editable. Save and Discard are disabled | |
-| G2 | Change Value of two rows (e.g. Dashboard.LowStockListSize `5`, Stock.HistoryRows `50`) and edit one Remarks | Each edited row is tinted and shows a **Modified** badge; other rows do not. Save and Discard become enabled | |
+| G1 | Owner → **System Config** | Heading "System Config" and the note "Changes to built-in settings apply immediately. Added settings are stored for future use." A table "System settings" lists the seven built-ins (admin_products_page_size 20, dashboard_low_stock_list_size 10, inquiry_max_per_minute_per_visitor 10, inquiry_max_quantity_per_line 999, product_max_retail_price 10000000, shop_page_size 12, stock_history_rows 200) with columns Name, Value, Remarks, Modified On (date and time in your locale). Name is plain text; Value and Remarks are always editable. Save and Discard are disabled | |
+| G2 | Change Value of two rows (e.g. dashboard_low_stock_list_size `5`, stock_history_rows `50`) and edit one Remarks | Each edited row is tinted and shows a **Modified** badge; other rows do not. Save and Discard become enabled | |
 | G3 | Click **Save** | Message "Saved 3 settings." (or the number of rows changed); badges disappear; Modified On changed **only** on the edited rows | |
 | G4 | Edit a Value and press **Enter** inside any input | Saves exactly like clicking Save | |
 | G5 | Edit two rows, click **Discard** | Inputs go back to the saved text; Save and Discard disabled; no request made | |
-| G6 | Enter `0`, `1000`, `abc` and `1.5` in `Inquiry.MaxQuantityPerLine`, saving each time | Error under that input each time ("Enter a whole number from 1 to 999."); your typed text is kept; other edited rows are **not** saved either (all or nothing) | |
+| G6 | Enter `0`, `1000`, `abc` and `1.5` in `inquiry_max_quantity_per_line`, saving each time | Error under that input each time ("Enter a whole number from 1 to 999."); your typed text is kept; other edited rows are **not** saved either (all or nothing) | |
 | G7 | Clear a Value completely and save; paste 501 characters into Remarks and save | "Value is required." / "Remarks must be 500 characters or fewer." under the right input; nothing sent | |
 | G8 | **Add setting**: focus is in the Name field. Press **Escape** | Dialog closes and focus is back on the Add setting button. Reopen it and use **Cancel** the same way | |
-| G9 | Add: Name `Shop.Banner Text` (has a space) | Error under Name; the hint "Letters, digits, dot, dash, underscore." stays visible. Change to `Shop.BannerText`, Value `Welcome`, Remarks blank, press **Enter** → dialog closes, "Setting added.", the row appears in alphabetical position; any unsaved edits in the table are untouched | |
-| G10 | Add again with Name `shop.bannertext` (different case), and with `stock.historyrows` | Error under Name: a setting with this name already exists | |
+| G9 | Add: Name `Shop.Banner Text` (a dot and a space), then `9lives` | Error under Name each time ("Use lowercase letters, digits and underscores, starting with a letter (e.g. shop_page_size)."); the hint "Lowercase letters, digits and underscores, e.g. shop_page_size." stays visible. Change to `Shop_BannerText` (capitals are fine), Value `Welcome`, Remarks blank, press **Enter** → dialog closes, "Setting added.", the row is named `shop_bannertext` (lower-cased) and appears in alphabetical position; any unsaved edits in the table are untouched | |
+| G10 | Add again with Name `SHOP_BANNERTEXT` (different case), and with `stock_history_rows` | Error under Name: a setting with this name already exists | |
 | G11 | Look for any Delete / Remove control, and try `DELETE /api/admin/settings` (e.g. from dev tools) | None in the UI; the API answers 404 or 405 | |
 | G12 | Sign in as **Staff**, then as **Investor**; check the nav and open `/admin/system-config` | No System Config link; the page shows "Access denied". `/api/admin/settings` returns 403 | |
-| G13 | Behaviour check: as Owner set `Inquiry.MaxQuantityPerLine` to `3`, save. In the shop add a product to the inquiry list with quantity `4` and send | The send is refused with "Quantity must be between 1 and 3 for each product." Quantity 3 is accepted. Set it back to `999` afterwards. (Optional: `Shop.PageSize` `2` makes the shop show 2 per page and `Admin.ProductsPageSize` `2` does the same for Products; `Product.MaxRetailPrice` `100` makes a price of `150` fail on save.) | |
+| G13 | Behaviour check: as Owner set `inquiry_max_quantity_per_line` to `3`, save. In the shop add a product to the inquiry list with quantity `4` and send | The send is refused with "Quantity must be between 1 and 3 for each product." Quantity 3 is accepted. Set it back to `999` afterwards. (Optional: `shop_page_size` `2` makes the shop show 2 per page and `admin_products_page_size` `2` does the same for Products; `product_max_retail_price` `100` makes a price of `150` fail on save.) | |
 | G14 | At 320 px wide (browser dev tools, or a phone) open System Config as Owner, edit a Value, then tap **Add setting** | Rows are stacked cards with a visible label above Value, Remarks and Modified On; no horizontal page scroll; every input and button is at least 44 px tall; the edited card shows the tint and the **Modified** badge; the Add dialog fits the screen, its fields and buttons are all reachable and usable, and the page behind it does not scroll | |
+| G15 | Upgrade check (only on a database that ran an earlier build): apply the migrations, then open System Config | The seven built-ins now show their snake_case names (e.g. `shop_page_size`) with the values, remarks and Modified On they had before; no dotted duplicates; any custom rows you added keep their names | |
 
 ### 2.7 Products (Staff or Owner) — S5
 

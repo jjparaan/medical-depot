@@ -59,7 +59,7 @@ export function adminProduct(overrides: Partial<AdminProduct> = {}): AdminProduc
 export function systemSetting(overrides: Partial<SystemSetting> = {}): SystemSetting {
   return {
     id: '00000000-0000-4000-8000-0000000000d1',
-    name: 'Admin.ProductsPageSize',
+    name: 'admin_products_page_size',
     value: '20',
     remarks: 'Products per page.',
     modifiedOn: '2026-12-04T07:45:00Z',
@@ -70,8 +70,8 @@ export function systemSetting(overrides: Partial<SystemSetting> = {}): SystemSet
 /** Three built-in-style settings in the order the API returns them (by name). */
 export function systemSettings(): SystemSetting[] {
   return [
-    systemSetting({ id: 's1', name: 'Admin.ProductsPageSize', value: '20', remarks: 'Products per page.' }),
-    systemSetting({ id: 's2', name: 'Dashboard.LowStockListSize', value: '10', remarks: 'Low-stock rows.', modifiedOn: '2026-12-05T01:00:00Z' }),
-    systemSetting({ id: 's3', name: 'Stock.HistoryRows', value: '200', remarks: null, modifiedOn: '2026-12-06T09:30:00Z' }),
+    systemSetting({ id: 's1', name: 'admin_products_page_size', value: '20', remarks: 'Products per page.' }),
+    systemSetting({ id: 's2', name: 'dashboard_low_stock_list_size', value: '10', remarks: 'Low-stock rows.', modifiedOn: '2026-12-05T01:00:00Z' }),
+    systemSetting({ id: 's3', name: 'stock_history_rows', value: '200', remarks: null, modifiedOn: '2026-12-06T09:30:00Z' }),
   ]
 }

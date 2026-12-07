@@ -21,8 +21,8 @@ public static partial class SystemSettingEndpoints
     private const int MaxNameLength = 100;
     private const int MaxTextLength = 500;
 
-    // \z, not $, so a trailing newline is not accepted.
-    [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9._-]*\z")]
+    // Matched against the trimmed, lower-cased name. \z, not $, so a trailing newline is not accepted.
+    [GeneratedRegex(@"^[a-z][a-z0-9_]*\z")]
     private static partial Regex NamePattern();
 
     // There is deliberately no DELETE route: settings can be edited but never removed.
@@ -43,11 +43,12 @@ public static partial class SystemSettingEndpoints
     {
         var errors = new ValidationErrors();
 
-        var name = request.Name?.Trim() ?? "";
+        // Names are stored lowercase: "Shop_Foo" is created as "shop_foo".
+        var name = (request.Name?.Trim() ?? "").ToLowerInvariant();
         if (name.Length == 0) errors.Add("name", "Name is required.");
         else if (name.Length > MaxNameLength) errors.Add("name", $"Name must be {MaxNameLength} characters or fewer.");
         else if (!NamePattern().IsMatch(name))
-            errors.Add("name", "Name may only contain letters, digits, dot, dash and underscore, and must start with a letter or digit.");
+            errors.Add("name", "Use lowercase letters, digits and underscores, starting with a letter (e.g. shop_page_size).");
         else
         {
             var normalized = SystemSetting.Normalize(name);

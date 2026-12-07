@@ -248,7 +248,7 @@ public static class AdminCatalogEndpoints
         if (request.Manufacturer?.Length > 200) errors.Add("manufacturer", "Manufacturer must be 200 characters or fewer.");
         if (request.Description?.Length > 4000) errors.Add("description", "Description must be 4000 characters or fewer.");
 
-        // The ceiling is the Product.MaxRetailPrice system setting; it applies to the cost price too.
+        // The ceiling is the product_max_retail_price system setting; it applies to the cost price too.
         var maxText = maxPrice.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
         if (request.Price < 0 || request.Price > maxPrice) errors.Add("price", $"Price must be between 0 and {maxText}.");
         if (request.CostPrice < 0 || request.CostPrice > maxPrice) errors.Add("costPrice", $"Cost price must be between 0 and {maxText}.");

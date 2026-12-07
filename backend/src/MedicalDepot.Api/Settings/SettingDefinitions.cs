@@ -5,13 +5,13 @@ namespace MedicalDepot.Api.Settings;
 /// <summary>Names of the built-in settings (the ones the code actually reads).</summary>
 public static class SettingNames
 {
-    public const string InquiryMaxQuantityPerLine = "Inquiry.MaxQuantityPerLine";
-    public const string InquiryMaxPerMinutePerVisitor = "Inquiry.MaxPerMinutePerVisitor";
-    public const string DashboardLowStockListSize = "Dashboard.LowStockListSize";
-    public const string ShopPageSize = "Shop.PageSize";
-    public const string AdminProductsPageSize = "Admin.ProductsPageSize";
-    public const string StockHistoryRows = "Stock.HistoryRows";
-    public const string ProductMaxRetailPrice = "Product.MaxRetailPrice";
+    public const string InquiryMaxQuantityPerLine = "inquiry_max_quantity_per_line";
+    public const string InquiryMaxPerMinutePerVisitor = "inquiry_max_per_minute_per_visitor";
+    public const string DashboardLowStockListSize = "dashboard_low_stock_list_size";
+    public const string ShopPageSize = "shop_page_size";
+    public const string AdminProductsPageSize = "admin_products_page_size";
+    public const string StockHistoryRows = "stock_history_rows";
+    public const string ProductMaxRetailPrice = "product_max_retail_price";
 }
 
 public enum SettingKind
