@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import type { ChangeEvent, FormEvent, RefObject } from 'react'
-import { adminApi } from '../../api/admin'
-import type { CreateSettingInput, SettingUpdate, SystemSetting } from '../../api/types'
+import { settingsApi } from './api'
+import type { CreateSettingInput, SettingUpdate, SystemSetting } from './types'
 import { Field, firstError } from '@/shared/components/Field'
 import { Modal } from '@/shared/components/Modal'
 import { splitErrors } from '@/shared/lib/formErrors'
@@ -48,12 +48,12 @@ export function SystemConfigPage() {
   const [status, setStatus] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
 
-  const settings = useQuery({ queryKey: SETTINGS_KEY, queryFn: adminApi.settings })
+  const settings = useQuery({ queryKey: SETTINGS_KEY, queryFn: settingsApi.settings })
   const rows = settings.data ?? []
   const changed = rows.filter((row) => isChanged(row, drafts[row.id]))
 
   const save = useMutation({
-    mutationFn: (items: SettingUpdate[]) => adminApi.updateSettings(items),
+    mutationFn: (items: SettingUpdate[]) => settingsApi.updateSettings(items),
     onSuccess: (updated, items) => {
       queryClient.setQueryData(SETTINGS_KEY, updated)
       setDrafts({})
@@ -262,7 +262,7 @@ function AddSettingDialog({ returnFocusTo, onClose, onAdded }: AddSettingDialogP
   const [formError, setFormError] = useState<string | null>(null)
 
   const create = useMutation({
-    mutationFn: (input: CreateSettingInput) => adminApi.createSetting(input),
+    mutationFn: (input: CreateSettingInput) => settingsApi.createSetting(input),
     onSuccess: onAdded,
     onError: (error) => {
       const { fieldErrors, formMessage } = splitErrors(error, dialogFieldKeys, 'Could not add the setting.')

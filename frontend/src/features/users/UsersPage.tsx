@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { adminApi } from '../../api/admin'
+import { usersApi } from './api'
 import { ApiError } from '@/shared/api/client'
-import type { CreateUserInput } from '../../api/types'
+import type { CreateUserInput } from './types'
 import { Field, firstError } from '@/shared/components/Field'
 
 const emptyForm: CreateUserInput = { username: '', fullName: '', password: '', role: 'Staff' }
@@ -24,10 +24,10 @@ export function UsersPage() {
   const [errors, setErrors] = useState<Record<string, string[]>>({})
   const [added, setAdded] = useState(false)
 
-  const users = useQuery({ queryKey: ['admin', 'users'], queryFn: adminApi.users })
+  const users = useQuery({ queryKey: ['admin', 'users'], queryFn: usersApi.users })
 
   const create = useMutation({
-    mutationFn: adminApi.createUser,
+    mutationFn: usersApi.createUser,
     // The request (including the new user's password) must not linger in react-query state after it succeeds:
     // gcTime 0 drops the mutation from the cache once nothing observes it, and reset() releases this observer.
     gcTime: 0,

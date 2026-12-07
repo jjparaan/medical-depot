@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { modulePaths } from '@/features/auth'
-import { useAuth } from '@/features/auth'
+import { modulePaths, useAuth } from '@/features/auth'
 import { lockBodyScroll } from '@/shared/lib/scrollLock'
 import { useMediaQuery } from '@/shared/lib/useMediaQuery'
 

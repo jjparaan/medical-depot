@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
-import type { SettingUpdate, SystemSetting } from '../../api/types'
+import type { SettingUpdate, SystemSetting } from './types'
 import { formatLocalDateTime } from '@/shared/lib/format'
 import { signedIn } from '@/shared/test/auth'
 import { systemSetting, systemSettings } from '@/shared/test/fixtures'

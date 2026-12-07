@@ -1,6 +1,5 @@
 import { Navigate } from 'react-router-dom'
-import { defaultAdminPath } from '@/features/auth'
-import { useAuth } from '@/features/auth'
+import { defaultAdminPath, useAuth } from '@/features/auth'
 
 /** `/admin` has no page of its own: send each user to the first module they may open. */
 export function AdminHome() {

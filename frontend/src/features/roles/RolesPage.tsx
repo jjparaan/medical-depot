@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { adminApi } from '../../api/admin'
+import { rolesApi } from './api'
 import { ApiError } from '@/shared/api/client'
-import type { PermissionInfo, RoleAccess, RoleUpdate, RolesMatrix } from '../../api/types'
+import type { PermissionInfo, RoleAccess, RoleUpdate, RolesMatrix } from './types'
 import type { PermissionKey } from '@/features/auth'
 import { useAuth } from '@/features/auth'
 import { firstError } from '@/shared/components/Field'
@@ -30,7 +30,7 @@ export function RolesPage() {
   const [formError, setFormError] = useState<string | null>(null)
   const [status, setStatus] = useState<string | null>(null)
 
-  const matrix = useQuery({ queryKey: ROLES_KEY, queryFn: adminApi.roles })
+  const matrix = useQuery({ queryKey: ROLES_KEY, queryFn: rolesApi.roles })
 
   const granted = (role: RoleAccess) => drafts[role.name] ?? role.permissions
   const roleChanged = (role: RoleAccess) => drafts[role.name] !== undefined && !sameSet(drafts[role.name], role.permissions)
@@ -40,7 +40,7 @@ export function RolesPage() {
   const changedRoles = (matrix.data?.roles ?? []).filter((role) => !role.locked && roleChanged(role))
 
   const save = useMutation({
-    mutationFn: (roles: RoleUpdate[]) => adminApi.updateRoles(roles),
+    mutationFn: (roles: RoleUpdate[]) => rolesApi.updateRoles(roles),
     onSuccess: (updated, sent) => {
       queryClient.setQueryData<RolesMatrix>(ROLES_KEY, updated)
       setDrafts({})
