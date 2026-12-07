@@ -2,6 +2,7 @@
 
 **Date:** 2026-12-04
 **Status:** Draft (phase 1 decisions confirmed with the owner; later phases are directional)
+**Amendment 2026-12-07:** sign-in changed from email to a case-insensitive username; accounts no longer have an email address.
 
 ## 1. Vision
 
@@ -59,7 +60,7 @@ A responsive web app (works well on phones) for a business that sells pharmacy p
 - **Product** — SKU (unique, stored upper-case), name, slug, generic name, manufacturer, description, category, type (`Pharmacy` | `MedicalEquipment`), retail price, **cost price (never exposed publicly)**, `IsPrescriptionOnly` (pharmacy only), `IsPublished`, image URL, reorder level.
 - **StockMovement** — append-only ledger: signed quantity, reason (`Received`, `Sold`, `Adjustment`, `Damaged`, `Expired`, `Returned`), note, created-by, timestamp. **Stock on hand = sum of movements** and may never go below zero.
 - **Inquiry / InquiryItem** — customer name, phone (required), email (optional), message, status (`New` → `Contacted` → `Closed`), line items snapshotting product name and Rx flag.
-- **AppUser** (ASP.NET Core Identity) — email, full name, role.
+- **AppUser** (ASP.NET Core Identity) — username, full name, role. Staff sign in with their username (not case sensitive; letters, digits and `- . _ @ +`). Accounts have no email address.
 
 ### 3.4 API surface
 
@@ -83,7 +84,7 @@ Admin: login, dashboard, products (list, create/edit, stock panel), inquiries in
 
 ## 5. Out of scope for phase 1
 
-Payments, checkout, order fulfilment, batches/expiry, suppliers and purchase orders, image upload, notifications (SMS/email), password reset by email, multi-branch, PWA, CSV/PDF export, audit log.
+Payments, checkout, order fulfilment, batches/expiry, suppliers and purchase orders, image upload, notifications (SMS/email), password reset (accounts have no email address), multi-branch, PWA, CSV/PDF export, audit log.
 
 ## 6. Compliance note
 

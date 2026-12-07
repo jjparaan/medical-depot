@@ -23,7 +23,7 @@ npm install
 npm run dev                                              # http://localhost:5173
 ```
 
-Development owner login: `owner@medicaldepot.local` / `Owner#12345` (development settings only). Sign in at `/admin/login`, then add staff and investor accounts under **Users**.
+Development owner login: username `owner` / password `Owner#12345` (usernames are not case sensitive) (development settings only). Sign in at `/admin/login`, then add staff and investor accounts under **Users**.
 
 ## Tests
 
@@ -43,7 +43,7 @@ Set through environment variables (double underscore for nesting):
 | `ConnectionStrings__Default` | PostgreSQL connection string |
 | `Jwt__Key` | Signing key, at least 32 random characters |
 | `Jwt__Issuer`, `Jwt__Audience` | Token issuer/audience (defaults in `appsettings.json`) |
-| `Seed__OwnerEmail`, `Seed__OwnerPassword` | Creates the first owner on startup if missing |
+| `Seed__OwnerUsername`, `Seed__OwnerPassword` | Creates the first owner on startup if no user with that username exists |
 | `Database__MigrateOnStartup` | `true` to apply EF migrations at startup (otherwise run `dotnet ef database update`) |
 | `RateLimiting__InquiriesPerMinute` | Public inquiry submissions per client IP per minute (default 10) |
 | `RateLimiting__LoginPerMinute` | `POST /api/auth/login` attempts per client IP per minute (default 10); extra attempts get `429` |

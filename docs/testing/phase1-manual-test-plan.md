@@ -29,11 +29,11 @@ Use **http://localhost:5173** for everything. Test on a **desktop window and a p
 
 ### Accounts
 
-| Role | Email | Password | Notes |
+| Role | Username | Password | Notes |
 |---|---|---|---|
-| Owner | `owner@medicaldepot.local` | `Owner#12345` | Seeded (dev only) |
-| Staff | `staff@test.local` | `Staff#12345` | You create this in scenario S4 |
-| Investor | `investor@test.local` | `Invest#12345` | You create this in scenario S4 |
+| Owner | `owner` | `Owner#12345` | Seeded (dev only) |
+| Staff | `staff` | `Staff#12345` | You create this in scenario S4 |
+| Investor | `investor` | `Invest#12345` | You create this in scenario S4 |
 
 ### Demo data on a fresh database
 
@@ -114,11 +114,12 @@ Mark each **P**ass / **F**ail and note anything odd. "Expect" is what must happe
 | ID | Steps | Expect | Result |
 |---|---|---|---|
 | A1 | Open `/admin` while signed out | Redirected to the sign-in page | |
-| A2 | Sign in with a wrong password | "Invalid email or password." Same message for an unknown email | |
+| A2 | Sign in with a wrong password | "Invalid username or password." Same message for an unknown username | |
+| A2b | Sign in as `OWNER` (and ` Owner `) with the right password | Succeeds: usernames are not case sensitive | |
 | A3 | Click **Sign in** in the shop nav, sign in as Owner | Lands on the **Dashboard**; nav shows Dashboard, Products, Inquiries, Users, View shop, Sign out | |
 | A4 | Fail the Owner password 5 times, then use the right one | Account is locked (still refused) for about 5 minutes. **Wait or skip**, then it works again | |
 | A5 | Click **Sign out**, press browser Back | Cannot see admin data; sent to sign-in | |
-| A6 | Make 11 rapid wrong sign-ins (use a throw-away email so you don't lock Owner) | "Too many sign-in attempts. Please wait a minute and try again." | |
+| A6 | Make 11 rapid wrong sign-ins (use a throw-away username so you don't lock Owner) | "Too many sign-in attempts. Please wait a minute and try again." | |
 
 ### 2.4 Dashboard — S2
 
@@ -142,13 +143,13 @@ Mark each **P**ass / **F**ail and note anything odd. "Expect" is what must happe
 | ID | Steps | Expect | Result |
 |---|---|---|---|
 | U1 | Owner → Users | List shows at least the owner account with its role | |
-| U2 | Create user: Full name `Test Staff`, email `staff@test.local`, password `Staff#12345`, role **Staff** | Appears in the list; the form clears; password is not shown anywhere | |
-| U3 | Create `investor@test.local` / `Invest#12345`, role **Investor** | Appears in the list | |
-| U4 | Try the same email again, a weak password (`abc`), and an empty name | Clear field-level errors for each; nothing created | |
+| U2 | Create user: Full name `Test Staff`, username `staff`, password `Staff#12345`, role **Staff** | Appears in the list; the form clears; password is not shown anywhere | |
+| U3 | Create username `investor` / `Invest#12345`, role **Investor** | Appears in the list | |
+| U4 | Try the same username again, the same username in different capitalisation (`STAFF`), a username with a space, a weak password (`abc`), and an empty name | Clear field-level errors for each; nothing created | |
 
 ### 2.7 Products (Staff or Owner) — S5
 
-Sign out, sign in as **Staff** (`staff@test.local`).
+Sign out, sign in as **Staff** (`staff`).
 
 | ID | Steps | Expect | Result |
 |---|---|---|---|
