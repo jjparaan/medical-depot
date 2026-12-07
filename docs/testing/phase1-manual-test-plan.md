@@ -143,6 +143,12 @@ Mark each **P**ass / **F**ail and note anything odd. "Expect" is what must happe
 | I2 | On your inquiry click **Mark contacted** | Status becomes Contacted; it leaves the New filter and appears under Contacted | |
 | I3 | Click **Close**, then **Reopen** | Closed → shows under Closed; Reopen puts it back to New. Dashboard "Open inquiries" drops by one while Closed | |
 | I4 | Click the phone number / email on a card | Opens a dial / mail action with the correct value | |
+| I5 | Submit two or three inquiries from the shop with the same phone number (typed as `0917 123 4567`, `0917-123-4567` and `+63 917 123 4567`) | The inbox (grouped, default) shows **one** customer row with the count (e.g. "3 inquiries", "3 new"); a customer with several inquiries is collapsed, a customer with one inquiry is already expanded | |
+| I6 | Submit another inquiry using a different phone number but the same email as an existing customer | It joins that customer (same email links them); a different phone and a different email stays a separate customer | |
+| I7 | On a grouped customer with 2+ new inquiries click **Mark all new as contacted** | All of that customer's new inquiries become Contacted in one action; the header counts update | |
+| I8 | Select the **Contacted** filter for a customer who also has new or closed inquiries | The customer still shows the whole-history counts, but only the Contacted inquiries are listed under them | |
+| I9 | Untick **Group by customer** | A flat list of compact rows, each with the customer name and contact links. Type part of a name, phone or email in the search box: both views filter (the search waits a moment after typing) | |
+| I10 | Open Inquiries at 375 px width | The customer header wraps (name, contacts, counts, Show/Hide, bulk button), nothing overflows horizontally | |
 
 ### 2.6 Users (Owner only) — S4
 

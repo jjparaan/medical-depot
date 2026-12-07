@@ -58,7 +58,9 @@ public sealed class ListInquiryCustomers(IAppDbContext db, ITextSearch search)
             return new InquiryCustomerDto(
                 Key: ordered.OrderBy(r => r.CreatedAt).ThenBy(r => r.Id).First().Id.ToString(),
                 CustomerName: ordered[0].CustomerName,
-                Phones: ordered.Select(r => r.Phone).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
+                // One entry per distinct number, written the way the newest inquiry typed it.
+                Phones: ordered.GroupBy(r => ContactKey.Phone(r.Phone) is { Length: > 0 } key ? key : r.Phone)
+                    .Select(p => p.First().Phone).ToList(),
                 Emails: ordered.Where(r => !string.IsNullOrWhiteSpace(r.Email)).Select(r => r.Email!)
                     .Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
                 TotalInquiries: ordered.Count,

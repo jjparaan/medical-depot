@@ -51,7 +51,7 @@ public class InquiryCustomersTests(ApiFactory factory) : IClassFixture<ApiFactor
         Assert.Equal(3, jacob.TotalInquiries);
         Assert.Equal(3, jacob.NewCount);
         Assert.Equal(new[] { first, second, third }.Order(), jacob.Inquiries.Select(i => i.Id).Order());
-        Assert.Equal(3, jacob.Phones.Count);
+        Assert.Equal([$"+63{digits[1..]}"], jacob.Phones); // one number, as the newest inquiry typed it
         Assert.All(jacob.Inquiries, i => Assert.Single(i.Items));
     }
 
