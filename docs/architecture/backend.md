@@ -1,0 +1,204 @@
+# Back-end architecture
+
+The API (`backend/`) follows Clean Architecture: four projects, with every dependency pointing inward.
+
+```
+                ┌──────────────────────────┐
+                │      MedicalDepot.Api     │  web host: Program.cs, endpoints, HTTP helpers
+                └──────┬──────────────┬─────┘
+                       │              │ (Program.cs / Composition only: DI wiring)
+                       ▼              ▼
+┌──────────────────────────┐   ┌──────────────────────────────┐
+│ MedicalDepot.Application │◄──┤  MedicalDepot.Infrastructure  │  EF Core + PostgreSQL, Identity, JWT,
+│  use cases + ports       │   │  implements the ports          │  caches, seeders, migrations
+└──────────┬───────────────┘   └──────────────┬───────────────┘
+           │                                   │
+           ▼                                   ▼
+        ┌─────────────────────────────────────────┐
+        │            MedicalDepot.Domain           │  entities and value rules, no dependencies
+        └─────────────────────────────────────────┘
+```
+
+| Project | References | Packages |
+| --- | --- | --- |
+| `MedicalDepot.Domain` | nothing | none |
+| `MedicalDepot.Application` | Domain | `Microsoft.EntityFrameworkCore` (no provider), DI and logging abstractions |
+| `MedicalDepot.Infrastructure` | Application, Domain | Npgsql EF Core provider, `Microsoft.AspNetCore.Identity.EntityFrameworkCore`, `Microsoft.IdentityModel.JsonWebTokens`, `Microsoft.Extensions.*` (hosting, options, configuration binder) |
+| `MedicalDepot.Api` | Application, Domain, Infrastructure (for composition only) | JWT bearer authentication, `Microsoft.EntityFrameworkCore.Design` (for `dotnet ef`) |
+
+All package versions are pinned exactly, as before.
+
+## What lives where
+
+### Domain (`backend/src/MedicalDepot.Domain`)
+
+Plain C# with no package or project references.
+
+- `Catalog/`: `Category`, `Product`, `ProductType`
+- `Inventory/`: `StockMovement`, `StockReason` (the stock ledger; stock on hand is the sum of the movements)
+- `Inquiries/`: `Inquiry`, `InquiryItem`, `InquiryStatus`
+- `Settings/`: `SystemSetting`, and `SettingDefinitions` (the built-in settings registry: name, default, type, range, remarks, plus `SettingDefinition.TryNormalize`, which checks a value against its definition)
+- `Auth/`: `Roles` (the four role names), `Permissions` (the module registry: key, label, description, `SuperAdminOnly`), `RolePermission` (one stored grant)
+- `Common/`: `Slugger`
+
+`AppUser` is deliberately not here: it derives from Identity's `IdentityUser`, so it lives in Infrastructure.
+
+### Application (`backend/src/MedicalDepot.Application`)
+
+The use cases: one plain class per operation, with an `ExecuteAsync` method (no MediatR or other library). A use case takes
+plain request records, holds every business rule, validation and orchestration step, and returns a `Result<T>`. It never
+sees `IResult`, `HttpContext` or any other ASP.NET Core type.
+
+| Folder | Use cases |
+| --- | --- |
+| `Auth/` | `Login`, `GetMe` |
+| `Catalog/` | public: `ListPublicCategories`, `ListPublicProducts`, `GetPublicProduct`; admin: `ListCategories`, `CreateCategory`, `ListProducts`, `GetProduct`, `CreateProduct`, `UpdateProduct` (shared rules in `ProductRules`) |
+| `Inventory/` | `ListStockMovements`, `RecordStockMovement` |
+| `Inquiries/` | `SubmitInquiry`, `ListInquiries`, `UpdateInquiryStatus` |
+| `Dashboard/` | `GetDashboardSummary` |
+| `Users/` | `ListUsers`, `CreateUser` |
+| `Settings/` | `ListSettings`, `CreateSetting`, `UpdateSettings` (shared rules in `SettingRules`) |
+| `Rbac/` | `GetRoleMatrix`, `UpdateRoleMatrix` |
+
+The request and response records (the JSON contract) sit next to the use case that uses them, e.g. `ProductRequest` and
+`AdminProductDto` in `Catalog/`.
+
+`Common/` holds what every use case shares:
+
+- `Result<T>`: `Success`, `Invalid` (a `ValidationErrors`), `NotFound`, `Conflict` (with a message) or `Unauthorized`
+  (with a message). A value converts implicitly to a success and a `ValidationErrors` to an invalid result, so a use case
+  simply writes `return dto;` or `return errors.Add("sku", "SKU already exists.");`.
+- `ValidationErrors`: field-keyed messages; the keys are the camelCase names the client sent (`items[0].id`).
+- `Paging` and `PagedResult<T>`.
+- `DbErrors`: tells a lost race (unique violation, SQLSTATE 23505, or a concurrency conflict) from a real failure, using
+  only `System.Data.Common.DbException.SqlState`, so no provider package is needed.
+
+`Abstractions/` declares the ports, the interfaces the use cases need from the outside world:
+
+| Port | What it is for | Implemented in Infrastructure by |
+| --- | --- | --- |
+| `IAppDbContext` | the entity sets, `SaveChangesAsync`, the change tracker, and the stock ledger's `BeginTransactionAsync` + `LockProductAsync` (a row lock; the `SELECT ... FOR UPDATE` SQL stays in Infrastructure) | `Persistence/AppDbContext` |
+| `IIdentityService` | credential check with lockout bookkeeping, list and create users with their roles, user counts per role (plain `UserAccount` records, no `AppUser`) | `Identity/IdentityService` |
+| `ITokenService` | issue an access token for a user | `Identity/TokenService` |
+| `IPermissionStore` | `Has` / `For` from the in-memory grants, and the retried refresh after a write | `Caching/PermissionCache` |
+| `ISystemSettings` | typed `GetInt` / `GetDecimal` from the in-memory settings, and a refresh | `Caching/SystemSettingsCache` |
+| `ITextSearch` | case-insensitive "contains" over chosen fields (PostgreSQL `ILIKE` with the wildcards escaped) | `Persistence/PostgresTextSearch` |
+
+The use cases also take `TimeProvider` for the current time, and `CurrentUser` (the caller's id, username, name and roles,
+read from the token by the API) when they need to know who is calling.
+
+`DependencyInjection.AddApplication()` registers every use case (scoped).
+
+### Infrastructure (`backend/src/MedicalDepot.Infrastructure`)
+
+- `Persistence/`: `AppDbContext` (the same model, table and column names, indexes, lengths and conversions as before),
+  `Migrations/` (all migrations, with their original IDs and SQL), `PostgresTextSearch`.
+- `Identity/`: `AppUser`, `IdentityService`, `IdentitySeeder` (roles and the first Owner and SuperAdmin accounts),
+  `TokenService`, `JwtOptions`.
+- `Caching/`: `PermissionCache` (fail-closed, serialised refresh, retried refresh after a write),
+  `PermissionCacheRefresher` (reloads every `Rbac:RefreshSeconds`, default 30), `SystemSettingsCache`.
+- `Seeding/`: `SystemSettingsSeeder`, `DemoDataSeeder`, and `DatabaseInitializer.InitializeDatabaseAsync`, which runs at
+  startup: migrations (when `Database:MigrateOnStartup` is true), identity seed, settings seed, demo data (when
+  `Seed:DemoData` is true).
+- `DependencyInjection.AddInfrastructure()`: the DbContext on Npgsql, Identity with the same options as before (lockout
+  after 5 failures for 5 minutes, passwords of at least 8 characters, `RequireUniqueEmail = false`), the token service,
+  the caches (each port resolves through its concrete cache, so a test that replaces `PermissionCache` or
+  `SystemSettingsCache` replaces the port too), the hosted refresher and `TimeProvider.System`. Configuration is read
+  lazily from the container, so `AddInfrastructure` takes no `IConfiguration`: test hosts override settings after
+  `Program` has run.
+
+### Api (`backend/src/MedicalDepot.Api`)
+
+- `Program.cs`: the composition root. It calls `AddApplication()`, `AddInfrastructure()`, the JWT and permission-policy
+  registrations, problem details and exception handling, the opt-in forwarded headers and rate limiting, runs
+  `InitializeDatabaseAsync`, and maps the endpoints. No CORS policy is registered (unchanged).
+- `Composition/JwtAuthentication.cs`: JWT bearer validation configured from Infrastructure's `JwtOptions`. Together with
+  `Program.cs` this is the only Api code allowed to use Infrastructure types.
+- `Endpoints/<Feature>Endpoints.cs`: thin. Each handler binds the request, calls one use case and maps the `Result` to an
+  HTTP response. Route, verb, status codes and JSON are exactly what they were before the refactor.
+- `Common/`: API-only helpers: `ResultHttp` (the single `Result` to `IResult` mapping: 400 validation problem, 404, 409 and
+  401 problems; `ToOk`, `ToCreated`), `ClaimsPrincipalExtensions.ToCurrentUser`, `PermissionAuthorization` (one policy per
+  permission, decided live by `PermissionHandler` through `IPermissionStore`; `RequirePermission`),
+  `BadRequestExceptionHandler` (binding failures as field-keyed validation problems), `RateLimiting` and
+  `RateLimitPolicies`.
+- `appsettings*.json` stay here; no configuration key changed.
+
+## The dependency rule, and why
+
+Source code dependencies only point inward: Domain knows nothing, Application knows only Domain, Infrastructure and Api
+know Application. Application still uses the database, the identity store and the token issuer, but through interfaces it
+declares itself (the ports in `Application/Abstractions`), and Infrastructure implements them. That is dependency
+inversion: the policy (the use cases) owns the contract, and the detail (EF Core, Npgsql, Identity, JWT) plugs into it.
+
+What this buys:
+
+- Business rules are in one place per operation, not spread over endpoint lambdas, and they can be unit tested with fake
+  ports (see `MedicalDepot.Application.Tests`).
+- The web layer cannot reach the database by accident: an endpoint can only call a use case.
+- Provider-specific code (`ILIKE`, `FOR UPDATE`, SQLSTATE handling, Identity, JWT) is isolated in Infrastructure.
+
+The Api references Infrastructure only because `Program.cs` has to compose the application. `MedicalDepot.Architecture.Tests`
+fails the build if `MedicalDepot.Api.Endpoints` or `MedicalDepot.Api.Common` touch an Infrastructure, EF Core, Npgsql or
+Identity type.
+
+EF Core itself is allowed in Application, on purpose: the ports expose `DbSet<T>` and the use cases use LINQ with EF's async
+operators (`ToListAsync`, `AnyAsync`, `Include`). Wrapping those in repositories would add a lot of code for no gain here.
+The database provider (Npgsql) and any raw SQL stay out.
+
+## Request flow example: `POST /api/admin/products`
+
+1. **Routing and authorization (Api).** `AdminCatalogEndpoints` maps the route in a group that `RequirePermission(Permissions.Products)`.
+   `PermissionHandler` asks `IPermissionStore.Has(roles, "products")`; without it the caller gets 403 (401 when anonymous).
+2. **Binding (Api).** Minimal APIs bind the JSON body to `ProductRequest` (an Application record) and resolve the
+   `CreateProduct` use case from DI. A malformed body is turned into a field-keyed 400 by `BadRequestExceptionHandler`.
+3. **Use case (Application).** `CreateProduct.ExecuteAsync` validates with `ProductRules` (SKU unique, lengths, price range
+   from `ISystemSettings`, category exists, https image URL, ...), builds the `Product` entity (Domain), picks a unique slug
+   with `Slugger`, and saves through `IAppDbContext`. A unique violation on save (`DbErrors.IsUniqueViolation`) is retried
+   with a fresh slug or reported as `sku: SKU already exists.`. It returns `Result<AdminProductDto>`.
+4. **Persistence (Infrastructure).** `IAppDbContext` is the `AppDbContext`; EF Core and Npgsql write the row.
+5. **Response (Api).** The endpoint calls `ToCreated(p => $"/api/admin/products/{p.Id}")`: 201 with a Location header and the
+   DTO as JSON, or the 400 validation problem, exactly as before.
+
+## Adding a feature or a use case
+
+1. **Domain:** add or extend the entity or rule if the feature needs new state (plain C#, no attributes).
+2. **Application:** add `Application/<Feature>/<Verb><Thing>.cs`: a `public sealed class` with a primary constructor taking
+   the ports it needs and one `ExecuteAsync` returning `Result<T>`. Put its request/response records in the same file
+   (or a shared one in the folder). Put all validation here, keyed by the camelCase field names the client sends.
+   Register it in `Application/DependencyInjection.cs` (an architecture test fails if you forget).
+3. **Ports:** if the use case needs something new from the outside world, declare an interface in
+   `Application/Abstractions` and implement it in Infrastructure, registered in `AddInfrastructure()`. A new entity set goes
+   on both `IAppDbContext` and `AppDbContext`.
+4. **Api:** add the route in `Api/Endpoints/<Feature>Endpoints.cs` (call `Map<Feature>()` from `Program.cs` for a new file).
+   The handler binds, calls the use case and maps with `ToOk()`, `ToCreated(...)` or `ToHttp(...)`. Protect admin routes
+   with `RequirePermission(...)`; a new module also needs an entry in `Domain/Auth/Permissions.cs`.
+5. **Tests:** contract tests through HTTP in `MedicalDepot.Api.Tests`; rule-level tests with fake ports in
+   `MedicalDepot.Application.Tests`.
+
+## Migrations
+
+The context and the migrations live in Infrastructure; the Api project is the startup project (it holds the configuration
+and the `Microsoft.EntityFrameworkCore.Design` package). From the repository root:
+
+```bash
+dotnet tool restore
+dotnet ef migrations add <Name> --project backend/src/MedicalDepot.Infrastructure --startup-project backend/src/MedicalDepot.Api
+dotnet ef migrations has-pending-model-changes --project backend/src/MedicalDepot.Infrastructure --startup-project backend/src/MedicalDepot.Api
+dotnet ef database update --project backend/src/MedicalDepot.Infrastructure --startup-project backend/src/MedicalDepot.Api
+```
+
+New migrations are generated into `Persistence/Migrations` with the namespace
+`MedicalDepot.Infrastructure.Persistence.Migrations`. Moving the migrations did not change any migration ID or SQL, and
+`__EFMigrationsHistory` stores only the IDs, so existing databases need nothing: `database update` is a no-op on an
+up-to-date database. No `MigrationsAssembly` setting is needed because the migrations sit in the context's own assembly.
+
+## Tests
+
+All three projects run with `dotnet test` in `backend/`; the integration suite needs PostgreSQL (`MD_TEST_PG`, default
+`Host=localhost;Port=5432;Username=postgres;Password=postgres`).
+
+| Project | What it covers |
+| --- | --- |
+| `tests/MedicalDepot.Api.Tests` | The contract: integration tests through HTTP against a real, throw-away PostgreSQL database per test class (`ApiFactory`). Routes, status codes, JSON, validation messages, permissions, rate limits, caches, seeding and migrations. This suite was not changed by the refactor except for `using` lines. |
+| `tests/MedicalDepot.Application.Tests` | Fast unit tests with no database or host: Domain rules (`SettingDefinition`, the registries, `Slugger`), `Result`, `ValidationErrors`, `Paging`, `DbErrors`, and use cases driven through fake ports (`Login`, `GetMe`, `ListUsers`, `CreateUser`). |
+| `tests/MedicalDepot.Architecture.Tests` | The dependency rule, checked on the project files and on the compiled assemblies (including the types used inside method bodies, read from the IL), and that `AddApplication()` registers every use case. |

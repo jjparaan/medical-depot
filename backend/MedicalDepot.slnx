@@ -7,5 +7,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/MedicalDepot.Api.Tests/MedicalDepot.Api.Tests.csproj" />
+    <Project Path="tests/MedicalDepot.Application.Tests/MedicalDepot.Application.Tests.csproj" />
+    <Project Path="tests/MedicalDepot.Architecture.Tests/MedicalDepot.Architecture.Tests.csproj" />
   </Folder>
 </Solution>

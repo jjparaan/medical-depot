@@ -1,0 +1,55 @@
+using MedicalDepot.Application.Abstractions;
+using MedicalDepot.Domain.Auth;
+using Microsoft.Extensions.Logging;
+
+namespace MedicalDepot.Application.Tests.UseCases;
+
+/// <summary>An in-memory identity store: enough to exercise the use cases without ASP.NET Core Identity.</summary>
+internal sealed class FakeIdentityService : IIdentityService
+{
+    public List<(UserAccount Account, string Password)> Users { get; } = [];
+    public List<IdentityFailure> NextCreateFailures { get; } = [];
+    public int CheckCalls { get; private set; }
+
+    public Task<UserAccount?> CheckCredentialsAsync(string username, string password)
+    {
+        CheckCalls++;
+        var match = Users.FirstOrDefault(u => u.Account.Username == username && u.Password == password);
+        return Task.FromResult<UserAccount?>(match.Account);
+    }
+
+    public Task<IReadOnlyList<UserAccount>> ListUsersAsync() =>
+        Task.FromResult<IReadOnlyList<UserAccount>>(Users.Select(u => u.Account).OrderBy(u => u.Username).ToList());
+
+    public Task<CreateUserOutcome> CreateUserAsync(string username, string fullName, string password, string role)
+    {
+        if (NextCreateFailures.Count > 0)
+            return Task.FromResult(new CreateUserOutcome(null, NextCreateFailures.ToList()));
+        var account = new UserAccount(Guid.NewGuid().ToString(), username, fullName, [role]);
+        Users.Add((account, password));
+        return Task.FromResult(new CreateUserOutcome(account, []));
+    }
+
+    public Task<IReadOnlyDictionary<string, int>> CountUsersByRoleAsync() =>
+        Task.FromResult<IReadOnlyDictionary<string, int>>(Users.SelectMany(u => u.Account.Roles).GroupBy(r => r).ToDictionary(g => g.Key, g => g.Count()));
+}
+
+internal sealed class FakeTokenService : ITokenService
+{
+    public AccessToken Create(UserAccount user) => new("token-for-" + user.Username, DateTimeOffset.UnixEpoch);
+}
+
+/// <summary>Grants from a fixed table; SuperAdmin holds everything, as in the real store.</summary>
+internal sealed class FakePermissionStore(Dictionary<string, string[]> grants) : IPermissionStore
+{
+    public bool Has(IEnumerable<string> roles, string permission) =>
+        roles.Any(r => r == Roles.SuperAdmin || (grants.TryGetValue(r, out var held) && held.Contains(permission)));
+
+    public string[] For(IEnumerable<string> roles)
+    {
+        var list = roles.ToList();
+        return Permissions.All.Where(p => Has(list, p.Key)).Select(p => p.Key).ToArray();
+    }
+
+    public Task RefreshAfterWriteAsync(IAppDbContext db, ILogger logger) => Task.CompletedTask;
+}

@@ -1,0 +1,39 @@
+using MedicalDepot.Domain.Auth;
+using MedicalDepot.Domain.Common;
+
+namespace MedicalDepot.Application.Tests.Domain;
+
+public class RegistryTests
+{
+    [Fact]
+    public void Only_system_config_and_roles_are_reserved_for_superadmin()
+    {
+        Assert.Equal([Permissions.SystemConfig, Permissions.Roles], Permissions.All.Where(p => p.SuperAdminOnly).Select(p => p.Key));
+        Assert.True(Permissions.IsSuperAdminOnly(Permissions.Roles));
+        Assert.False(Permissions.IsSuperAdminOnly(Permissions.Products));
+        Assert.False(Permissions.IsSuperAdminOnly("unknown"));
+    }
+
+    [Fact]
+    public void Permission_keys_are_unique_and_known()
+    {
+        Assert.Equal(Permissions.All.Count, Permissions.All.Select(p => p.Key).Distinct().Count());
+        Assert.All(Permissions.All, p => Assert.True(Permissions.IsKnown(p.Key)));
+        Assert.False(Permissions.IsKnown("Dashboard")); // keys are case-sensitive
+    }
+
+    [Fact]
+    public void The_four_roles_are_listed_superadmin_first()
+    {
+        Assert.Equal(["SuperAdmin", "Owner", "Staff", "Investor"], Roles.All);
+    }
+
+    [Theory]
+    [InlineData("  Ibuprofen 200mg (Tablet)  ", "ibuprofen-200mg-tablet")]
+    [InlineData("Ácido", "cido")]
+    [InlineData("---", "")]
+    public void Slugs_are_lowercase_ascii_with_single_dashes(string text, string slug)
+    {
+        Assert.Equal(slug, Slugger.From(text));
+    }
+}
