@@ -121,3 +121,35 @@ ul { margin: 0; padding: 0; list-style: none; }
   background-position: right 1rem center;
   background-size: 0.75rem;
 }
+
+/* ---- system config: settings table and add dialog ---- */
+.field-hint { color: var(--color-muted); font-size: 0.875rem; }
+.settings-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; }
+.settings-table { width: 100%; table-layout: fixed; border-collapse: collapse; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius); }
+.settings-table th, .settings-table td { padding: 0.5rem 0.75rem; text-align: left; vertical-align: top; border-bottom: 1px solid var(--color-border); }
+.settings-table thead th { font-size: 0.875rem; color: var(--color-muted); background: #eef2f4; }
+.settings-table tbody th { font-weight: 600; }
+.settings-table input { width: 100%; min-height: 44px; padding: 0.5rem 0.75rem; border: 1px solid var(--color-border); border-radius: 8px; background: #fff; font: inherit; }
+.settings-table .field-error { display: block; margin-top: 0.25rem; }
+.settings-col--name, .settings-col--value { width: 25%; }
+.settings-col--modified { width: 180px; }
+.settings-name { overflow-wrap: anywhere; }
+.settings-cell--modified { color: var(--color-muted); font-size: 0.875rem; }
+.settings-badge { margin-left: 0.5rem; vertical-align: middle; }
+/* An edited row is tinted and carries a "Modified" badge, so the cue is not colour-only. */
+.settings-row--modified th, .settings-row--modified td { background: var(--color-warning-bg); }
+.settings-row--modified th:first-child { box-shadow: inset 4px 0 0 var(--color-warning-text); }
+
+/* Phones: each row becomes a card with a visible label above every cell (explicit ARIA roles keep the table semantics). */
+@media (max-width: 719px) {
+  .settings-table, .settings-table tbody, .settings-table tr, .settings-table th, .settings-table td { display: block; width: 100%; }
+  .settings-table { border: 0; background: transparent; }
+  .settings-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .settings-table tbody tr { margin-bottom: 0.75rem; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius); overflow: hidden; }
+  .settings-table th, .settings-table td { border-bottom: 0; }
+  .settings-table td::before { content: attr(data-label); display: block; margin-bottom: 0.25rem; font-size: 0.875rem; font-weight: 600; color: var(--color-muted); }
+  .settings-cell--modified { padding-top: 0; }
+}
+
+.modal-backdrop { position: fixed; inset: 0; z-index: 50; display: flex; align-items: flex-start; justify-content: center; padding: 1rem; overflow-y: auto; background: rgba(20, 32, 43, 0.55); }
+.modal { width: 100%; max-width: 32rem; margin-top: max(0px, 6vh); }

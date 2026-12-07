@@ -11,6 +11,7 @@ const restricted: { prefix: string; roles: Role[] }[] = [
   { prefix: '/admin/inquiries', roles: staffRoles },
   { prefix: '/admin/dashboard', roles: financialRoles },
   { prefix: '/admin/users', roles: ownerRoles },
+  { prefix: '/admin/system-config', roles: ownerRoles },
 ]
 
 const isUnder = (path: string, prefix: string) => path === prefix || path.startsWith(`${prefix}/`)

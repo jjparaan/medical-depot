@@ -17,6 +17,7 @@ export function AdminLayout() {
             {hasRole('Owner', 'Staff') && <NavLink to="/admin/products">Products</NavLink>}
             {hasRole('Owner', 'Staff') && <NavLink to="/admin/inquiries">Inquiries</NavLink>}
             {hasRole('Owner') && <NavLink to="/admin/users">Users</NavLink>}
+            {hasRole('Owner') && <NavLink to="/admin/system-config">System Config</NavLink>}
             <Link to="/">View shop</Link>
             <button
               type="button"

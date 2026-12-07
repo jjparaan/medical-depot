@@ -7,6 +7,8 @@ interface FieldProps {
   id: string
   label: string
   error?: string
+  /** Helper text under the control, linked to it with aria-describedby (together with the error when there is one). */
+  hint?: string
   children: ReactNode
 }
 
@@ -15,16 +17,22 @@ interface FieldProps {
  * When there is an error the control gets aria-invalid and aria-describedby pointing at the message
  * (plain text linked by description, not role="alert", so several field errors do not each interrupt).
  */
-export function Field({ id, label, error, children }: FieldProps) {
+export function Field({ id, label, error, hint, children }: FieldProps) {
+  const describedBy = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ')
   return (
     <div className="field">
       <label htmlFor={id}>{label}</label>
-      {error && isValidElement(children)
+      {(error || hint) && isValidElement(children)
         ? cloneElement(children as ReactElement<Record<string, unknown>>, {
-            'aria-invalid': true,
-            'aria-describedby': `${id}-error`,
+            ...(error ? { 'aria-invalid': true } : {}),
+            'aria-describedby': describedBy,
           })
         : children}
+      {hint && (
+        <span id={`${id}-hint`} className="field-hint">
+          {hint}
+        </span>
+      )}
       {error && (
         <span id={`${id}-error`} className="field-error">
           {error}

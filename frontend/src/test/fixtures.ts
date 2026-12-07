@@ -1,4 +1,4 @@
-import type { AdminProduct, CatalogCategory, CatalogProduct, Category, Paged } from '../api/types'
+import type { AdminProduct, CatalogCategory, CatalogProduct, Category, Paged, SystemSetting } from '../api/types'
 
 export function catalogProduct(overrides: Partial<CatalogProduct> = {}): CatalogProduct {
   return {
@@ -54,4 +54,24 @@ export function adminProduct(overrides: Partial<AdminProduct> = {}): AdminProduc
     updatedAt: '2026-01-01T00:00:00Z',
     ...overrides,
   }
+}
+
+export function systemSetting(overrides: Partial<SystemSetting> = {}): SystemSetting {
+  return {
+    id: '00000000-0000-4000-8000-0000000000d1',
+    name: 'Catalog.DefaultPageSize',
+    value: '20',
+    remarks: 'Products per page.',
+    modifiedOn: '2026-12-04T07:45:00Z',
+    ...overrides,
+  }
+}
+
+/** Three built-in-style settings in the order the API returns them (by name). */
+export function systemSettings(): SystemSetting[] {
+  return [
+    systemSetting({ id: 's1', name: 'Catalog.DefaultPageSize', value: '20', remarks: 'Products per page.' }),
+    systemSetting({ id: 's2', name: 'Dashboard.LowStockListSize', value: '10', remarks: 'Low-stock rows.', modifiedOn: '2026-12-05T01:00:00Z' }),
+    systemSetting({ id: 's3', name: 'Stock.HistoryRows', value: '200', remarks: null, modifiedOn: '2026-12-06T09:30:00Z' }),
+  ]
 }

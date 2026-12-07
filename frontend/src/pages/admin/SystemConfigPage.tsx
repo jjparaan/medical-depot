@@ -1,0 +1,326 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useRef, useState } from 'react'
+import type { ChangeEvent, FormEvent, RefObject } from 'react'
+import { adminApi } from '../../api/admin'
+import type { CreateSettingInput, SettingUpdate, SystemSetting } from '../../api/types'
+import { Field, firstError } from '../../components/Field'
+import { Modal } from '../../components/Modal'
+import { splitErrors } from '../../lib/formErrors'
+import { formatLocalDateTime } from '../../lib/format'
+
+const MAX_TEXT = 500
+const MAX_NAME = 100
+const NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
+const NAME_PATTERN_MESSAGE = 'Name may only contain letters, digits, dot, dash and underscore, and must start with a letter or digit.'
+const SETTINGS_KEY = ['admin', 'settings']
+
+interface Draft {
+  value: string
+  remarks: string
+}
+
+type RowErrors = Partial<Record<'value' | 'remarks', string>>
+
+const plural = (count: number) => `${count} ${count === 1 ? 'setting' : 'settings'}`
+
+/** Same order as the server (ordinal, upper-cased name) so an added row lands where a reload would put it. */
+const byName = (a: SystemSetting, b: SystemSetting) => {
+  const x = a.name.toUpperCase()
+  const y = b.name.toUpperCase()
+  return x < y ? -1 : x > y ? 1 : 0
+}
+
+/** What the server would store for a draft: trimmed value, blank remarks as null. */
+const normalize = (draft: Draft) => ({ value: draft.value.trim(), remarks: draft.remarks.trim() || null })
+
+const isChanged = (setting: SystemSetting, draft: Draft | undefined) => {
+  if (!draft) return false
+  const next = normalize(draft)
+  return next.value !== setting.value || next.remarks !== setting.remarks
+}
+
+export function SystemConfigPage() {
+  const queryClient = useQueryClient()
+  const addButton = useRef<HTMLButtonElement>(null)
+  const [drafts, setDrafts] = useState<Record<string, Draft>>({})
+  const [rowErrors, setRowErrors] = useState<Record<string, RowErrors>>({})
+  const [formError, setFormError] = useState<string | null>(null)
+  const [status, setStatus] = useState<string | null>(null)
+  const [adding, setAdding] = useState(false)
+
+  const settings = useQuery({ queryKey: SETTINGS_KEY, queryFn: adminApi.settings })
+  const rows = settings.data ?? []
+  const changed = rows.filter((row) => isChanged(row, drafts[row.id]))
+
+  const save = useMutation({
+    mutationFn: (items: SettingUpdate[]) => adminApi.updateSettings(items),
+    onSuccess: (updated, items) => {
+      queryClient.setQueryData(SETTINGS_KEY, updated)
+      setDrafts({})
+      setRowErrors({})
+      setFormError(null)
+      setStatus(`Saved ${plural(items.length)}.`)
+    },
+    onError: (error, items) => {
+      setStatus(null)
+      // The server reports row errors by position in the request, which is the list of changed rows we sent.
+      const keys = items.flatMap((_, index) => [`items[${index}].value`, `items[${index}].remarks`])
+      const { fieldErrors, formMessage } = splitErrors(error, keys, 'Could not save the settings. Please try again.')
+      const next: Record<string, RowErrors> = {}
+      items.forEach((item, index) => {
+        const value = firstError(fieldErrors, `items[${index}].value`)
+        const remarks = firstError(fieldErrors, `items[${index}].remarks`)
+        if (value || remarks) next[item.id] = { value, remarks }
+      })
+      setRowErrors(next)
+      setFormError(formMessage)
+    },
+  })
+
+  function edit(setting: SystemSetting, field: keyof Draft, text: string) {
+    setDrafts((current) => {
+      const draft = current[setting.id] ?? { value: setting.value, remarks: setting.remarks ?? '' }
+      return { ...current, [setting.id]: { ...draft, [field]: text } }
+    })
+    setRowErrors((current) => {
+      const rest = { ...current }
+      delete rest[setting.id]
+      return rest
+    })
+    setStatus(null)
+  }
+
+  function discard() {
+    setDrafts({})
+    setRowErrors({})
+    setFormError(null)
+    setStatus(null)
+  }
+
+  function onSubmit(event: FormEvent) {
+    event.preventDefault()
+    if (save.isPending || changed.length === 0) return
+
+    // The same checks the server makes, so an obvious mistake does not cost a round trip.
+    const problems: Record<string, RowErrors> = {}
+    const items: SettingUpdate[] = changed.map((row) => {
+      const next = normalize(drafts[row.id])
+      const errors: RowErrors = {}
+      if (next.value.length === 0) errors.value = 'Value is required.'
+      else if (next.value.length > MAX_TEXT) errors.value = `Value must be ${MAX_TEXT} characters or fewer.`
+      if ((next.remarks?.length ?? 0) > MAX_TEXT) errors.remarks = `Remarks must be ${MAX_TEXT} characters or fewer.`
+      if (errors.value || errors.remarks) problems[row.id] = errors
+      return { id: row.id, ...next }
+    })
+    setStatus(null)
+    setFormError(null)
+    if (Object.keys(problems).length > 0) {
+      setRowErrors(problems)
+      return
+    }
+    setRowErrors({})
+    save.mutate(items)
+  }
+
+  const dirty = changed.length > 0
+  const saving = save.isPending
+
+  return (
+    <div className="stack">
+      <h1>System Config</h1>
+      <p className="muted">Changes to built-in settings apply immediately. Added settings are stored for future use.</p>
+
+      {settings.isPending && <p role="status">Loading settings…</p>}
+      {settings.isError && (
+        <div role="alert" className="alert alert--error">
+          Could not load settings. Please try again.
+        </div>
+      )}
+
+      {settings.data && (
+        <form className="stack" onSubmit={onSubmit} noValidate>
+          <div className="settings-toolbar">
+            <button ref={addButton} type="button" className="btn" onClick={() => setAdding(true)}>
+              Add setting
+            </button>
+            <div className="row">
+              <button type="button" className="btn" onClick={discard} disabled={!dirty || saving}>
+                Discard
+              </button>
+              <button type="submit" className="btn btn-primary" disabled={!dirty || saving}>
+                Save
+              </button>
+            </div>
+          </div>
+
+          {status && (
+            <div role="status" className="alert alert--success">
+              {status}
+            </div>
+          )}
+          {formError && (
+            <div role="alert" className="alert alert--error">
+              {formError}
+            </div>
+          )}
+
+          <table className="settings-table" role="table" aria-label="System settings">
+            <thead role="rowgroup">
+              <tr role="row">
+                <th role="columnheader" scope="col" className="settings-col--name">Name</th>
+                <th role="columnheader" scope="col" className="settings-col--value">Value</th>
+                <th role="columnheader" scope="col" className="settings-col--remarks">Remarks</th>
+                <th role="columnheader" scope="col" className="settings-col--modified">Modified On</th>
+              </tr>
+            </thead>
+            <tbody role="rowgroup">
+              {rows.map((setting) => {
+                const draft = drafts[setting.id]
+                const modified = isChanged(setting, draft)
+                const errors = rowErrors[setting.id] ?? {}
+                const valueId = `setting-${setting.id}-value`
+                const remarksId = `setting-${setting.id}-remarks`
+                return (
+                  <tr key={setting.id} role="row" className={modified ? 'settings-row settings-row--modified' : 'settings-row'}>
+                    <th role="rowheader" scope="row" data-label="Name" className="settings-cell settings-cell--name">
+                      <span className="settings-name">{setting.name}</span>
+                      {modified && <span className="badge badge--rx settings-badge">Modified</span>}
+                    </th>
+                    <td role="cell" data-label="Value" className="settings-cell">
+                      <input
+                        id={valueId}
+                        aria-label={`Value for ${setting.name}`}
+                        autoComplete="off"
+                        spellCheck={false}
+                        readOnly={saving}
+                        value={draft?.value ?? setting.value}
+                        onChange={(event) => edit(setting, 'value', event.target.value)}
+                        {...(errors.value ? { 'aria-invalid': true, 'aria-describedby': `${valueId}-error` } : {})}
+                      />
+                      {errors.value && (
+                        <span id={`${valueId}-error`} className="field-error">
+                          {errors.value}
+                        </span>
+                      )}
+                    </td>
+                    <td role="cell" data-label="Remarks" className="settings-cell">
+                      <input
+                        id={remarksId}
+                        aria-label={`Remarks for ${setting.name}`}
+                        autoComplete="off"
+                        readOnly={saving}
+                        value={draft?.remarks ?? setting.remarks ?? ''}
+                        onChange={(event) => edit(setting, 'remarks', event.target.value)}
+                        {...(errors.remarks ? { 'aria-invalid': true, 'aria-describedby': `${remarksId}-error` } : {})}
+                      />
+                      {errors.remarks && (
+                        <span id={`${remarksId}-error`} className="field-error">
+                          {errors.remarks}
+                        </span>
+                      )}
+                    </td>
+                    <td role="cell" data-label="Modified On" className="settings-cell settings-cell--modified">
+                      <time dateTime={setting.modifiedOn}>{formatLocalDateTime(setting.modifiedOn)}</time>
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </form>
+      )}
+
+      {adding && (
+        <AddSettingDialog
+          returnFocusTo={addButton}
+          onClose={() => setAdding(false)}
+          onAdded={(created) => {
+            queryClient.setQueryData<SystemSetting[]>(SETTINGS_KEY, (current) => [...(current ?? []), created].sort(byName))
+            setStatus('Setting added.')
+            setFormError(null)
+            setAdding(false)
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
+const emptyForm = { name: '', value: '', remarks: '' }
+const dialogFieldKeys = ['name', 'value', 'remarks']
+
+interface AddSettingDialogProps {
+  returnFocusTo: RefObject<HTMLButtonElement | null>
+  onClose: () => void
+  onAdded: (created: SystemSetting) => void
+}
+
+function AddSettingDialog({ returnFocusTo, onClose, onAdded }: AddSettingDialogProps) {
+  const [form, setForm] = useState(emptyForm)
+  const [errors, setErrors] = useState<Record<string, string[]>>({})
+  const [formError, setFormError] = useState<string | null>(null)
+
+  const create = useMutation({
+    mutationFn: (input: CreateSettingInput) => adminApi.createSetting(input),
+    onSuccess: onAdded,
+    onError: (error) => {
+      const { fieldErrors, formMessage } = splitErrors(error, dialogFieldKeys, 'Could not add the setting.')
+      setErrors(fieldErrors)
+      setFormError(formMessage)
+    },
+  })
+
+  const set = (field: keyof typeof emptyForm) => (event: ChangeEvent<HTMLInputElement>) =>
+    setForm((current) => ({ ...current, [field]: event.target.value }))
+
+  function onSubmit(event: FormEvent) {
+    event.preventDefault()
+    if (create.isPending) return
+
+    const name = form.name.trim()
+    const value = form.value.trim()
+    const remarks = form.remarks.trim()
+    const problems: Record<string, string[]> = {}
+    if (name.length === 0) problems.name = ['Name is required.']
+    else if (name.length > MAX_NAME) problems.name = [`Name must be ${MAX_NAME} characters or fewer.`]
+    else if (!NAME_PATTERN.test(name)) problems.name = [NAME_PATTERN_MESSAGE]
+    if (value.length === 0) problems.value = ['Value is required.']
+    else if (value.length > MAX_TEXT) problems.value = [`Value must be ${MAX_TEXT} characters or fewer.`]
+    if (remarks.length > MAX_TEXT) problems.remarks = [`Remarks must be ${MAX_TEXT} characters or fewer.`]
+
+    setFormError(null)
+    setErrors(problems)
+    if (Object.keys(problems).length > 0) return
+    create.mutate({ name, value, remarks: remarks || null })
+  }
+
+  return (
+    <Modal labelledBy="add-setting-heading" returnFocusTo={returnFocusTo} onClose={() => !create.isPending && onClose()}>
+      <form className="stack" onSubmit={onSubmit} noValidate>
+        <h2 id="add-setting-heading">Add setting</h2>
+        {formError && (
+          <div role="alert" className="alert alert--error">
+            {formError}
+          </div>
+        )}
+        <Field id="newSettingName" label="Name" hint="Letters, digits, dot, dash, underscore." error={firstError(errors, 'name')}>
+          <input id="newSettingName" autoComplete="off" autoCapitalize="none" spellCheck={false} value={form.name} onChange={set('name')} />
+        </Field>
+        <Field id="newSettingValue" label="Value" error={firstError(errors, 'value')}>
+          <input id="newSettingValue" autoComplete="off" spellCheck={false} value={form.value} onChange={set('value')} />
+        </Field>
+        <Field id="newSettingRemarks" label="Remarks" hint="Optional." error={firstError(errors, 'remarks')}>
+          <input id="newSettingRemarks" autoComplete="off" value={form.remarks} onChange={set('remarks')} />
+        </Field>
+        <div className="row row--end">
+          <button type="button" className="btn" onClick={onClose} disabled={create.isPending}>
+            Cancel
+          </button>
+          <button type="submit" className="btn btn-primary" disabled={create.isPending}>
+            Add
+          </button>
+        </div>
+      </form>
+    </Modal>
+  )
+}

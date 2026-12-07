@@ -10,6 +10,7 @@ import { InquiriesPage } from './pages/admin/InquiriesPage'
 import { LoginPage } from './pages/admin/LoginPage'
 import { ProductFormPage } from './pages/admin/ProductFormPage'
 import { ProductsPage } from './pages/admin/ProductsPage'
+import { SystemConfigPage } from './pages/admin/SystemConfigPage'
 import { UsersPage } from './pages/admin/UsersPage'
 import { CatalogPage } from './pages/public/CatalogPage'
 import { InquiryPage } from './pages/public/InquiryPage'
@@ -40,6 +41,7 @@ export function App() {
           </Route>
           <Route element={<ProtectedRoute roles={ownerRoles} />}>
             <Route path="users" element={<UsersPage />} />
+            <Route path="system-config" element={<SystemConfigPage />} />
           </Route>
         </Route>
       </Route>

@@ -1,5 +1,5 @@
 import { api } from './client'
-import type { AdminProduct, Category, CreateUserInput, DashboardSummary, Inquiry, InquiryStatus, Paged, ProductInput, StockMovement, StockMovementInput, UserSummary } from './types'
+import type { AdminProduct, Category, CreateSettingInput, CreateUserInput, DashboardSummary, Inquiry, InquiryStatus, Paged, ProductInput, SettingUpdate, StockMovement, StockMovementInput, SystemSetting, UserSummary } from './types'
 
 export type AdminProductFilters = {
   search?: string
@@ -32,4 +32,9 @@ export const adminApi = {
 
   users: () => api<UserSummary[]>('/admin/users'),
   createUser: (input: CreateUserInput) => api<UserSummary>('/admin/users', { method: 'POST', body: input }),
+
+  // No delete: settings can be added and edited, never removed.
+  settings: () => api<SystemSetting[]>('/admin/settings'),
+  createSetting: (input: CreateSettingInput) => api<SystemSetting>('/admin/settings', { method: 'POST', body: input }),
+  updateSettings: (items: SettingUpdate[]) => api<SystemSetting[]>('/admin/settings', { method: 'PUT', body: { items } }),
 }

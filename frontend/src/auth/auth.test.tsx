@@ -200,7 +200,7 @@ describe('admin navigation', () => {
 
   it('shows everything to the owner', async () => {
     const link = await linksFor('Owner')
-    for (const name of ['Dashboard', 'Products', 'Inquiries', 'Users']) expect(link(name)).toBeInTheDocument()
+    for (const name of ['Dashboard', 'Products', 'Inquiries', 'Users', 'System Config']) expect(link(name)).toBeInTheDocument()
   })
 
   it('shows products and inquiries to staff only', async () => {
@@ -209,6 +209,7 @@ describe('admin navigation', () => {
     expect(link('Inquiries')).toBeInTheDocument()
     expect(link('Dashboard')).not.toBeInTheDocument()
     expect(link('Users')).not.toBeInTheDocument()
+    expect(link('System Config')).not.toBeInTheDocument()
   })
 
   it('shows the dashboard to investors only', async () => {
@@ -216,5 +217,6 @@ describe('admin navigation', () => {
     expect(link('Dashboard')).toBeInTheDocument()
     expect(link('Products')).not.toBeInTheDocument()
     expect(link('Inquiries')).not.toBeInTheDocument()
+    expect(link('System Config')).not.toBeInTheDocument()
   })
 })
