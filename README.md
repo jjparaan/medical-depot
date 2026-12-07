@@ -45,7 +45,7 @@ Set through environment variables (double underscore for nesting):
 | `Jwt__Issuer`, `Jwt__Audience` | Token issuer/audience (defaults in `appsettings.json`) |
 | `Seed__OwnerUsername`, `Seed__OwnerPassword` | Creates the first owner on startup if no user with that username exists |
 | `Database__MigrateOnStartup` | `true` to apply EF migrations at startup (otherwise run `dotnet ef database update`) |
-| `RateLimiting__InquiriesPerMinute` | Public inquiry submissions per client IP per minute (default 10) |
+| `RateLimiting__InquiriesPerMinute` | Only the first value of the **Inquiry.MaxPerMinutePerVisitor** system setting (default 10): used when that setting is first created; afterwards the System Config value wins |
 | `RateLimiting__LoginPerMinute` | `POST /api/auth/login` attempts per client IP per minute (default 10); extra attempts get `429` |
 | `ForwardedHeaders__Enabled` | `true` to trust `X-Forwarded-For` / `X-Forwarded-Proto` from the reverse proxy (default `false`) |
 
@@ -60,6 +60,30 @@ Notes:
 - **After first boot** remove `Seed__OwnerPassword` from the environment: it is only used to create the first owner. (This phase has no screen for changing a password or disabling a user.)
 - Never enable `Seed__DemoData` in production.
 
+## System Config
+
+An **Owner-only** page (`/admin/system-config`) lists the system's tunable settings (Name, Value, Remarks, Modified On). The owner edits Value and Remarks in place on as many rows as needed and saves them together (one request, all-or-nothing), or adds a setting with **Add setting**. Name is fixed once created, and **there is no delete by design**: settings can be edited but never removed. Staff and investors cannot see or call it (`/api/admin/settings` returns 403).
+
+**Built-in settings** are created at startup if missing (an existing value is never overwritten) and are read by the code. A value must be a number in the range shown; otherwise the save is rejected with a message that states the range.
+
+| Setting | Default | Allowed | Affects |
+|---|---|---|---|
+| `Inquiry.MaxQuantityPerLine` | 999 | whole number 1-999 | Most units of one product on a single inquiry (the server rejects more; the shop's quantity box still stops at 999) |
+| `Inquiry.MaxPerMinutePerVisitor` | 10 | whole number 1-1000 | Inquiries one visitor (IP address) may send per minute |
+| `Dashboard.LowStockListSize` | 10 | whole number 1-100 | Rows in the dashboard's low-stock list (the low-stock count is unaffected) |
+| `Catalog.DefaultPageSize` | 20 | whole number 1-100 | Products per page on the shop and in Products when the client does not ask for a size (the app never does). The shop list is still capped at 48 per page |
+| `Stock.HistoryRows` | 200 | whole number 1-1000 | Recent stock movements shown per product |
+| `Product.MaxRetailPrice` | 10000000 | number 1-1,000,000,000 | Highest retail **and** cost price (PHP) accepted when saving a product |
+
+**Custom settings** (any other name; letters, digits, dot, dash, underscore, case-insensitively unique) are free text and **only stored**: nothing reads them yet.
+
+Notes:
+
+- **Cache.** Settings are read from an in-memory cache loaded at startup and refreshed after every successful save, so changes take effect immediately on the instance that handled the save. The cache is **process-local**: with more than one API instance the others keep the old values until they restart (or save a setting themselves).
+- **Rate limit.** The inquiry limit is read on every request, but a visitor's counter is created on their first request and keeps its limit until it goes idle, so a new limit applies to new visitors and after a quiet minute. `RateLimiting__InquiriesPerMinute` only supplies the setting's first value; the login limit (`RateLimiting__LoginPerMinute`), lockout, JWT and password policy are not part of System Config.
+- An invalid or missing stored value never breaks the app: the built-in default is used.
+- `ModifiedOn` only moves for rows whose value or remarks really changed.
+
 ## Layout
 
-`backend/src/MedicalDepot.Api` — feature folders (Auth, Users, Catalog, Inventory, Inquiries, Dashboard). `backend/tests` — xUnit integration tests. `frontend/src` — React app (`api`, `auth`, `inquiry`, `components`, `pages/public`, `pages/admin`).
+`backend/src/MedicalDepot.Api` — feature folders (Auth, Users, Settings, Catalog, Inventory, Inquiries, Dashboard). `backend/tests` — xUnit integration tests. `frontend/src` — React app (`api`, `auth`, `inquiry`, `components`, `pages/public`, `pages/admin`).
