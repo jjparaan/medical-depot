@@ -1,0 +1,124 @@
+# Front end architecture
+
+The web app (`frontend/`, React 19 + TypeScript + Vite, React Router, TanStack Query) is organised in **vertical slices**:
+one folder per business capability, instead of one folder per kind of file (`pages/`, `components/`, `api/`, `types`).
+To change what a capability does you open one folder; to understand what it depends on you read its imports.
+
+## Layout
+
+```
+frontend/src/
+  main.tsx                  entry point: providers + router + global CSS (the only file that mounts the app)
+  app/                      composition only, no business logic
+    App.tsx                 the route table
+    AppProviders.tsx        QueryClient + the app-wide contexts (auth, inquiry cart)
+    layouts/                AdminLayout, PublicLayout (navigation shells) and their tests
+    pages/                  app-level shells: NotFoundPage, AdminHome (redirect to the user's first module)
+  features/
+    auth/                   AuthContext, ProtectedRoute, access.ts (modules, permissions, default path),
+                            LoginPage, NoAccessPage, ForbiddenPage, api.ts, types.ts (Me, Role, PermissionKey...)
+    catalog/                public browse: CatalogPage, ProductDetailPage, ProductCard, api, types
+    inquiry-cart/           public cart + submit: InquiryCartContext, InquiryPage, api, types
+    inquiries/              staff inbox: InquiriesPage, api, types
+    products/               staff products: ProductsPage, ProductFormPage, StockPanel, api, types (+ categories, stock)
+    dashboard/              DashboardPage, api, types
+    users/                  UsersPage, api, types
+    settings/               SystemConfigPage, api, types
+    roles/                  RolesPage, api, types
+  shared/
+    api/                    client.ts (fetch wrapper, ApiError, token store), types.ts (Paged, ProductType)
+    components/             Field, Modal, Pagination
+    lib/                    format, formErrors, scrollLock, useMediaQuery
+    test/                   mockApi, render helpers, auth helpers, fixtures, vitest setup
+    styles/                 global.css (imported once, from main.tsx)
+```
+
+Every slice contains its pages, components, hooks, API calls (`api.ts`), types (`types.ts`) and its **tests next to the
+code they test** (`Foo.tsx` / `Foo.test.tsx`). Every slice has an `index.ts`: its **public API**.
+
+## Dependency rules
+
+```
+        app   --->  features/*  (through index.ts only)  --->  shared
+         |                                                       ^
+         +-------------------------------------------------------+
+```
+
+| From | May import | May not import |
+| --- | --- | --- |
+| `shared/**` | other `shared/**` | `features/**`, `app/**` |
+| `features/<x>` | its own files (relative `./y`), `shared/**`, and another slice **only through its `index.ts`** and only if `<x>` lists it in `SLICES` (`eslint.config.js`) | deep paths into another slice (`@/features/auth/access`), `app/**`, `../` relative paths |
+| `app/**` | everything, slices only through `index.ts` | deep paths into a slice |
+
+Why:
+
+- **One capability, one folder.** Work on "stock" touches `features/products/` and nothing else; reviews and ownership follow
+  the same boundary.
+- **No hidden coupling.** A slice's `index.ts` is the contract. Anything not exported there can be refactored freely; anything
+  exported is a deliberate dependency. Deep imports would turn every file into public API.
+- **No cycles.** `SLICES` is an explicit allow-list of slice-to-slice dependencies (today: `catalog` -> `inquiry-cart`;
+  `dashboard`, `roles`, `users` -> `auth`). A new edge is a visible one-line change in review, and a cycle cannot appear
+  by accident. When two slices would need each other, move the tiny shared piece to `shared/` or give one slice its own
+  structural type (the cart declares `CartProduct` instead of importing the catalog's `CatalogProduct`, which would have made
+  `catalog` <-> `inquiry-cart` a cycle).
+- **`shared` stays at the bottom**, so it can be reused (and tested) without dragging features along.
+
+Imports use the alias `@/` = `src/` (`tsconfig.app.json` `paths` + `vite.config.ts` `resolve.alias`; Vitest reads the Vite
+config). Inside one slice use relative imports (`./api`); everything else uses `@/`.
+
+`shared/test/**` is the one exemption from "shared imports nothing above it": it is test scaffolding that renders the whole
+app (`renderApp`) and builds fixtures for every slice. It still has to go through the slices' `index.ts`. Likewise, test files
+inside a slice may import `@/app/AppProviders` (integration tests render the composition root); production code may not.
+
+## Shared or feature?
+
+Rule of thumb: **used by two or more slices and domain-agnostic => `shared`**. Otherwise it belongs to the slice that owns the
+concept.
+
+- `Field`, `Modal`, `Pagination`, `formatMoney`, `splitErrors`, the HTTP client: generic, used by several slices -> `shared`.
+- `ProductCard`: only the public catalog shows it -> `catalog`, even though it looks like a "component".
+- `Paged<T>` and `ProductType`: shapes used by several slices (the public catalog and staff products both speak
+  `ProductType`) -> `shared/api/types.ts`.
+- The inquiry cart, permission keys: a domain concept with one owner -> its slice; others use it through `index.ts`.
+
+Do not promote something to `shared` just because it *might* be reused. Start in the slice; move it when a second slice needs
+it. If it is domain-specific, prefer exposing it from the owning slice's `index.ts` when the dependency is natural
+(`useAuth`, `PermissionKey`).
+
+## Adding a slice
+
+1. Create `src/features/<name>/` with the page(s), `api.ts` (calls through `@/shared/api/client`), `types.ts`, and tests
+   beside the code.
+2. Add `index.ts` exporting only what other code needs (the page component, public types, hooks).
+3. Register it in `SLICES` in `eslint.config.js` with the slices it may depend on (usually `[]` or `['auth']`).
+4. Add the route in `src/app/App.tsx`, importing from `@/features/<name>`; wrap it in `<ProtectedRoute permission="...">` for
+   admin modules.
+5. Add the navigation entry: admin modules are listed in `modulePaths` in `features/auth/access.ts` (also add the key to
+   `PermissionKey` in `features/auth/types.ts`, plus the backend permission); public links live in
+   `app/layouts/PublicLayout.tsx`.
+6. Run `npx tsc -b`, `npm run lint`, `npx vitest run`.
+
+## Tests and mocks
+
+- Tests are colocated: `Foo.test.tsx` beside `Foo.tsx`. App-level behaviour (layouts, route table) is tested in `app/`.
+- `shared/test/mockApi.ts` replaces `fetch`; routes are keyed `"GET /api/..."`, and an unmocked call fails the test.
+- `shared/test/render.tsx`: `renderApp(url)` renders providers + routes at a URL; `renderRoute(element, {path, url})` renders one
+  element with route params.
+- `shared/test/auth.ts`: `signedIn(role, name?, permissions?)` stores a token and returns the `/api/auth/me` route for `mockApi`.
+- `shared/test/fixtures.ts`: builders such as `catalogProduct()`, `adminProduct()`, `rolesMatrix()`.
+- `shared/test/setup.ts` (Vitest `setupFiles`): jest-dom matchers, cleanup, mock restore, `localStorage.clear()`.
+- Most tests drive the real UI through `renderApp` with a mocked API, so they survive internal refactors as long as routes,
+  accessible names and API calls stay the same.
+
+## Lint rules
+
+`npm run lint` enforces the table above with plain `no-restricted-imports` overrides (no extra dependency), error level, per folder
+in `frontend/eslint.config.js`:
+
+- `src/shared/**` (except `shared/test`): no `@/features`, `@/app` or relative equivalents.
+- `src/features/<x>/**`: no deep `@/features/<y>/...`, no `@/features/<x>` (own alias), no slice not allowed by `SLICES`,
+  no `../` relative imports, no `@/app` (tests excepted).
+- `src/app/**`, `src/shared/test/**`: no deep `@/features/<y>/...`.
+
+Each rule carries a message that says what to do instead. To see one fail, add `import { x } from '@/features/auth/access'` to
+any file under `features/products/` and run `npm run lint`.
