@@ -4,10 +4,12 @@ using MedicalDepot.Application.Common;
 namespace MedicalDepot.Application.Users;
 
 /// <summary>An account as the Users screen shows it. <see cref="CanManage"/> is the caller's right over this account.</summary>
-public record UserDto(string Id, string Username, string FullName, string[] Roles, bool IsActive, bool CanManage)
+public record UserDto(
+    string Id, string Username, string FullName, string[] Roles, bool IsActive, bool CanManage, bool IsLocked = false, bool CanUnlock = false)
 {
     public static UserDto From(UserAccount user, CurrentUser caller) =>
-        new(user.Id, user.Username, user.FullName, user.Roles, user.IsActive, UserPolicy.CanManage(caller, user));
+        new(user.Id, user.Username, user.FullName, user.Roles, user.IsActive, UserPolicy.CanManage(caller, user),
+            user.IsLockedOut, user.IsLockedOut && UserPolicy.CanUnlock(caller, user));
 }
 
 /// <summary>

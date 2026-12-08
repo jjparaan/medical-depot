@@ -123,7 +123,7 @@ Mark each **P**ass / **F**ail and note anything odd. "Expect" is what must happe
 | A3b | While signed in as Owner, click **View shop** | The shop nav's last link reads **Back to admin** (not "Sign in"; it never flashes "Sign in" on a reload either). Click it → back on the **Dashboard**. Repeat as Staff (lands on Products) and Investor (lands on Dashboard) | |
 | A3c | **Sign out**, then open the shop | The last nav link reads **Sign in** again and goes to the login page | |
 | A3d | Sign in as `SUPERADMIN` (username case does not matter) | Lands on the **Dashboard**; the sidebar shows Dashboard, Products, Inquiries, Users, System Config, Roles, then View shop, your name and role (SuperAdmin) and Sign out | |
-| A4 | Fail the Owner password 5 times, then use the right one | Account is locked (still refused) for about 5 minutes. **Wait or skip**, then it works again | |
+| A4 | Fail the `staff` password 3 times in a row, then use the right one | The first two failures say "Invalid username or password". The third (and every later attempt, even with the right password) shows "Your account is locked after 3 failed sign-in attempts. Please contact an administrator to unlock it." and signs nobody in. It stays locked until a SuperAdmin unlocks it (see U12). Fail twice, sign in correctly, then fail twice again: not locked, because a correct sign-in resets the count | |
 | A5 | Click **Sign out**, press browser Back | Cannot see admin data; sent to sign-in | |
 | A6 | Make 11 rapid wrong sign-ins (use a throw-away username so you don't lock Owner) | "Too many sign-in attempts. Please wait a minute and try again." | |
 
@@ -155,15 +155,17 @@ Mark each **P**ass / **F**ail and note anything odd. "Expect" is what must happe
 | ID | Steps | Expect | Result |
 |---|---|---|---|
 | U1 | Owner → Users | List shows at least the owner account with its role | |
-| U2 | Create user: Full name `Test Staff`, username `staff`, password `Staff#12345`, role **Staff** | Appears in the list; the form clears; password is not shown anywhere | |
-| U3 | Create username `investor` / `Invest#12345`, role **Investor** | Appears in the list | |
-| U4 | Try the same username again, the same username in different capitalisation (`STAFF`), a username with a space, a weak password (`abc`), and an empty name | Clear field-level errors for each; nothing created | |
+| U2 | Click **Add user** (the page shows a table and no form until you do). Full name `Test Staff`, username `staff`, password `Staff#12345`, role **Staff**, Add user | The dialog closes, "User added." shows and the account appears in the table; reopening the dialog shows an empty form; password is not shown anywhere | |
+| U3 | Add username `investor` / `Invest#12345`, role **Investor** | Appears in the table | |
+| U4 | In the Add user dialog try the same username again, the same username in different capitalisation (`STAFF`), a username with a space, a weak password (`abc`), and an empty name | Clear field-level errors for each, the dialog stays open; nothing created. Cancel or Esc closes it and focus returns to the Add user button | |
 | U5 | In Users click **Edit** on `staff`, change Full name, Save | Name changes in the list; the dialog closes | |
 | U6 | Sign in as `staff` in a second browser/profile, then as Owner change that user's role to Investor | The second browser's next action returns to Sign in; signing in again shows the Investor view (Dashboard only) | |
 | U7 | Untick **Active** on `staff`, Save | The row shows an **Inactive** badge (muted); the staff browser is signed out at once; signing in as `staff` shows the usual "Invalid username or password" | |
 | U8 | Tick **Active** again, Save | `staff` can sign in again | |
 | U9 | In the Edit dialog use **Reset password** with `Staff#54321`; then try the old and the new password | The old password and the old session stop working; the new one signs in. A too-short password shows an error on the field and changes nothing | |
 | U10 | Look at the Owner's own row, and as SuperAdmin at the Owner and SuperAdmin rows | The Owner has no Edit button on their own row; a SuperAdmin can edit the Owner account (role fixed, read-only) but has no Edit on their own row; the Owner never sees a SuperAdmin row | |
+| U11 | Look at the Users page at phone width (375px) and open an Edit dialog | The table becomes one card per account, each value with a label above it, and nothing scrolls sideways. In the dialog the **Active** checkbox sits level with its label and is the same green square as every other checkbox in the app (Roles page, Inquiries "Group by customer") | |
+| U12 | Fail the `staff` password 3 times, then as Owner open Users and Edit `staff`; then repeat as SuperAdmin | The row shows a red **Locked** badge. The Owner's dialog says "Account locked… Only a SuperAdmin can unlock it" and has no Unlock button; also resetting the password there does **not** unlock. The SuperAdmin's dialog has **Unlock account**: after clicking it the notice becomes "Account unlocked. They can sign in again.", the badge disappears from the table, and `staff` can sign in with the right password | |
 
 ### 2.6b System Config (SuperAdmin) — S10
 
@@ -307,13 +309,13 @@ Open the browser dev tools → Network tab, then use the shop signed out.
 
 ## 3. Known limits (don't log as bugs)
 
-- Owner **cannot disable a user or change a password** in this phase. The Users page offers only Staff and Investor; there is no screen to create Owner or SuperAdmin accounts.
+- The Users page offers only Staff and Investor roles; there is no screen to create Owner or SuperAdmin accounts. Nobody can change their own account there (there is no "change my own password" yet).
 - Role grants are cached per API process: with several instances a change reaches the others only after a restart. The menu of an already-open page updates on the next page load (or straight away for the signed-in user who saved a change to their own role).
 - Custom (added) settings are only stored: nothing reads them yet. Settings cannot be deleted. The cache is per API process, so with several instances a change reaches the others only after a restart.
 - No payments, online ordering, images upload, batches/expiry, reports export, or audit log (later phases).
 - Inquiry status can move freely (New ⇄ Contacted ⇄ Closed) by design.
 - If the API runs behind a proxy without `ForwardedHeaders__Enabled=true`, every visitor shares one rate-limit bucket (not relevant on localhost).
-- A locked account stays locked ~5 minutes; the login limiter slows but cannot stop a distributed lock-out.
+- A locked account stays locked until a SuperAdmin unlocks it (SuperAdmin accounts: 15 minutes); the login limiter slows but cannot stop someone from locking a known username.
 
 ## 4. Sign-off
 

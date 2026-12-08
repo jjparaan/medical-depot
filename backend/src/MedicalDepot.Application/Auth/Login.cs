@@ -12,6 +12,7 @@ public record LoginResponse(
 public sealed class Login(IIdentityService identity, ITokenService tokens, IPermissionStore permissions)
 {
     public const string InvalidCredentialsMessage = "Invalid username or password.";
+    public const string AccountLockedMessage = "Your account is locked after 3 failed sign-in attempts. Please contact an administrator to unlock it.";
 
     public async Task<Result<LoginResponse>> ExecuteAsync(LoginRequest request)
     {
@@ -20,9 +21,11 @@ public sealed class Login(IIdentityService identity, ITokenService tokens, IPerm
         if (string.IsNullOrEmpty(request.Password)) errors.Add("password", "Password is required.");
         if (errors.Any) return errors;
 
-        // Unknown, locked and wrong-password accounts all get the same answer.
-        var user = await identity.CheckCredentialsAsync(request.Username.Trim(), request.Password);
-        if (user is null) return Result<LoginResponse>.Unauthorized(InvalidCredentialsMessage);
+        // Unknown, inactive and wrong-password accounts all get the same answer. A locked account is told it is locked, so the
+        // person knows why even the right password no longer works (and that an administrator can fix it).
+        var check = await identity.CheckCredentialsAsync(request.Username.Trim(), request.Password);
+        if (check.IsLockedOut) return Result<LoginResponse>.Forbidden(AccountLockedMessage);
+        if (check.User is not { } user) return Result<LoginResponse>.Unauthorized(InvalidCredentialsMessage);
 
         var token = tokens.Create(user);
         return new LoginResponse(

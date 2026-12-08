@@ -78,7 +78,7 @@ The request and response records (the JSON contract) sit next to the use case th
 | Port | What it is for | Implemented in Infrastructure by |
 | --- | --- | --- |
 | `IAppDbContext` | the entity sets, `SaveChangesAsync`, the change tracker, and the stock ledger's `BeginTransactionAsync` + `LockProductAsync` (a row lock; the `SELECT ... FOR UPDATE` SQL stays in Infrastructure) | `Persistence/AppDbContext` |
-| `IIdentityService` | credential check with lockout bookkeeping, list and create users with their roles, user counts per role (plain `UserAccount` records, no `AppUser`) | `Identity/IdentityService` |
+| `IIdentityService` | credential check with lockout bookkeeping and unlock, list, create and update users with their roles, password reset, session-stamp check, user counts per role (plain `UserAccount` records, no `AppUser`) | `Identity/IdentityService` |
 | `ITokenService` | issue an access token for a user | `Identity/TokenService` |
 | `IPermissionStore` | `Has` / `For` from the in-memory grants, and the retried refresh after a write | `Caching/PermissionCache` |
 | `ISystemSettings` | typed `GetInt` / `GetDecimal` from the in-memory settings, and a refresh | `Caching/SystemSettingsCache` |
@@ -100,8 +100,10 @@ read from the token by the API) when they need to know who is calling.
 - `Seeding/`: `SystemSettingsSeeder`, `DemoDataSeeder`, and `DatabaseInitializer.InitializeDatabaseAsync`, which runs at
   startup: migrations (when `Database:MigrateOnStartup` is true), identity seed, settings seed, demo data (when
   `Seed:DemoData` is true).
-- `DependencyInjection.AddInfrastructure()`: the DbContext on Npgsql, Identity with the same options as before (lockout
-  after 5 failures for 5 minutes, passwords of at least 8 characters, `RequireUniqueEmail = false`), the token service,
+- `DependencyInjection.AddInfrastructure()`: the DbContext on Npgsql, Identity (lockout after 3 failures in a row, lasting
+  until `IIdentityService.UnlockUserAsync` lifts it, which only a SuperAdmin may call through `UnlockUser`; `IdentityService`
+  shortens a SuperAdmin account's lock to 15 minutes, because nobody can unlock one; passwords of at least 8 characters,
+  `RequireUniqueEmail = false`), the token service,
   the caches (each port resolves through its concrete cache, so a test that replaces `PermissionCache` or
   `SystemSettingsCache` replaces the port too), the hosted refresher and `TimeProvider.System`. Configuration is read
   lazily from the container, so `AddInfrastructure` takes no `IConfiguration`: test hosts override settings after

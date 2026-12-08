@@ -11,11 +11,13 @@ internal sealed class FakeIdentityService : IIdentityService
     public List<IdentityFailure> NextCreateFailures { get; } = [];
     public int CheckCalls { get; private set; }
 
-    public Task<UserAccount?> CheckCredentialsAsync(string username, string password)
+    public Task<CredentialCheck> CheckCredentialsAsync(string username, string password)
     {
         CheckCalls++;
+        var named = Users.FirstOrDefault(u => u.Account.Username == username);
+        if (named.Account is { IsLockedOut: true }) return Task.FromResult(new CredentialCheck(null, true));
         var match = Users.FirstOrDefault(u => u.Account.Username == username && u.Password == password);
-        return Task.FromResult<UserAccount?>(match.Account);
+        return Task.FromResult(match.Account is null ? CredentialCheck.Failed : new CredentialCheck(match.Account));
     }
 
     public Task<IReadOnlyList<UserAccount>> ListUsersAsync() =>
@@ -51,6 +53,15 @@ internal sealed class FakeIdentityService : IIdentityService
         if (NextResetFailures.Count > 0) return Task.FromResult<IReadOnlyList<IdentityFailure>?>(NextResetFailures.ToList());
         PasswordResets.Add((id, newPassword));
         return Task.FromResult<IReadOnlyList<IdentityFailure>?>([]);
+    }
+
+    public Task<UserAccount?> UnlockUserAsync(string id)
+    {
+        var index = Users.FindIndex(u => u.Account.Id == id);
+        if (index < 0) return Task.FromResult<UserAccount?>(null);
+        var updated = Users[index].Account with { IsLockedOut = false };
+        Users[index] = (updated, Users[index].Password);
+        return Task.FromResult<UserAccount?>(updated);
     }
 
     public Task<bool> IsSessionCurrentAsync(string id, string securityStamp) =>

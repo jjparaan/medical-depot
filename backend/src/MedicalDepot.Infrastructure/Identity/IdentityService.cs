@@ -1,4 +1,5 @@
 using MedicalDepot.Application.Abstractions;
+using MedicalDepot.Domain.Auth;
 using MedicalDepot.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -8,31 +9,46 @@ namespace MedicalDepot.Infrastructure.Identity;
 /// <summary>The user and role store, backed by ASP.NET Core Identity.</summary>
 public sealed class IdentityService(UserManager<AppUser> users, AppDbContext db) : IIdentityService
 {
+    /// <summary>Wrong passwords in a row that lock an account.</summary>
+    public const int MaxFailedAttempts = 3;
+
+    /// <summary>A lock nobody has to wait out: it lasts until a SuperAdmin unlocks the account (about a century).</summary>
+    public static readonly TimeSpan IndefiniteLock = TimeSpan.FromDays(36500);
+
+    // Nobody can unlock a SuperAdmin account through the API, so its lock ends by itself.
+    private static readonly TimeSpan SuperAdminLock = TimeSpan.FromMinutes(15);
+
     // Verified against when the account is unknown or locked, so those responses take as long as a real password check.
     private static string? _dummyHash;
 
-    public async Task<UserAccount?> CheckCredentialsAsync(string username, string password)
+    public async Task<CredentialCheck> CheckCredentialsAsync(string username, string password)
     {
         var user = await users.FindByNameAsync(username);
-        if (user is null || !user.IsActive || await users.IsLockedOutAsync(user))
+        var locked = user is { IsActive: true } && await users.IsLockedOutAsync(user);
+        if (user is null || !user.IsActive || locked)
         {
             _dummyHash ??= users.PasswordHasher.HashPassword(new AppUser(), Guid.NewGuid().ToString("N"));
             users.PasswordHasher.VerifyHashedPassword(new AppUser(), _dummyHash, password);
-            return null;
+            return locked ? new CredentialCheck(null, true) : CredentialCheck.Failed;
         }
 
         if (!await users.CheckPasswordAsync(user, password))
         {
             await users.AccessFailedAsync(user);
-            return null;
+            var nowLocked = await users.IsLockedOutAsync(user);
+            if (nowLocked && await users.IsInRoleAsync(user, Roles.SuperAdmin))
+                await users.SetLockoutEndDateAsync(user, DateTimeOffset.UtcNow + SuperAdminLock);
+            return new CredentialCheck(null, nowLocked);
         }
 
+        // A correct password starts the count again: only failures in a row lock an account.
         await users.ResetAccessFailedCountAsync(user);
-        return await ToAccountAsync(user);
+        return new CredentialCheck(await ToAccountAsync(user));
     }
 
     private async Task<UserAccount> ToAccountAsync(AppUser user) =>
-        new(user.Id, user.UserName!, user.FullName, (await users.GetRolesAsync(user)).ToArray(), user.IsActive, user.SecurityStamp ?? "");
+        new(user.Id, user.UserName!, user.FullName, (await users.GetRolesAsync(user)).ToArray(), user.IsActive, user.SecurityStamp ?? "",
+            await users.IsLockedOutAsync(user));
 
     // One role lookup per user is fine: a shop has tens of accounts, not thousands.
     public async Task<IReadOnlyList<UserAccount>> ListUsersAsync()
@@ -97,11 +113,19 @@ public sealed class IdentityService(UserManager<AppUser> users, AppDbContext db)
 
         await users.RemovePasswordAsync(user);
         await users.AddPasswordAsync(user, newPassword);
-        // A reset also clears a failed-attempt lockout, and ends every session that used the old password.
-        await users.SetLockoutEndDateAsync(user, null);
-        await users.ResetAccessFailedCountAsync(user);
+        // A reset ends every session that used the old password. It does not lift a lock: only UnlockUserAsync does.
         await users.UpdateSecurityStampAsync(user);
         return [];
+    }
+
+    public async Task<UserAccount?> UnlockUserAsync(string id)
+    {
+        var user = await users.FindByIdAsync(id);
+        if (user is null) return null;
+
+        await users.SetLockoutEndDateAsync(user, null);
+        await users.ResetAccessFailedCountAsync(user);
+        return await ToAccountAsync(user);
     }
 
     public async Task<bool> IsSessionCurrentAsync(string id, string securityStamp)

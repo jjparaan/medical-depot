@@ -35,8 +35,10 @@ public static class DependencyInjection
             {
                 options.User.RequireUniqueEmail = false;
                 options.Password.RequiredLength = 8;
-                options.Lockout.MaxFailedAccessAttempts = 5;
-                options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(5);
+                // Three wrong passwords in a row lock the account until a SuperAdmin unlocks it (a lock that never expires on
+                // its own; IdentityService shortens it for SuperAdmin accounts, which nobody else can unlock).
+                options.Lockout.MaxFailedAccessAttempts = IdentityService.MaxFailedAttempts;
+                options.Lockout.DefaultLockoutTimeSpan = IdentityService.IndefiniteLock;
             })
             .AddRoles<IdentityRole>()
             .AddEntityFrameworkStores<AppDbContext>();

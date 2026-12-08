@@ -26,6 +26,9 @@ export function LoginPage() {
       navigate(from && canOpenAdminPath(from, me.permissions) ? from : defaultAdminPath(me.permissions), { replace: true })
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 401) setError('Invalid username or password.')
+      // A locked account is told so (the server's message says why and who can fix it).
+      else if (caught instanceof ApiError && caught.status === 403)
+        setError(caught.message.startsWith('Request failed') ? 'Your account is locked. Please contact an administrator.' : caught.message)
       else if (caught instanceof ApiError && caught.status === 400) setError('Enter your username and password.')
       else if (caught instanceof ApiError && caught.status === 429) setError('Too many sign-in attempts. Please wait a minute and try again.')
       else setError('Could not sign in. Please try again.')

@@ -142,6 +142,38 @@ describe('sign in', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Invalid username or password.')
     expect(localStorage.getItem('md.token')).toBeNull()
   })
+
+  it('tells a locked account why it cannot sign in, using the sentence the server sends', async () => {
+    const user = userEvent.setup()
+    mockApi({
+      'POST /api/auth/login': () =>
+        jsonResponse(403, { title: 'Your account is locked after 3 failed sign-in attempts. Please contact an administrator to unlock it.' }),
+    })
+    renderApp('/admin/login')
+
+    await user.type(screen.getByLabelText('Username'), 'staff')
+    await user.type(screen.getByLabelText('Password'), 'Staff#12345')
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Your account is locked after 3 failed sign-in attempts.')
+    expect(alert).toHaveTextContent('contact an administrator')
+    expect(alert).not.toHaveTextContent('Invalid username or password')
+    expect(localStorage.getItem('md.token')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled()
+  })
+
+  it('still says the account is locked when a 403 arrives without a message', async () => {
+    const user = userEvent.setup()
+    mockApi({ 'POST /api/auth/login': () => new Response(null, { status: 403 }) })
+    renderApp('/admin/login')
+
+    await user.type(screen.getByLabelText('Username'), 'staff')
+    await user.type(screen.getByLabelText('Password'), 'x')
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Your account is locked. Please contact an administrator.')
+  })
 })
 
 describe('route protection', () => {

@@ -23,6 +23,8 @@ const person = (overrides: Partial<User>): User => ({
   roles: ['Staff'],
   isActive: true,
   canManage: true,
+  isLocked: false,
+  canUnlock: false,
   ...overrides,
 })
 
@@ -49,12 +51,23 @@ describe('UsersPage: status and Edit', () => {
     })
     renderApp('/admin/users')
 
-    const list = await screen.findByRole('list', { name: 'Users' })
-    const [active, inactive] = within(list).getAllByRole('listitem')
+    const table = await screen.findByRole('table', { name: 'Users' })
+    const [, active, inactive] = within(table).getAllByRole('row')
     expect(within(active).getByText('Active')).toBeInTheDocument()
     expect(active).not.toHaveClass('user-row--inactive')
     expect(within(inactive).getByText('Inactive')).toBeInTheDocument()
     expect(inactive).toHaveClass('user-row--inactive')
+  })
+
+  it('marks a locked account with a Locked badge next to its status', async () => {
+    mockApi({ ...signedIn('Owner'), [USERS]: () => [person({}), person({ id: 'u3', username: 'lee', fullName: 'Lee Locked', isLocked: true })] })
+    renderApp('/admin/users')
+
+    const table = await screen.findByRole('table', { name: 'Users' })
+    const [, normal, locked] = within(table).getAllByRole('row')
+    expect(within(normal).queryByText('Locked')).not.toBeInTheDocument()
+    expect(within(locked).getByText('Locked')).toBeInTheDocument()
+    expect(within(locked).getByText('Active')).toBeInTheDocument()
   })
 
   it('offers Edit only on rows the server says can be managed', async () => {
@@ -231,6 +244,95 @@ describe('Edit user dialog', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Save' }))
 
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('Could not save the changes.')
+  })
+})
+
+describe('Locked accounts', () => {
+  const UNLOCK = 'POST /api/admin/users/u2/unlock'
+
+  it('shows nothing about locking for an account that is not locked', async () => {
+    const user = userEvent.setup()
+    mockApi({ ...signedIn('SuperAdmin'), [USERS]: () => [person({ canUnlock: true })] })
+    renderApp('/admin/users')
+
+    const dialog = await openEditor(user)
+
+    expect(within(dialog).queryByText('Account locked')).not.toBeInTheDocument()
+    expect(within(dialog).queryByRole('button', { name: 'Unlock account' })).not.toBeInTheDocument()
+  })
+
+  it('lets a SuperAdmin unlock a locked account, then confirms and moves focus to the confirmation', async () => {
+    const user = userEvent.setup()
+    let locked = true
+    const api = mockApi({
+      ...signedIn('SuperAdmin'),
+      [USERS]: () => [person({ isLocked: locked, canUnlock: locked })],
+      [UNLOCK]: () => {
+        locked = false
+        return person({})
+      },
+    })
+    renderApp('/admin/users')
+
+    const dialog = await openEditor(user)
+    expect(within(dialog).getByRole('heading', { name: 'Account locked' })).toBeInTheDocument()
+    expect(dialog).toHaveTextContent('3 failed sign-in attempts')
+    await user.click(within(dialog).getByRole('button', { name: 'Unlock account' }))
+
+    const status = await within(dialog).findByRole('status')
+    expect(status).toHaveTextContent('Account unlocked.')
+    expect(status).toHaveFocus()
+    expect(api.callsTo(UNLOCK)).toHaveLength(1)
+    expect(within(dialog).queryByText('Account locked')).not.toBeInTheDocument()
+    // The list behind the dialog is refetched, so its Locked badge goes too.
+    await waitFor(() => expect(within(screen.getByRole('table', { name: 'Users' })).queryByText('Locked')).not.toBeInTheDocument())
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
+
+  it('tells someone who cannot unlock that only a SuperAdmin can, with no Unlock button', async () => {
+    const user = userEvent.setup()
+    mockApi({ ...signedIn('Owner'), [USERS]: () => [person({ isLocked: true, canUnlock: false })] })
+    renderApp('/admin/users')
+
+    const dialog = await openEditor(user)
+
+    expect(within(dialog).getByRole('heading', { name: 'Account locked' })).toBeInTheDocument()
+    expect(dialog).toHaveTextContent('Only a SuperAdmin can unlock it.')
+    expect(within(dialog).queryByRole('button', { name: 'Unlock account' })).not.toBeInTheDocument()
+  })
+
+  it('shows an alert when the unlock is refused and keeps the account marked locked', async () => {
+    const user = userEvent.setup()
+    mockApi({
+      ...signedIn('SuperAdmin'),
+      [USERS]: () => [person({ isLocked: true, canUnlock: true })],
+      [UNLOCK]: () => jsonResponse(403, { title: 'Only a SuperAdmin can unlock accounts.' }),
+    })
+    renderApp('/admin/users')
+
+    const dialog = await openEditor(user)
+    await user.click(within(dialog).getByRole('button', { name: 'Unlock account' }))
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Only a SuperAdmin can unlock accounts.')
+    expect(within(dialog).getByRole('heading', { name: 'Account locked' })).toBeInTheDocument()
+    expect(within(dialog).queryByRole('status')).not.toBeInTheDocument()
+  })
+
+  it('shows a generic alert when the network fails during unlock', async () => {
+    const user = userEvent.setup()
+    mockApi({
+      ...signedIn('SuperAdmin'),
+      [USERS]: () => [person({ isLocked: true, canUnlock: true })],
+      [UNLOCK]: () => {
+        throw new TypeError('Failed to fetch')
+      },
+    })
+    renderApp('/admin/users')
+
+    const dialog = await openEditor(user)
+    await user.click(within(dialog).getByRole('button', { name: 'Unlock account' }))
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Could not unlock the account.')
   })
 })
 

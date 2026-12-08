@@ -14,8 +14,12 @@ public static class UserEndpoints
         group.MapPost("/", Create);
         group.MapPut("/{id}", Update);
         group.MapPost("/{id}/password", ResetPassword);
+        group.MapPost("/{id}/unlock", Unlock);
         return app;
     }
+
+    private static async Task<IResult> Unlock(string id, ClaimsPrincipal caller, UnlockUser unlockUser) =>
+        (await unlockUser.ExecuteAsync(id, caller.ToCurrentUser())).ToOk();
 
     private static async Task<IResult> List(ClaimsPrincipal caller, ListUsers listUsers) =>
         (await listUsers.ExecuteAsync(caller.ToCurrentUser())).ToOk();

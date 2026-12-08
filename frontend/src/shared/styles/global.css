@@ -102,9 +102,39 @@ ul { margin: 0; padding: 0; list-style: none; }
 .field label { font-weight: 600; }
 .field input, .field select, .field textarea { width: 100%; min-height: 44px; padding: 0.5rem 0.75rem; border: 1px solid var(--color-border); border-radius: 8px; background: #fff; font: inherit; }
 .field textarea { min-height: 96px; }
-.field--check { flex-direction: row; align-items: center; gap: 0.5rem; min-height: 44px; }
-.field--check input { flex: none; width: 1.5rem; min-height: 1.5rem; }
-.field--check label { display: flex; flex: 1; align-items: center; min-height: 44px; }
+
+/* Every checkbox in the app: our own box (the browser's is blue and sits differently in each browser), drawn in the brand colour.
+   The size is fixed here; the 44px touch target comes from the row or label around it. */
+input[type='checkbox'], .field input[type='checkbox'] {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 2px solid var(--color-muted);
+  border-radius: 5px;
+  background-color: #fff;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  cursor: pointer;
+}
+input[type='checkbox']:checked {
+  border-color: var(--color-primary);
+  background-color: var(--color-primary);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23fff' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 8.5l3 3 6-6.5'/%3E%3C/svg%3E");
+}
+input[type='checkbox']:hover:not(:disabled) { border-color: var(--color-primary); }
+input[type='checkbox']:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 2px; }
+input[type='checkbox']:disabled { opacity: 0.55; cursor: not-allowed; }
+@media (forced-colors: active) { input[type='checkbox']:checked { background-color: CanvasText; border-color: CanvasText; } }
+
+/* A checkbox with its label beside it, in a 44px-high touch row (the label is the click target, so it is the same colour and weight as other labels). */
+.field--check, .check-row { display: flex; flex-direction: row; align-items: center; gap: 0.625rem; min-height: 44px; }
+.field--check label, .check-row label { display: flex; flex: 1; align-items: center; min-height: 44px; margin: 0; font-weight: 600; cursor: pointer; }
 .field-error { color: var(--color-danger); font-size: 0.875rem; }
 .form-grid { display: grid; gap: 0.75rem; }
 @media (min-width: 640px) { .form-grid--2 { grid-template-columns: 1fr 1fr; } }
@@ -124,7 +154,6 @@ ul { margin: 0; padding: 0; list-style: none; }
 .inquiries-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; }
 .inquiries-toolbar input[type='search'] { flex: 1 1 14rem; min-width: 0; min-height: 44px; padding: 0.5rem 0.75rem; border: 1px solid var(--color-border); border-radius: 8px; background: #fff; font: inherit; }
 .inquiries-toolbar__toggle { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 44px; }
-.inquiries-toolbar__toggle input { width: 1.25rem; height: 1.25rem; }
 .inquiry-row { display: flex; flex-direction: column; gap: 0.25rem; padding: 0.5rem 0; border-top: 1px solid var(--color-border); }
 .inquiry-row__items { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; }
 .inquiry-row__message { margin: 0; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
@@ -194,8 +223,6 @@ ul { margin: 0; padding: 0; list-style: none; }
 .roles-module-desc { display: block; color: var(--color-muted); font-size: 0.875rem; font-weight: 400; }
 /* The checkbox sits in a 44px label so the whole square is a touch target. */
 .roles-target { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; cursor: pointer; }
-.roles-target input, .roles-check input { flex: none; width: 1.5rem; height: 1.5rem; margin: 0; }
-.roles-target input:disabled { cursor: not-allowed; }
 .roles-badge { display: inline-block; margin: 0.25rem 0.25rem 0 0; padding: 0.1rem 0.5rem; border-radius: 999px; font-size: 0.75rem; font-weight: 600; }
 .roles-badge--locked { border: 1px solid var(--color-muted); background: #e7edf1; color: var(--color-text); }
 .roles-badge--modified { background: var(--color-warning-text); color: #fff; }
@@ -210,7 +237,7 @@ ul { margin: 0; padding: 0; list-style: none; }
 .roles-card--modified { border-color: var(--color-warning-text); border-left-width: 4px; }
 .roles-card__list { display: grid; gap: 0.25rem; margin: 0; padding: 0; list-style: none; }
 .roles-check { display: flex; align-items: flex-start; gap: 0.75rem; min-height: 44px; padding: 0 0 0.5rem; }
-.roles-check input { margin-top: 0.625rem; }
+.roles-check input { margin-top: 0.75rem; } /* centres the 20px box on the first 44px label line */
 .roles-check__text { display: flex; flex: 1; flex-direction: column; min-width: 0; }
 .roles-check__text label { display: flex; align-items: center; min-height: 44px; font-weight: 600; }
 .roles-check__text .roles-module-desc { margin-top: -0.5rem; }
@@ -219,10 +246,36 @@ ul { margin: 0; padding: 0; list-style: none; }
 .modal-backdrop { position: fixed; inset: 0; z-index: 50; display: flex; align-items: flex-start; justify-content: center; padding: 1rem; overflow-y: auto; background: rgba(20, 32, 43, 0.55); }
 .modal { width: 100%; max-width: 32rem; margin-top: max(0px, 6vh); }
 
-/* ---- users: inactive rows and the reset-password section of the edit dialog ---- */
-.user-row--inactive { background: #f1f4f6; }
-.user-row--inactive strong { color: var(--color-muted); }
+/* Text for screen readers only (e.g. a column header that is just buttons). */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* Dialog buttons: Cancel then the main action, at the right. */
+.row--actions { justify-content: flex-end; }
+
+/* ---- users: the accounts table, and the lock notice and reset-password section of the edit dialog ---- */
+.users-table { width: 100%; border-collapse: collapse; background: var(--color-surface); border: 1px solid var(--color-border); }
+.users-table th, .users-table td { padding: 0.5rem 0.75rem; text-align: left; vertical-align: middle; border-bottom: 1px solid var(--color-border); }
+.users-table thead th { font-size: 0.875rem; color: var(--color-muted); background: #eef2f4; }
+.users-table tbody th { font-weight: 600; overflow-wrap: anywhere; }
+.users-username { color: var(--color-muted); overflow-wrap: anywhere; }
+.users-status { display: inline-flex; flex-wrap: wrap; gap: 0.25rem; }
+.users-col--actions, .users-cell--actions { width: 1%; white-space: nowrap; text-align: right; }
+.users-cell--actions { text-align: right; }
+.user-row--inactive th, .user-row--inactive td { background: #f1f4f6; }
+.user-row--inactive th { color: var(--color-muted); }
+.user-lock h3 { margin: 0; }
+.user-lock p { margin: 0; }
 .user-reset { padding-top: 1rem; border-top: 1px solid var(--color-border); }
+
+/* Phones: each account becomes a card, with a label above each value (same pattern as the settings table). */
+@media (max-width: 719px) {
+  .users-table, .users-table tbody, .users-table tr, .users-table th, .users-table td { display: block; width: 100%; }
+  .users-table { border: 0; background: transparent; }
+  .users-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .users-table tbody tr { margin-bottom: 0.75rem; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius); overflow: hidden; }
+  .users-table th, .users-table td { border-bottom: 0; }
+  .users-table td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 0.25rem; font-size: 0.875rem; font-weight: 600; color: var(--color-muted); }
+  .users-table .users-cell--actions { text-align: left; white-space: normal; }
+}
 
 /* ---- admin layout: top bar + left sidebar (drawer below 900px) ----
    The admin area always navigates from a left sidebar, whatever the role. The breakpoint must match DESKTOP_QUERY in
@@ -272,8 +325,3 @@ ul { margin: 0; padding: 0; list-style: none; }
   .admin-sidebar { position: sticky; top: var(--admin-topbar-height); flex: none; width: var(--admin-sidebar-width); height: calc(100vh - var(--admin-topbar-height)); height: calc(100dvh - var(--admin-topbar-height)); overflow-y: auto; }
   .admin-content { flex: 1 1 0; }
 }
-
-/* A checkbox with its label beside it, in a 44px-high touch row. */
-.field .field--check { display: flex; flex-direction: row; align-items: center; gap: 0.5rem; min-height: 44px; }
-.field .field--check input { flex: none; width: 1.25rem; height: 1.25rem; margin: 0; }
-.field .field--check label { display: inline; margin: 0; }

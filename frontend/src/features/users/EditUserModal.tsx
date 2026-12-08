@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, RefObject } from 'react'
 import { usersApi } from './api'
 import { describeFailure } from './failure'
@@ -68,7 +68,30 @@ export function EditUserModal({ user, returnFocusTo, onClose, onSaved }: EditUse
     },
   })
 
-  const busy = save.isPending || reset.isPending
+  // The list was fetched before the dialog opened; once unlocked here the notice goes away without waiting for a refetch.
+  const [locked, setLocked] = useState(user.isLocked)
+  const [unlockFormError, setUnlockFormError] = useState<string | null>(null)
+
+  const unlock = useMutation({
+    mutationFn: () => usersApi.unlockUser(user.id),
+    onSuccess: () => {
+      setLocked(false)
+      setUnlockFormError(null)
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'users'] })
+    },
+    onError: (error) => {
+      setUnlockFormError(describeFailure(error, [], 'Could not unlock the account.').formMessage)
+      refreshIfStale(error)
+    },
+  })
+
+  const busy = save.isPending || reset.isPending || unlock.isPending
+
+  // The Unlock button disappears with the notice, so move focus to the confirmation instead of losing it to the page.
+  const unlockedNotice = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!locked && user.isLocked) unlockedNotice.current?.focus()
+  }, [locked, user.isLocked])
 
   function onSubmit(event: FormEvent) {
     event.preventDefault()
@@ -94,6 +117,26 @@ export function EditUserModal({ user, returnFocusTo, onClose, onSaved }: EditUse
           <p className="muted">{user.username}</p>
         </div>
 
+        {locked && (
+          <section className="alert alert--error stack user-lock" aria-labelledby="locked-heading">
+            <h3 id="locked-heading">Account locked</h3>
+            <p>Locked after 3 failed sign-in attempts in a row. {user.canUnlock ? 'They cannot sign in until you unlock the account.' : 'Only a SuperAdmin can unlock it.'}</p>
+            {unlockFormError && <p role="alert">{unlockFormError}</p>}
+            {user.canUnlock && (
+              <div>
+                <button type="button" className="btn" onClick={() => unlock.mutate()} disabled={busy}>
+                  Unlock account
+                </button>
+              </div>
+            )}
+          </section>
+        )}
+        {!locked && user.isLocked && (
+          <div ref={unlockedNotice} tabIndex={-1} role="status" className="alert alert--success">
+            Account unlocked. They can sign in again.
+          </div>
+        )}
+
         <form className="stack" onSubmit={onSubmit} noValidate>
           {formError && (
             <div role="alert" className="alert alert--error">
@@ -116,7 +159,7 @@ export function EditUserModal({ user, returnFocusTo, onClose, onSaved }: EditUse
             </Field>
           )}
           <div className="field">
-            <div className="field--check">
+            <div className="check-row">
               <input
                 id="editUserActive"
                 type="checkbox"

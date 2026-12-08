@@ -8,6 +8,10 @@ export interface User {
   isActive: boolean
   /** Computed by the server for the signed-in caller; the only thing the UI uses to decide whether to offer Edit. */
   canManage: boolean
+  /** Locked after repeated wrong passwords: cannot sign in until a SuperAdmin unlocks the account. */
+  isLocked: boolean
+  /** The signed-in caller may unlock this (locked) account: a SuperAdmin only. */
+  canUnlock: boolean
 }
 export interface CreateUserInput {
   username: string

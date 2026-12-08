@@ -4,6 +4,9 @@ using System.Text;
 using MedicalDepot.Application.Auth;
 using MedicalDepot.Application.Users;
 using MedicalDepot.Domain.Auth;
+using MedicalDepot.Infrastructure.Identity;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 
@@ -106,11 +109,10 @@ public class UserManagementTests(ApiFactory factory) : IClassFixture<ApiFactory>
     }
 
     [Fact]
-    public async Task A_password_reset_ends_the_old_session_and_the_old_password_and_clears_a_lockout()
+    public async Task A_password_reset_ends_the_old_session_and_the_old_password()
     {
         var owner = await factory.ClientAsync(Roles.Owner);
         var (person, id) = await NewPersonAsync(owner);
-        for (var i = 0; i < 5; i++) await SignInAsync(person.Username, "wrong-password"); // locks the account out
 
         var response = await ResetAsync(owner, id, "Brand-new-1!");
 
@@ -118,6 +120,97 @@ public class UserManagementTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal(HttpStatusCode.Unauthorized, (await person.Client.GetAsync("/api/admin/products")).StatusCode);
         Assert.Null(await SignInAsync(person.Username, ApiFactory.Password));
         Assert.NotNull(await SignInAsync(person.Username, "Brand-new-1!"));
+    }
+
+    private async Task<UserDto> ListedAsync(HttpClient admin, string id) =>
+        (await (await admin.GetAsync("/api/admin/users")).ReadAsAsync<List<UserDto>>()).Single(u => u.Id == id);
+
+    [Fact]
+    public async Task Three_wrong_passwords_in_a_row_lock_the_account_even_for_the_right_password()
+    {
+        var owner = await factory.ClientAsync(Roles.Owner);
+        var (person, id) = await NewPersonAsync(owner);
+
+        await SignInAsync(person.Username, "wrong-password");
+        await SignInAsync(person.Username, "wrong-password");
+        Assert.False((await ListedAsync(owner, id)).IsLocked); // two is not enough
+
+        await SignInAsync(person.Username, "wrong-password");
+
+        Assert.True((await ListedAsync(owner, id)).IsLocked);
+        Assert.Null(await SignInAsync(person.Username, ApiFactory.Password));
+    }
+
+    [Fact]
+    public async Task A_good_sign_in_starts_the_count_again()
+    {
+        var owner = await factory.ClientAsync(Roles.Owner);
+        var (person, id) = await NewPersonAsync(owner);
+
+        await SignInAsync(person.Username, "wrong-password");
+        await SignInAsync(person.Username, "wrong-password");
+        Assert.NotNull(await SignInAsync(person.Username)); // resets the count
+        await SignInAsync(person.Username, "wrong-password");
+        await SignInAsync(person.Username, "wrong-password");
+
+        Assert.False((await ListedAsync(owner, id)).IsLocked);
+        Assert.NotNull(await SignInAsync(person.Username));
+    }
+
+    [Fact]
+    public async Task Only_a_superadmin_can_unlock_a_locked_account_and_a_password_reset_does_not()
+    {
+        var owner = await factory.ClientAsync(Roles.Owner);
+        var root = await factory.ClientAsync(Roles.SuperAdmin);
+        var (person, id) = await NewPersonAsync(owner);
+        for (var i = 0; i < 3; i++) await SignInAsync(person.Username, "wrong-password");
+
+        var asOwner = await ListedAsync(owner, id);
+        var asRoot = await ListedAsync(root, id);
+        Assert.True(asOwner.IsLocked);
+        Assert.False(asOwner.CanUnlock);
+        Assert.True(asRoot.CanUnlock);
+        Assert.Equal(HttpStatusCode.Forbidden, (await owner.PostAsync($"/api/admin/users/{id}/unlock", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await ResetAsync(owner, id, "Brand-new-1!")).StatusCode);
+        Assert.Null(await SignInAsync(person.Username, "Brand-new-1!")); // still locked
+
+        var unlocked = await root.PostAsync($"/api/admin/users/{id}/unlock", null);
+
+        Assert.Equal(HttpStatusCode.OK, unlocked.StatusCode);
+        Assert.False((await unlocked.ReadAsAsync<UserDto>()).IsLocked);
+        Assert.NotNull(await SignInAsync(person.Username, "Brand-new-1!"));
+        // The failed-attempt count was cleared too: two more wrong passwords do not lock it again.
+        await SignInAsync(person.Username, "wrong-password");
+        await SignInAsync(person.Username, "wrong-password");
+        Assert.NotNull(await SignInAsync(person.Username, "Brand-new-1!"));
+    }
+
+    [Fact]
+    public async Task A_locked_superadmin_unlocks_itself_after_a_while_because_nobody_can_unlock_it()
+    {
+        var username = await factory.CreateUserAsync(Roles.SuperAdmin);
+        for (var i = 0; i < 3; i++) await SignInAsync(username, "wrong-password");
+
+        using var scope = factory.Services.CreateScope();
+        var manager = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
+        var end = (await manager.FindByNameAsync(username))!.LockoutEnd!.Value;
+
+        Assert.True(end > DateTimeOffset.UtcNow);
+        Assert.True(end < DateTimeOffset.UtcNow.AddHours(1)); // minutes, not the indefinite lock other accounts get
+        Assert.Null(await SignInAsync(username));
+    }
+
+    [Fact]
+    public async Task Unlocking_needs_the_users_permission_and_an_existing_account_and_not_yourself()
+    {
+        var root = await factory.ClientAsync(Roles.SuperAdmin);
+        var staff = await factory.ClientAsync(Roles.Staff);
+        var rootId = (await (await root.GetAsync("/api/auth/me")).ReadAsAsync<MeResponse>()).Id;
+
+        Assert.Equal(HttpStatusCode.NotFound, (await root.PostAsync("/api/admin/users/no-such-id/unlock", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await root.PostAsync($"/api/admin/users/{rootId}/unlock", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await staff.PostAsync("/api/admin/users/no-such-id/unlock", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await factory.CreateClient().PostAsync("/api/admin/users/x/unlock", null)).StatusCode);
     }
 
     [Fact]

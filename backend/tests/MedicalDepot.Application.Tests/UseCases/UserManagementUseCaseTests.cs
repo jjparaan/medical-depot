@@ -113,4 +113,50 @@ public class UserManagementUseCaseTests
         Assert.Equal(["Too short."], weak.Errors.ToDictionary()["newPassword"]);
         Assert.Equal(["Password is required."], empty.Errors.ToDictionary()["newPassword"]);
     }
+
+    private void Lock(string id)
+    {
+        var index = _identity.Users.FindIndex(u => u.Account.Id == id);
+        _identity.Users[index] = (_identity.Users[index].Account with { IsLockedOut = true }, _identity.Users[index].Password);
+    }
+
+    [Fact]
+    public async Task Only_a_superadmin_sees_the_unlock_right_and_can_unlock()
+    {
+        Lock("staff-id");
+
+        var asOwner = (await new ListUsers(_identity).ExecuteAsync(Owner)).Value.Single(u => u.Username == "sam");
+        var asRoot = (await new ListUsers(_identity).ExecuteAsync(Root)).Value.Single(u => u.Username == "sam");
+        var refused = await new UnlockUser(_identity).ExecuteAsync("staff-id", Owner);
+        var unlocked = await new UnlockUser(_identity).ExecuteAsync("staff-id", Root);
+
+        Assert.True(asOwner.IsLocked);
+        Assert.False(asOwner.CanUnlock);
+        Assert.True(asRoot.CanUnlock);
+        Assert.Equal(ResultKind.Forbidden, refused.Kind);
+        Assert.Equal("Only a SuperAdmin can unlock accounts.", refused.Message);
+        Assert.True(unlocked.IsSuccess);
+        Assert.False(unlocked.Value.IsLocked);
+        Assert.False(_identity.Users.Single(u => u.Account.Id == "staff-id").Account.IsLockedOut);
+    }
+
+    [Fact]
+    public async Task Unlocking_an_unknown_account_is_not_found_and_a_superadmin_cannot_unlock_themselves()
+    {
+        var unknown = await new UnlockUser(_identity).ExecuteAsync("nope", Root);
+        var self = await new UnlockUser(_identity).ExecuteAsync("root-id", Root);
+
+        Assert.Equal(ResultKind.NotFound, unknown.Kind);
+        Assert.Equal(ResultKind.Forbidden, self.Kind);
+    }
+
+    [Fact]
+    public async Task A_superadmin_account_is_not_found_for_an_owner_trying_to_unlock_it()
+    {
+        Lock("root-id");
+
+        var result = await new UnlockUser(_identity).ExecuteAsync("root-id", Owner);
+
+        Assert.Equal(ResultKind.NotFound, result.Kind);
+    }
 }

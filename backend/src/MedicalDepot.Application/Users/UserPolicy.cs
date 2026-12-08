@@ -27,6 +27,10 @@ public static class UserPolicy
         : target.Roles.Contains(Roles.SuperAdmin) ? "SuperAdmin accounts cannot be changed here."
         : "Only a SuperAdmin can manage Owner accounts.";
 
+    /// <summary>Only a SuperAdmin lifts a lockout (an account locked for repeated wrong passwords), on any account but their own.</summary>
+    public static bool CanUnlock(CurrentUser caller, UserAccount target) =>
+        caller.Roles.Contains(Roles.SuperAdmin) && target.Id != caller.Id;
+
     /// <summary>SuperAdmin accounts are invisible to everyone but a SuperAdmin.</summary>
     public static bool CanSee(CurrentUser caller, UserAccount target) =>
         !target.Roles.Contains(Roles.SuperAdmin) || caller.Roles.Contains(Roles.SuperAdmin);

@@ -80,17 +80,41 @@ public class AuthTests(ApiFactory factory) : IClassFixture<ApiFactory>
     }
 
     [Fact]
-    public async Task Account_is_locked_after_five_failed_attempts()
+    public async Task Account_is_locked_after_three_failed_attempts()
     {
         var username = await factory.CreateUserAsync(Roles.Staff);
         var client = factory.CreateClient();
 
-        for (var i = 0; i < 5; i++)
-            await client.PostJsonAsync("/api/auth/login", new { username, password = "wrong-password" });
+        var statuses = new List<HttpStatusCode>();
+        for (var i = 0; i < 3; i++)
+            statuses.Add((await client.PostJsonAsync("/api/auth/login", new { username, password = "wrong-password" })).StatusCode);
 
         var response = await client.PostJsonAsync("/api/auth/login", new { username, password = ApiFactory.Password });
 
-        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        // The third wrong password is the one that locks the account, and the person is told so from then on.
+        Assert.Equal([HttpStatusCode.Unauthorized, HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden], statuses);
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Contains("Your account is locked after 3 failed sign-in attempts. Please contact an administrator to unlock it.",
+            await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task A_locked_account_can_sign_in_again_once_unlocked_and_an_unknown_name_is_never_reported_locked()
+    {
+        var username = await factory.CreateUserAsync(Roles.Staff);
+        var client = factory.CreateClient();
+        for (var i = 0; i < 3; i++)
+            await client.PostJsonAsync("/api/auth/login", new { username, password = "wrong-password" });
+
+        var root = await factory.ClientAsync(Roles.SuperAdmin);
+        var id = (await (await root.GetAsync("/api/admin/users")).ReadAsAsync<List<MedicalDepot.Application.Users.UserDto>>()).Single(u => u.Username == username).Id;
+        await root.PostAsync($"/api/admin/users/{id}/unlock", null);
+
+        var again = await client.PostJsonAsync("/api/auth/login", new { username, password = ApiFactory.Password });
+        var ghost = await client.PostJsonAsync("/api/auth/login", new { username = "ghost", password = "wrong-password" });
+
+        Assert.Equal(HttpStatusCode.OK, again.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, ghost.StatusCode);
     }
 
     [Fact]

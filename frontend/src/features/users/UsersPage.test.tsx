@@ -13,13 +13,52 @@ import { renderApp } from '@/shared/test/render'
 import { UsersPage } from './UsersPage'
 
 const USERS = 'GET /api/admin/users'
+const CREATE = 'POST /api/admin/users'
 
-const owner: User = { id: 'u0', username: 'owner', fullName: 'Olivia Owner', roles: ['Owner'], isActive: true, canManage: false }
+const owner: User = {
+  id: 'u0',
+  username: 'owner',
+  fullName: 'Olivia Owner',
+  roles: ['Owner'],
+  isActive: true,
+  canManage: false,
+  isLocked: false,
+  canUnlock: false,
+}
+const created = (overrides: Partial<User> = {}): User => ({
+  id: 'u9',
+  username: 'sam',
+  fullName: 'Sam Staff',
+  roles: ['Staff'],
+  isActive: true,
+  canManage: true,
+  isLocked: false,
+  canUnlock: false,
+  ...overrides,
+})
 
-async function fillForm(user: ReturnType<typeof userEvent.setup>) {
-  await user.type(await screen.findByLabelText('Full name'), 'Sam Staff')
-  await user.type(screen.getByLabelText('Username'), 'sam')
-  await user.type(screen.getByLabelText('Password'), 'Str0ng!pass')
+type Typist = ReturnType<typeof userEvent.setup>
+
+/** Opens the Add user dialog from the page button. */
+async function openAdd(user: Typist) {
+  await user.click(await screen.findByRole('button', { name: 'Add user' }))
+  return screen.findByRole('dialog', { name: 'Add a user' })
+}
+
+async function fillForm(user: Typist, dialog: HTMLElement) {
+  await user.type(within(dialog).getByLabelText('Full name'), 'Sam Staff')
+  await user.type(within(dialog).getByLabelText('Username'), 'sam')
+  await user.type(within(dialog).getByLabelText('Password'), 'Str0ng!pass')
+}
+
+const submit = (user: Typist, dialog: HTMLElement) => user.click(within(dialog).getByRole('button', { name: 'Add user' }))
+
+/** Opens the dialog, fills it and submits. */
+async function addSam(user: Typist) {
+  const dialog = await openAdd(user)
+  await fillForm(user, dialog)
+  await submit(user, dialog)
+  return dialog
 }
 
 function CaptureClient({ onClient }: { onClient: (client: QueryClient) => void }) {
@@ -31,13 +70,57 @@ function CaptureClient({ onClient }: { onClient: (client: QueryClient) => void }
 }
 
 describe('UsersPage', () => {
+  it('shows the accounts in a table: name, username, role, status', async () => {
+    mockApi({
+      ...signedIn('Owner'),
+      [USERS]: () => [owner, created({ id: 'u1', username: 'ivy', fullName: 'Ivy Investor', roles: ['Investor'] })],
+    })
+
+    renderApp('/admin/users')
+
+    const table = await screen.findByRole('table', { name: 'Users' })
+    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Name', 'Username', 'Role', 'Status', 'Actions'])
+    const [, first, second] = within(table).getAllByRole('row')
+    expect(within(first).getByRole('rowheader')).toHaveTextContent('Olivia Owner')
+    expect(first).toHaveTextContent('owner')
+    expect(first).toHaveTextContent('Owner')
+    expect(first).toHaveTextContent('Active')
+    expect(within(second).getByRole('rowheader')).toHaveTextContent('Ivy Investor')
+    expect(second).toHaveTextContent('Investor')
+  })
+
+  it('has no form on the page: adding a user starts from a button', async () => {
+    mockApi({ ...signedIn('Owner'), [USERS]: () => [owner] })
+
+    renderApp('/admin/users')
+
+    expect(await screen.findByRole('button', { name: 'Add user' })).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Username')).not.toBeInTheDocument()
+  })
+
+  it('opens the dialog with an empty form and returns focus to the button on Cancel', async () => {
+    const user = userEvent.setup()
+    mockApi({ ...signedIn('Owner'), [USERS]: () => [owner] })
+    renderApp('/admin/users')
+
+    const button = await screen.findByRole('button', { name: 'Add user' })
+    await user.click(button)
+    const dialog = await screen.findByRole('dialog', { name: 'Add a user' })
+
+    expect(within(dialog).getByLabelText('Full name')).toHaveValue('')
+    expect(within(dialog).getByLabelText('Role')).toHaveValue('Staff')
+    expect(dialog).toContainElement(document.activeElement as HTMLElement)
+
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(button).toHaveFocus()
+  })
+
   it('does not keep the new password in react-query state after a successful create', async () => {
     const user = userEvent.setup()
     let client: QueryClient | undefined
-    mockApi({
-      [USERS]: () => [owner],
-      'POST /api/admin/users': () => ({ id: 'u9', username: 'sam', fullName: 'Sam Staff', roles: ['Staff'], isActive: true, canManage: true }),
-    })
+    mockApi({ [USERS]: () => [owner], [CREATE]: () => created() })
     render(
       <AppProviders>
         <UsersPage />
@@ -45,8 +128,7 @@ describe('UsersPage', () => {
       </AppProviders>,
     )
 
-    await fillForm(user)
-    await user.click(screen.getByRole('button', { name: 'Add user' }))
+    await addSam(user)
     expect(await screen.findByText('User added.')).toBeInTheDocument()
 
     await waitFor(() => {
@@ -55,71 +137,54 @@ describe('UsersPage', () => {
     })
   })
 
-  it('lists users with their roles', async () => {
-    mockApi({ ...signedIn('Owner'), [USERS]: () => [owner, { ...owner, id: 'u1', username: 'ivy', fullName: 'Ivy Investor', roles: ['Investor'], canManage: true }] })
-
-    renderApp('/admin/users')
-
-    const list = await screen.findByRole('list', { name: 'Users' })
-    const [first, second] = within(list).getAllByRole('listitem')
-    expect(first).toHaveTextContent('Olivia Owner')
-    expect(first).toHaveTextContent('Owner')
-    expect(second).toHaveTextContent('Ivy Investor')
-    expect(second).toHaveTextContent('Investor')
-  })
-
-  it('creates a staff user and refreshes the list', async () => {
+  it('creates a staff user, closes the dialog, refreshes the list and starts the next form empty', async () => {
     const user = userEvent.setup()
     const users = [owner]
     const api = mockApi({
       ...signedIn('Owner'),
       [USERS]: () => users,
-      'POST /api/admin/users': (request: MockRequest) => {
+      [CREATE]: (request: MockRequest) => {
         const input = request.body as { username: string; fullName: string; role: 'Staff' | 'Investor' }
-        const created: User = { id: 'u9', username: input.username, fullName: input.fullName, roles: [input.role], isActive: true, canManage: true }
-        users.push(created)
-        return created
+        const added = created({ username: input.username, fullName: input.fullName, roles: [input.role] })
+        users.push(added)
+        return added
       },
     })
     renderApp('/admin/users')
 
-    await fillForm(user)
-    await user.click(screen.getByRole('button', { name: 'Add user' }))
+    await addSam(user)
 
     expect(await screen.findByText('User added.')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     await waitFor(() => expect(screen.getByText('Sam Staff')).toBeInTheDocument())
-    expect(api.callsTo('POST /api/admin/users')[0].body).toEqual({
-      username: 'sam',
-      fullName: 'Sam Staff',
-      password: 'Str0ng!pass',
-      role: 'Staff',
-    })
-    expect(screen.getByLabelText('Password')).toHaveValue('')
+    expect(api.callsTo(CREATE)[0].body).toEqual({ username: 'sam', fullName: 'Sam Staff', password: 'Str0ng!pass', role: 'Staff' })
+
+    const again = await openAdd(user)
+    expect(within(again).getByLabelText('Password')).toHaveValue('')
+    expect(within(again).getByLabelText('Full name')).toHaveValue('')
+    expect(screen.queryByText('User added.')).not.toBeInTheDocument()
   })
 
   it('can create an investor', async () => {
     const user = userEvent.setup()
-    const api = mockApi({
-      ...signedIn('Owner'),
-      [USERS]: () => [owner],
-      'POST /api/admin/users': () => ({ id: 'u9', username: 'x', fullName: 'x', roles: ['Investor'], isActive: true, canManage: true }),
-    })
+    const api = mockApi({ ...signedIn('Owner'), [USERS]: () => [owner], [CREATE]: () => created({ roles: ['Investor'] }) })
     renderApp('/admin/users')
 
-    await fillForm(user)
-    await user.selectOptions(screen.getByLabelText('Role'), 'Investor')
-    await user.click(screen.getByRole('button', { name: 'Add user' }))
+    const dialog = await openAdd(user)
+    await fillForm(user, dialog)
+    await user.selectOptions(within(dialog).getByLabelText('Role'), 'Investor')
+    await submit(user, dialog)
 
-    await waitFor(() => expect(api.callsTo('POST /api/admin/users')).toHaveLength(1))
-    expect(api.callsTo('POST /api/admin/users')[0].body).toMatchObject({ role: 'Investor' })
+    await waitFor(() => expect(api.callsTo(CREATE)).toHaveLength(1))
+    expect(api.callsTo(CREATE)[0].body).toMatchObject({ role: 'Investor' })
   })
 
-  it('shows server validation errors under the fields', async () => {
+  it('shows server validation errors under the fields and keeps the dialog open', async () => {
     const user = userEvent.setup()
     mockApi({
       ...signedIn('Owner'),
       [USERS]: () => [owner],
-      'POST /api/admin/users': () =>
+      [CREATE]: () =>
         jsonResponse(400, {
           title: 'Invalid',
           errors: { username: ['Username is already taken.'], password: ['Passwords must be at least 8 characters.'] },
@@ -127,11 +192,12 @@ describe('UsersPage', () => {
     })
     renderApp('/admin/users')
 
-    await fillForm(user)
-    await user.click(screen.getByRole('button', { name: 'Add user' }))
+    await addSam(user)
 
     expect(await screen.findByText('Username is already taken.')).toBeInTheDocument()
     expect(screen.getByText('Passwords must be at least 8 characters.')).toBeInTheDocument()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(screen.queryByText('User added.')).not.toBeInTheDocument()
   })
 
   it('links each server error to its own input', async () => {
@@ -139,19 +205,18 @@ describe('UsersPage', () => {
     mockApi({
       ...signedIn('Owner'),
       [USERS]: () => [owner],
-      'POST /api/admin/users': () => jsonResponse(400, { errors: { username: ['Username is already taken.'] } }),
+      [CREATE]: () => jsonResponse(400, { errors: { username: ['Username is already taken.'] } }),
     })
     renderApp('/admin/users')
 
-    await fillForm(user)
-    await user.click(screen.getByRole('button', { name: 'Add user' }))
+    const dialog = await addSam(user)
 
-    const username = await screen.findByLabelText('Username')
+    const username = within(dialog).getByLabelText('Username')
     await waitFor(() => expect(username).toBeInvalid())
     expect(username).toHaveAccessibleDescription('Username is already taken.')
-    expect(screen.getByLabelText('Password')).not.toBeInvalid()
-    expect(screen.getByLabelText('Full name')).not.toBeInvalid()
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(within(dialog).getByLabelText('Password')).not.toBeInvalid()
+    expect(within(dialog).getByLabelText('Full name')).not.toBeInvalid()
+    expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument()
   })
 
   it('links a password policy error to the password input', async () => {
@@ -159,19 +224,17 @@ describe('UsersPage', () => {
     mockApi({
       ...signedIn('Owner'),
       [USERS]: () => [owner],
-      'POST /api/admin/users': () =>
-        jsonResponse(400, { errors: { password: ['Passwords must have at least one digit.'] } }),
+      [CREATE]: () => jsonResponse(400, { errors: { password: ['Passwords must have at least one digit.'] } }),
     })
     renderApp('/admin/users')
 
-    await fillForm(user)
-    await user.click(screen.getByRole('button', { name: 'Add user' }))
+    const dialog = await addSam(user)
 
-    const password = screen.getByLabelText('Password')
+    const password = within(dialog).getByLabelText('Password')
     await waitFor(() => expect(password).toBeInvalid())
     expect(password).toHaveAccessibleDescription('Passwords must have at least one digit.')
-    expect(screen.getByLabelText('Username')).not.toBeInvalid()
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(within(dialog).getByLabelText('Username')).not.toBeInvalid()
+    expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument()
   })
 
   it('shows an alert for a 400 with unrecognised error keys', async () => {
@@ -179,14 +242,13 @@ describe('UsersPage', () => {
     mockApi({
       ...signedIn('Owner'),
       [USERS]: () => [owner],
-      'POST /api/admin/users': () => jsonResponse(400, { title: 'Invalid', errors: { '$.role': ['bad'] } }),
+      [CREATE]: () => jsonResponse(400, { title: 'Invalid', errors: { '$.role': ['bad'] } }),
     })
     renderApp('/admin/users')
 
-    await fillForm(user)
-    await user.click(screen.getByRole('button', { name: 'Add user' }))
+    const dialog = await addSam(user)
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('bad')
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('bad')
     expect(screen.queryByText('User added.')).not.toBeInTheDocument()
   })
 
@@ -195,14 +257,13 @@ describe('UsersPage', () => {
     mockApi({
       ...signedIn('Owner'),
       [USERS]: () => [owner],
-      'POST /api/admin/users': () => jsonResponse(400, { title: 'One or more validation errors occurred.', errors: {} }),
+      [CREATE]: () => jsonResponse(400, { title: 'One or more validation errors occurred.', errors: {} }),
     })
     renderApp('/admin/users')
 
-    await fillForm(user)
-    await user.click(screen.getByRole('button', { name: 'Add user' }))
+    const dialog = await addSam(user)
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('One or more validation errors occurred.')
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('One or more validation errors occurred.')
   })
 
   it('shows an alert for a 400 with no body', async () => {
@@ -210,14 +271,13 @@ describe('UsersPage', () => {
     mockApi({
       ...signedIn('Owner'),
       [USERS]: () => [owner],
-      'POST /api/admin/users': () => new Response('not json', { status: 400 }),
+      [CREATE]: () => new Response('not json', { status: 400 }),
     })
     renderApp('/admin/users')
 
-    await fillForm(user)
-    await user.click(screen.getByRole('button', { name: 'Add user' }))
+    const dialog = await addSam(user)
 
-    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(await within(dialog).findByRole('alert')).toBeInTheDocument()
   })
 
   it('shows an alert for a server error', async () => {
@@ -225,14 +285,13 @@ describe('UsersPage', () => {
     mockApi({
       ...signedIn('Owner'),
       [USERS]: () => [owner],
-      'POST /api/admin/users': () => jsonResponse(500, { title: 'Boom' }),
+      [CREATE]: () => jsonResponse(500, { title: 'Boom' }),
     })
     renderApp('/admin/users')
 
-    await fillForm(user)
-    await user.click(screen.getByRole('button', { name: 'Add user' }))
+    const dialog = await addSam(user)
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Boom')
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Boom')
   })
 
   it('shows an alert when the network fails, and clears it on the next submit', async () => {
@@ -241,34 +300,29 @@ describe('UsersPage', () => {
     mockApi({
       ...signedIn('Owner'),
       [USERS]: () => [owner],
-      'POST /api/admin/users': () => {
+      [CREATE]: () => {
         if (fail) throw new TypeError('Failed to fetch')
-        return { id: 'u9', username: 'sam', fullName: 'Sam Staff', roles: ['Staff'], isActive: true, canManage: true }
+        return created()
       },
     })
     renderApp('/admin/users')
 
-    await fillForm(user)
-    await user.click(screen.getByRole('button', { name: 'Add user' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('Could not add the user.')
+    const dialog = await addSam(user)
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Could not add the user.')
 
     fail = false
-    await user.click(screen.getByRole('button', { name: 'Add user' }))
+    await submit(user, dialog)
     expect(await screen.findByText('User added.')).toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
-  it('disables the button while saving and sends only one request', async () => {
+  it('disables the buttons while saving and sends only one request', async () => {
     const user = userEvent.setup()
     let release: () => void = () => {}
     const gate = new Promise<void>((resolve) => {
       release = resolve
     })
-    const api = mockApi({
-      ...signedIn('Owner'),
-      [USERS]: () => [owner],
-      'POST /api/admin/users': () => ({ id: 'u9', username: 'sam', fullName: 'Sam Staff', roles: ['Staff'], isActive: true, canManage: true }),
-    })
+    const api = mockApi({ ...signedIn('Owner'), [USERS]: () => [owner], [CREATE]: () => created() })
     // mockApi handlers are synchronous, so hold the POST open by wrapping the mocked fetch.
     const mockedFetch = vi.mocked(globalThis.fetch)
     const inner = mockedFetch.getMockImplementation()!
@@ -279,33 +333,39 @@ describe('UsersPage', () => {
     const postsSent = () => mockedFetch.mock.calls.filter(([, init]) => init?.method === 'POST').length
     renderApp('/admin/users')
 
-    await fillForm(user)
-    const button = screen.getByRole('button', { name: 'Add user' })
+    const dialog = await openAdd(user)
+    await fillForm(user, dialog)
+    const button = within(dialog).getByRole('button', { name: 'Add user' })
     await user.click(button)
 
     await waitFor(() => expect(button).toBeDisabled())
+    expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeDisabled()
     await user.click(button)
     expect(postsSent()).toBe(1)
 
     release()
     expect(await screen.findByText('User added.')).toBeInTheDocument()
-    expect(api.callsTo('POST /api/admin/users')).toHaveLength(1)
-    await waitFor(() => expect(button).toBeEnabled())
+    expect(api.callsTo(CREATE)).toHaveLength(1)
   })
 
   it('offers only the Staff and Investor roles', async () => {
+    const user = userEvent.setup()
     mockApi({ ...signedIn('Owner'), [USERS]: () => [owner] })
     renderApp('/admin/users')
 
-    const role = await screen.findByLabelText('Role')
-    expect(within(role).getAllByRole('option').map((option) => option.textContent)).toEqual(['Staff', 'Investor'])
+    const dialog = await openAdd(user)
+
+    expect(within(within(dialog).getByLabelText('Role')).getAllByRole('option').map((option) => option.textContent)).toEqual(['Staff', 'Investor'])
   })
 
   it('uses a password field that is not autofilled', async () => {
+    const user = userEvent.setup()
     mockApi({ ...signedIn('Owner'), [USERS]: () => [owner] })
     renderApp('/admin/users')
 
-    const password = await screen.findByLabelText('Password')
+    const dialog = await openAdd(user)
+
+    const password = within(dialog).getByLabelText('Password')
     expect(password).toHaveAttribute('type', 'password')
     expect(password).toHaveAttribute('autocomplete', 'new-password')
   })

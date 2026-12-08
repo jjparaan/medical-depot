@@ -33,6 +33,21 @@ public class LoginTests
     }
 
     [Fact]
+    public async Task A_locked_account_is_told_it_is_locked_even_with_the_right_password()
+    {
+        _identity.Users.Add((new UserAccount("1", "staff", "Sam Staff", [Roles.Staff], IsLockedOut: true), "Passw0rd!"));
+
+        var right = await NewLogin().ExecuteAsync(new LoginRequest("staff", "Passw0rd!"));
+        var wrong = await NewLogin().ExecuteAsync(new LoginRequest("staff", "nope"));
+
+        foreach (var result in new[] { right, wrong })
+        {
+            Assert.Equal(ResultKind.Forbidden, result.Kind);
+            Assert.Equal(Login.AccountLockedMessage, result.Message);
+        }
+    }
+
+    [Fact]
     public async Task A_good_login_returns_the_token_roles_and_current_permissions_with_the_username_trimmed()
     {
         _identity.Users.Add((new UserAccount("1", "staff", "Sam Staff", [Roles.Staff]), "Passw0rd!"));

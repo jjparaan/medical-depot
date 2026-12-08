@@ -2,7 +2,15 @@ namespace MedicalDepot.Application.Abstractions;
 
 /// <summary>An account as the use cases see it: no password hash, no Identity types.</summary>
 public sealed record UserAccount(
-    string Id, string Username, string FullName, string[] Roles, bool IsActive = true, string SecurityStamp = "");
+    string Id, string Username, string FullName, string[] Roles, bool IsActive = true, string SecurityStamp = "",
+    bool IsLockedOut = false);
+
+/// <summary>The outcome of a sign-in attempt: the account when it succeeded, and whether the account is locked.</summary>
+public sealed record CredentialCheck(UserAccount? User, bool IsLockedOut = false)
+{
+    // Named argument: a bare `new(null)` would pick the record's copy constructor.
+    public static readonly CredentialCheck Failed = new(User: null);
+}
 
 /// <summary>Why the identity store refused an operation (e.g. code <c>PasswordTooShort</c>).</summary>
 public sealed record IdentityFailure(string Code, string Description);
@@ -18,10 +26,12 @@ public interface IIdentityService
 {
     /// <summary>
     /// Checks a username and password, doing the lockout bookkeeping: a wrong password counts as a failed attempt and a
-    /// correct one resets the count. Returns null for an unknown, locked or wrong account; those responses take as long as a
-    /// real password check so they cannot be told apart by timing.
+    /// correct one resets the count. <see cref="CredentialCheck.User"/> is null for an unknown, inactive, locked or wrong
+    /// account; those responses take as long as a real password check so they cannot be told apart by timing.
+    /// <see cref="CredentialCheck.IsLockedOut"/> says the account is locked (or this attempt just locked it), so the person
+    /// can be told why they cannot sign in.
     /// </summary>
-    Task<UserAccount?> CheckCredentialsAsync(string username, string password);
+    Task<CredentialCheck> CheckCredentialsAsync(string username, string password);
 
     /// <summary>Every account with its roles, ordered by username.</summary>
     Task<IReadOnlyList<UserAccount>> ListUsersAsync();
@@ -43,6 +53,12 @@ public interface IIdentityService
     /// the store's reasons (e.g. code <c>PasswordTooShort</c>); null when the account does not exist.
     /// </summary>
     Task<IReadOnlyList<IdentityFailure>?> ResetPasswordAsync(string id, string newPassword);
+
+    /// <summary>
+    /// Lifts a lockout (too many wrong passwords in a row) and clears the failed-attempt count. Returns the updated account, or
+    /// null when it does not exist. Resetting a password does not do this.
+    /// </summary>
+    Task<UserAccount?> UnlockUserAsync(string id);
 
     /// <summary>
     /// Whether a signed-in session is still allowed: the account exists, is active and its security stamp is the one the
