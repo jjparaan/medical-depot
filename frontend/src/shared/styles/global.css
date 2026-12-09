@@ -208,16 +208,20 @@ input[type='checkbox']:disabled { opacity: 0.55; cursor: not-allowed; }
   .settings-cell--modified { padding-top: 0; }
 }
 
-/* ---- roles: access matrix (720px and up; WIDE_QUERY in pages/admin/RolesPage.tsx) and per-role cards below ---- */
+/* ---- roles: access matrix (900px and up; WIDE_QUERY in features/roles/RolesPage.tsx) and per-role cards below ---- */
 .roles-toolbar { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; }
 .roles-errors { display: grid; gap: 0.25rem; margin: 0; padding: 0; list-style: none; }
 .roles-scroll { overflow-x: auto; }
 .roles-table { width: 100%; border-collapse: collapse; background: var(--color-surface); border: 1px solid var(--color-border); }
 .roles-table th, .roles-table td { padding: 0.5rem 0.5rem; border-bottom: 1px solid var(--color-border); vertical-align: middle; }
-.roles-table thead th { background: #eef2f4; font-size: 0.875rem; text-align: center; }
-.roles-table thead th:first-child, .roles-table tbody th { text-align: left; }
+.roles-table thead th { background: #eef2f4; font-size: 0.875rem; text-align: center; vertical-align: top; }
+.roles-table thead th .roles-module-desc { font-size: 0.75rem; }
+.roles-table thead th .roles-reserved { display: inline-block; margin-top: 0.25rem; padding: 0.05rem 0.4rem; border: 1px solid var(--color-muted); border-radius: 999px; }
+.roles-table thead th.roles-table__role, .roles-table tbody th { text-align: left; }
+.roles-table__role { min-width: 14rem; }
 .roles-table tbody th { padding-left: 0.75rem; font-weight: 600; }
 .roles-table td { text-align: center; }
+.roles-module-label { display: block; font-weight: 700; }
 .roles-role-name { font-weight: 700; }
 .roles-role-count { display: block; color: var(--color-muted); font-size: 0.8rem; font-weight: 400; }
 .roles-module-desc { display: block; color: var(--color-muted); font-size: 0.875rem; font-weight: 400; }

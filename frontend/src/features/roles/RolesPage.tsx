@@ -13,8 +13,8 @@ import { splitErrors } from '@/shared/lib/formErrors'
 import { useMediaQuery } from '@/shared/lib/useMediaQuery'
 
 const ROLES_KEY = ['admin', 'roles']
-/** The access matrix needs room for five columns; below this each role becomes a card. Keep in step with the roles section of global.css. */
-const WIDE_QUERY = '(min-width: 720px)'
+/** The access matrix needs a role column plus seven module columns; below this each role becomes a card. Keep in step with the roles section of global.css. */
+const WIDE_QUERY = '(min-width: 900px)'
 
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`
 const usersLabel = (count: number) => plural(count, 'user', 'users')
@@ -304,49 +304,50 @@ function RoleActions({ role, canChange, onRename, onDelete }: Pick<LayoutProps, 
   )
 }
 
-/** Wide screens: modules down the side, one column per role. */
+/** Wide screens: one row per role, one column per module (the module set is fixed, so the table only ever grows downwards). */
 function MatrixTable({ data, granted, roleChanged, cellChanged, errors, onToggle, canChange, onRename, onDelete }: LayoutProps) {
   return (
     <div className="roles-scroll">
       <table className="roles-table" aria-label="Role access matrix">
         <thead>
           <tr>
-            <th scope="col">Module</th>
-            {data.roles.map((role) => (
-              <th key={role.name} scope="col">
-                <span className="roles-role-name">{role.name}</span>
-                <span className="roles-role-count">{usersLabel(role.userCount)}</span>
-                {role.locked && <span className="roles-badge roles-badge--locked">Locked</span>}
-                {role.builtIn && <span className="roles-badge roles-badge--builtin">Built-in</span>}
-                {roleChanged(role) && <span className="roles-badge roles-badge--modified">Modified</span>}
-                <RoleActions role={role} canChange={canChange} onRename={onRename} onDelete={onDelete} />
+            <th scope="col" className="roles-table__role">Role</th>
+            {data.permissions.map((permission) => (
+              <th key={permission.key} scope="col">
+                <span className="roles-module-label">{permission.label}</span>
+                <span className="roles-module-desc">{permission.description}</span>
+                {permission.superAdminOnly && <span className="roles-reserved">SuperAdmin only</span>}
               </th>
             ))}
           </tr>
         </thead>
         <tbody>
-          {data.permissions.map((permission) => (
-            <tr key={permission.key}>
-              <th scope="row">
-                {permission.label}
-                <span className="roles-module-desc">{permission.description}</span>
+          {data.roles.map((role, index) => (
+            <tr key={role.name}>
+              <th scope="row" className="roles-table__role">
+                <span className="roles-role-name">{role.name}</span>
+                {role.locked && <span className="roles-badge roles-badge--locked">Locked</span>}
+                {role.builtIn && <span className="roles-badge roles-badge--builtin">Built-in</span>}
+                {roleChanged(role) && <span className="roles-badge roles-badge--modified">Modified</span>}
+                <span className="roles-role-count">{usersLabel(role.userCount)}</span>
+                <RoleActions role={role} canChange={canChange} onRename={onRename} onDelete={onDelete} />
               </th>
-              {data.roles.map((role, index) => {
+              {data.permissions.map((permission) => {
                 const changed = cellChanged(role, permission.key)
                 const reserved = isReserved(role, permission)
                 return (
-                  <td key={role.name} className={changed ? 'roles-cell roles-cell--changed' : 'roles-cell'}>
-                    <label className="roles-target">
+                  <td key={permission.key} className={changed ? 'roles-cell roles-cell--changed' : 'roles-cell'}>
+                    <label className="roles-target" title={reserved ? 'SuperAdmin only' : undefined}>
                       <input
                         type="checkbox"
                         aria-label={`${role.name} can access ${permission.label}`}
                         checked={role.locked || (!reserved && granted(role).includes(permission.key))}
                         disabled={role.locked || reserved}
+                        title={reserved ? 'SuperAdmin only' : undefined}
                         onChange={(event) => onToggle(role, data.permissions, permission.key, event.target.checked)}
                         {...invalidProps(errors, role, index)}
                       />
                     </label>
-                    {reserved && <span className="roles-reserved">SuperAdmin only</span>}
                     {changed && <span className="roles-changed">Changed</span>}
                   </td>
                 )

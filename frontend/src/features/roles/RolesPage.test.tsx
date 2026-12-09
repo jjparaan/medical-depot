@@ -48,6 +48,8 @@ function rolesServer(initial: RolesMatrix = rolesMatrix()) {
 }
 
 const box = (role: string, module: string) => screen.getByRole('checkbox', { name: `${role} can access ${module}` })
+/** The row header of a role in the wide table (the role name comes first, so a name prefix finds it). */
+const roleHeader = (role: string) => screen.getByRole('rowheader', { name: new RegExp(`^${role}`) })
 const save = () => screen.getByRole('button', { name: 'Save' })
 const discard = () => screen.getByRole('button', { name: 'Discard' })
 
@@ -70,18 +72,24 @@ describe('RolesPage matrix', () => {
     ).toBeInTheDocument()
     const table = screen.getByRole('table', { name: 'Role access matrix' })
     const headers = within(table).getAllByRole('columnheader').map((h) => h.textContent ?? '')
-    expect(headers[0]).toBe('Module')
-    expect(headers.slice(1).map((h) => h.replace(/\d+ users?.*/, ''))).toEqual(['SuperAdmin', 'Owner', 'Staff', 'Investor'])
-    const rows = within(table).getAllByRole('row').slice(1)
-    expect(rows.map((row) => within(row).getByRole('rowheader').textContent)).toEqual([
+    expect(headers[0]).toBe('Role')
+    expect(headers.slice(1)).toEqual([
       'DashboardStock and inquiry summary figures.',
       'ProductsProducts, categories and stock movements.',
       'InquiriesCustomer inquiries and their status.',
       'ReportsInquiry demand and stock reports.',
       'UsersStaff and investor accounts.',
-      'System ConfigSystem settings that tune the shop.',
-      'RolesWhich modules each role can open.',
+      'System ConfigSystem settings that tune the shop.SuperAdmin only',
+      'RolesWhich modules each role can open.SuperAdmin only',
     ])
+    const rows = within(table).getAllByRole('row').slice(1)
+    expect(rows.map((row) => within(row).getByRole('rowheader').querySelector('.roles-role-name')?.textContent)).toEqual([
+      'SuperAdmin',
+      'Owner',
+      'Staff',
+      'Investor',
+    ])
+    for (const row of rows) expect(within(row).getAllByRole('checkbox')).toHaveLength(7)
     expect(within(table).getAllByRole('checkbox')).toHaveLength(28)
   })
 
@@ -105,13 +113,12 @@ describe('RolesPage matrix', () => {
 
     await openPage()
 
-    const table = screen.getByRole('table', { name: 'Role access matrix' })
-    expect(within(table).getByRole('columnheader', { name: /Staff/ })).toHaveTextContent('3 users')
-    expect(within(table).getByRole('columnheader', { name: /Owner/ })).toHaveTextContent('1 user')
-    expect(within(table).getByRole('columnheader', { name: /Owner/ })).not.toHaveTextContent('1 users')
+    expect(roleHeader('Staff')).toHaveTextContent('3 users')
+    expect(roleHeader('Owner')).toHaveTextContent('1 user')
+    expect(roleHeader('Owner')).not.toHaveTextContent('1 users')
   })
 
-  it('shows the SuperAdmin column checked, disabled and marked Locked in text', async () => {
+  it('shows the SuperAdmin row checked, disabled and marked Locked in text', async () => {
     const user = userEvent.setup()
     const api = mockApi(rolesServer().routes)
     await openPage()
@@ -120,7 +127,7 @@ describe('RolesPage matrix', () => {
       expect(box('SuperAdmin', module)).toBeChecked()
       expect(box('SuperAdmin', module)).toBeDisabled()
     }
-    expect(within(screen.getByRole('columnheader', { name: /SuperAdmin/ })).getByText('Locked')).toBeVisible()
+    expect(within(roleHeader('SuperAdmin')).getByText('Locked')).toBeVisible()
     expect(screen.getAllByText('Locked')).toHaveLength(1)
 
     await user.click(box('SuperAdmin', 'Roles'))
@@ -149,7 +156,7 @@ describe('RolesPage matrix', () => {
     const user = userEvent.setup()
     mockApi(rolesServer().routes)
     await openPage()
-    const staffHeader = () => screen.getByRole('columnheader', { name: /Staff/ })
+    const staffHeader = () => roleHeader('Staff')
 
     expect(screen.queryByText('Changed')).not.toBeInTheDocument()
     expect(screen.queryByText('Modified')).not.toBeInTheDocument()
@@ -159,7 +166,7 @@ describe('RolesPage matrix', () => {
 
     expect(screen.getAllByText('Changed')).toHaveLength(2)
     expect(within(staffHeader()).getByText('Modified')).toBeInTheDocument()
-    expect(within(screen.getByRole('columnheader', { name: /Owner/ })).queryByText('Modified')).not.toBeInTheDocument()
+    expect(within(roleHeader('Owner')).queryByText('Modified')).not.toBeInTheDocument()
 
     await user.click(box('Staff', 'Users'))
     await user.click(box('Staff', 'Products'))
@@ -441,13 +448,26 @@ describe('RolesPage SuperAdmin-only modules', () => {
         await user.click(box(role, module))
         expect(box(role, module)).not.toBeChecked()
       }
-    expect(within(table).getAllByText('SuperAdmin only')).toHaveLength(6) // 2 modules x 3 roles
+    // The cue is said once, in the column header, not in every cell.
+    expect(within(table).getAllByText('SuperAdmin only')).toHaveLength(2)
+    expect(box('Staff', 'Roles')).toHaveAttribute('title', 'SuperAdmin only')
     expect(save()).toBeDisabled()
     expect(api.callsTo(SAVE)).toHaveLength(0)
-    // The other four modules stay editable, and the SuperAdmin column is locked rather than "SuperAdmin only".
+    // The other four modules stay editable, and the SuperAdmin row is locked rather than "SuperAdmin only".
     expect(box('Staff', 'Users')).toBeEnabled()
     expect(box('SuperAdmin', 'Roles')).toBeDisabled()
     expect(box('SuperAdmin', 'Roles')).toBeChecked()
+  })
+
+  it('shows "SuperAdmin only" in the System Config and Roles column headers and in no other', async () => {
+    mockApi(rolesServer().routes)
+    await openPage()
+    const table = screen.getByRole('table', { name: 'Role access matrix' })
+
+    for (const module of ['System Config', 'Roles'])
+      expect(within(table).getByRole('columnheader', { name: new RegExp(`^${module}`) })).toHaveTextContent('SuperAdmin only')
+    for (const module of ['Dashboard', 'Products', 'Inquiries', 'Reports', 'Users'])
+      expect(within(table).getByRole('columnheader', { name: new RegExp(`^${module}`) })).not.toHaveTextContent('SuperAdmin only')
   })
 
   it('does the same in the cards, with the cue next to each reserved checkbox', async () => {
@@ -621,7 +641,7 @@ describe('RolesPage access', () => {
 const CREATE = 'POST /api/admin/roles'
 
 describe('RolesPage add role', () => {
-  it('adds a role and shows it as a new column with nothing ticked', async () => {
+  it('adds a role and shows it as a new row with nothing ticked', async () => {
     const server = rolesServer()
     mockApi({
       ...server.routes,
@@ -643,6 +663,7 @@ describe('RolesPage add role', () => {
     expect(box('Cashier', 'Products')).not.toBeChecked()
     expect(box('Cashier', 'Products')).toBeEnabled()
     expect(box('Cashier', 'System Config')).toBeDisabled() // reserved, like every non-SuperAdmin role
+    expect(roleHeader('Cashier')).toHaveTextContent('0 users')
   })
 
   it('shows the name error under the field and keeps the dialog open', async () => {
