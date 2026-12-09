@@ -69,6 +69,48 @@ internal sealed class FakeIdentityService : IIdentityService
 
     public Task<IReadOnlyDictionary<string, int>> CountUsersByRoleAsync() =>
         Task.FromResult<IReadOnlyDictionary<string, int>>(Users.SelectMany(u => u.Account.Roles).GroupBy(r => r).ToDictionary(g => g.Key, g => g.Count()));
+
+    /// <summary>Every role name in the store; starts with the built-in four.</summary>
+    public List<string> RoleNames { get; } = [.. Roles.BuiltIn];
+
+    /// <summary>The roles whose members had their sessions ended, in call order.</summary>
+    public List<string> SessionsEnded { get; } = [];
+
+    public Task<IReadOnlyList<string>> ListRoleNamesAsync() => Task.FromResult<IReadOnlyList<string>>(RoleNames.ToList());
+
+    public Task<RoleWrite> CreateRoleAsync(string name)
+    {
+        if (RoleNames.Any(r => string.Equals(r, name, StringComparison.OrdinalIgnoreCase))) return Task.FromResult(RoleWrite.NameTaken);
+        RoleNames.Add(name);
+        return Task.FromResult(RoleWrite.Done);
+    }
+
+    public Task<RoleWrite> RenameRoleAsync(string name, string newName)
+    {
+        var index = RoleNames.FindIndex(r => string.Equals(r, name, StringComparison.OrdinalIgnoreCase));
+        if (index < 0) return Task.FromResult(RoleWrite.NotFound);
+        if (RoleNames.Where((r, i) => i != index).Any(r => string.Equals(r, newName, StringComparison.OrdinalIgnoreCase)))
+            return Task.FromResult(RoleWrite.NameTaken);
+
+        var old = RoleNames[index];
+        RoleNames[index] = newName;
+        for (var i = 0; i < Users.Count; i++)
+            if (Users[i].Account.Roles.Contains(old))
+                Users[i] = (Users[i].Account with { Roles = Users[i].Account.Roles.Select(r => r == old ? newName : r).ToArray() }, Users[i].Password);
+        return Task.FromResult(RoleWrite.Done);
+    }
+
+    public Task<RoleWrite> DeleteRoleAsync(string name)
+    {
+        var removed = RoleNames.RemoveAll(r => string.Equals(r, name, StringComparison.OrdinalIgnoreCase));
+        return Task.FromResult(removed > 0 ? RoleWrite.Done : RoleWrite.NotFound);
+    }
+
+    public Task<int> EndSessionsInRoleAsync(string name)
+    {
+        SessionsEnded.Add(name);
+        return Task.FromResult(Users.Count(u => u.Account.Roles.Contains(name)));
+    }
 }
 
 internal sealed class FakeTokenService : ITokenService

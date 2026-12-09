@@ -21,6 +21,16 @@ public sealed record CreateUserOutcome(UserAccount? User, IReadOnlyList<Identity
     public bool Succeeded => User is not null;
 }
 
+/// <summary>The outcome of a role write in the identity store.</summary>
+public enum RoleWrite
+{
+    Done,
+    NotFound,
+
+    /// <summary>Another role already has that name (ignoring case).</summary>
+    NameTaken,
+}
+
 /// <summary>The user and role store (ASP.NET Core Identity in Infrastructure).</summary>
 public interface IIdentityService
 {
@@ -69,4 +79,22 @@ public interface IIdentityService
 
     /// <summary>How many accounts hold each role, by role name (roles nobody holds are absent).</summary>
     Task<IReadOnlyDictionary<string, int>> CountUsersByRoleAsync();
+
+    /// <summary>Every stored role name (built-in and custom), in no particular order.</summary>
+    Task<IReadOnlyList<string>> ListRoleNamesAsync();
+
+    /// <summary>Creates a role: <see cref="RoleWrite.Done"/>, or <see cref="RoleWrite.NameTaken"/> when the name exists ignoring case.</summary>
+    Task<RoleWrite> CreateRoleAsync(string name);
+
+    /// <summary>
+    /// Renames the role <paramref name="name"/> (matched ignoring case). Its members keep it under the new name. A change of
+    /// case only is allowed. It does not touch the role's grants or the members' sessions: the caller does both.
+    /// </summary>
+    Task<RoleWrite> RenameRoleAsync(string name, string newName);
+
+    /// <summary>Deletes the role (matched ignoring case). The caller has already checked that nobody holds it.</summary>
+    Task<RoleWrite> DeleteRoleAsync(string name);
+
+    /// <summary>Changes the security stamp of every account holding the role, which ends their current sign-ins. Returns how many.</summary>
+    Task<int> EndSessionsInRoleAsync(string name);
 }

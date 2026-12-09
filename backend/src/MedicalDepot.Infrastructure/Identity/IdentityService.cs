@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 namespace MedicalDepot.Infrastructure.Identity;
 
 /// <summary>The user and role store, backed by ASP.NET Core Identity.</summary>
-public sealed class IdentityService(UserManager<AppUser> users, AppDbContext db) : IIdentityService
+public sealed class IdentityService(UserManager<AppUser> users, RoleManager<IdentityRole> roles, AppDbContext db) : IIdentityService
 {
     /// <summary>Wrong passwords in a row that lock an account.</summary>
     public const int MaxFailedAttempts = 3;
@@ -143,4 +143,38 @@ public sealed class IdentityService(UserManager<AppUser> users, AppDbContext db)
             .GroupBy(name => name)
             .Select(g => new { Name = g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.Name!, x => x.Count);
+
+    public async Task<IReadOnlyList<string>> ListRoleNamesAsync() =>
+        await roles.Roles.AsNoTracking().Select(r => r.Name!).ToListAsync();
+
+    public async Task<RoleWrite> CreateRoleAsync(string name) =>
+        (await roles.CreateAsync(new IdentityRole(name))).Succeeded ? RoleWrite.Done : RoleWrite.NameTaken;
+
+    public async Task<RoleWrite> RenameRoleAsync(string name, string newName)
+    {
+        var role = await roles.FindByNameAsync(name);
+        if (role is null) return RoleWrite.NotFound;
+
+        role.Name = newName;
+        // The role validator refuses a name another role holds; renaming a role to its own name in another case is fine.
+        return (await roles.UpdateAsync(role)).Succeeded ? RoleWrite.Done : RoleWrite.NameTaken;
+    }
+
+    public async Task<RoleWrite> DeleteRoleAsync(string name)
+    {
+        var role = await roles.FindByNameAsync(name);
+        if (role is null) return RoleWrite.NotFound;
+
+        var result = await roles.DeleteAsync(role);
+        if (!result.Succeeded)
+            throw new InvalidOperationException("Could not delete the role: " + string.Join("; ", result.Errors.Select(e => e.Description)));
+        return RoleWrite.Done;
+    }
+
+    public async Task<int> EndSessionsInRoleAsync(string name)
+    {
+        var members = await users.GetUsersInRoleAsync(name);
+        foreach (var member in members) await users.UpdateSecurityStampAsync(member);
+        return members.Count;
+    }
 }
