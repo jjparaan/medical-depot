@@ -22,6 +22,7 @@ const SLICES = {
   inquiries: [],
   'inquiry-cart': [],
   products: [],
+  reports: ['auth'],
   roles: ['auth'],
   settings: [],
   users: ['auth'],

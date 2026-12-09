@@ -325,3 +325,38 @@ input[type='checkbox']:disabled { opacity: 0.55; cursor: not-allowed; }
   .admin-sidebar { position: sticky; top: var(--admin-topbar-height); flex: none; width: var(--admin-sidebar-width); height: calc(100vh - var(--admin-topbar-height)); height: calc(100dvh - var(--admin-topbar-height)); overflow-y: auto; }
   .admin-content { flex: 1 1 0; }
 }
+
+/* ---- reports: range picker, report tables (cards on phones), volume bars ---- */
+.report h2 { margin: 0; }
+.range-picker { gap: 0.5rem; }
+.report-table { width: 100%; border-collapse: collapse; background: var(--color-surface); border: 1px solid var(--color-border); }
+.report-table th, .report-table td { padding: 0.5rem 0.75rem; text-align: left; vertical-align: middle; border-bottom: 1px solid var(--color-border); }
+.report-table thead th { font-size: 0.875rem; color: var(--color-muted); background: #eef2f4; }
+.report-table tbody th { font-weight: 600; overflow-wrap: anywhere; }
+.report-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.change { white-space: nowrap; }
+.change--up { color: var(--color-success-text); }
+.change--down { color: var(--color-danger); }
+
+/* Phones: each row becomes a card with a label above each value (same pattern as the users and settings tables). */
+@media (max-width: 719px) {
+  .report-table, .report-table tbody, .report-table tr, .report-table th, .report-table td { display: block; width: 100%; }
+  .report-table { border: 0; background: transparent; }
+  .report-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .report-table tbody tr { margin-bottom: 0.75rem; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius); overflow: hidden; }
+  .report-table th, .report-table td { border-bottom: 0; }
+  .report-table td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 0.25rem; font-size: 0.875rem; font-weight: 600; color: var(--color-muted); }
+  .report-table .num { text-align: left; }
+}
+
+/* Inquiry volume: one row per bucket, a label, a bar and the count. The bar is decoration; the row carries the label for screen readers. */
+.vol-scroll { max-height: 28rem; overflow-y: auto; }
+.vol-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.25rem; }
+.vol-row { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr) 2.5rem; align-items: center; gap: 0.5rem; min-height: 28px; }
+.vol-label { color: var(--color-muted); font-size: 0.875rem; white-space: nowrap; }
+.vol-track { height: 14px; border-radius: 4px; background: #eef2f4; overflow: hidden; }
+.vol-bar { display: block; height: 100%; border-radius: 4px; background: var(--color-primary); }
+.vol-count { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.weekday-table { width: 100%; max-width: 32rem; border-collapse: collapse; }
+.weekday-table th, .weekday-table td { padding: 0.375rem 0.25rem; text-align: center; border-bottom: 1px solid var(--color-border); }
+.weekday-table thead th { font-size: 0.875rem; color: var(--color-muted); }

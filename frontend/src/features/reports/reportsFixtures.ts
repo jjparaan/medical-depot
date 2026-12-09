@@ -1,0 +1,73 @@
+import type { MockRequest } from '@/shared/test/mockApi'
+import type { DemandStockRow, InquiryVolume, OpenInquiries, ReportOptions, TopInquiredRow } from './types'
+
+export const ROUTES = {
+  options: 'GET /api/admin/reports/options',
+  top: 'GET /api/admin/reports/top-inquired',
+  demand: 'GET /api/admin/reports/demand-vs-stock',
+  volume: 'GET /api/admin/reports/inquiry-volume',
+  open: 'GET /api/admin/reports/open-inquiries',
+} as const
+
+export const reportOptions = (overrides: Partial<ReportOptions> = {}): ReportOptions => ({
+  rangeDays: [7, 30, 90],
+  defaultDays: 30,
+  ...overrides,
+})
+
+export const topRows = (): TopInquiredRow[] => [
+  { productId: 'p1', name: 'Paracetamol 500mg', inquiries: 12, units: 30, previousInquiries: 8 },
+  { productId: 'p2', name: 'Digital Thermometer', inquiries: 9, units: 11, previousInquiries: 12 },
+  { productId: 'p3', name: 'Blood Pressure Monitor', inquiries: 4, units: 4, previousInquiries: 0 },
+  { productId: 'p4', name: 'Face Masks (50 pcs)', inquiries: 3, units: 9, previousInquiries: 3 },
+]
+
+export const demandRows = (): DemandStockRow[] => [
+  { productId: 'p3', sku: 'BPM-1', name: 'Blood Pressure Monitor', stockOnHand: 0, reorderLevel: 3, status: 'Out', inquiries: 4, units: 4 },
+  { productId: 'p1', sku: 'PARA-500', name: 'Paracetamol 500mg', stockOnHand: 4, reorderLevel: 10, status: 'Low', inquiries: 12, units: 30 },
+]
+
+/** Daily buckets: 7 Dec 2, 8 Dec 0, 9 Dec 5 (Monday first in the weekday counts). */
+export const volumeData = (): InquiryVolume => ({
+  total: 7,
+  granularity: 'Day',
+  buckets: [
+    { start: '2026-12-07', count: 2 },
+    { start: '2026-12-08', count: 0 },
+    { start: '2026-12-09', count: 5 },
+  ],
+  weekdays: [2, 0, 5, 0, 0, 0, 0],
+})
+
+export const weeklyVolumeData = (): InquiryVolume => ({
+  total: 4,
+  granularity: 'Week',
+  buckets: [
+    { start: '2026-11-30', count: 1 },
+    { start: '2026-12-07', count: 3 },
+  ],
+  weekdays: [1, 1, 1, 1, 0, 0, 0],
+})
+
+export const openReport = (): OpenInquiries => ({
+  under1Day: 3,
+  oneToThreeDays: 2,
+  threeToSevenDays: 1,
+  sevenDaysOrMore: 1,
+  oldest: [
+    { id: 'i1', customerName: 'Ana Reyes', status: 'Contacted', createdAt: '2026-11-20T02:00:00Z', ageHours: 480, itemCount: 2 },
+    { id: 'i2', customerName: 'Ben Cruz', status: 'New', createdAt: '2026-12-05T02:00:00Z', ageHours: 100, itemCount: 1 },
+  ],
+})
+
+type Handler = (request: MockRequest) => unknown
+
+/** Routes for every report endpoint; pass overrides to change or fail one. */
+export const reportsServer = (overrides: Record<string, Handler> = {}): Record<string, Handler> => ({
+  [ROUTES.options]: () => reportOptions(),
+  [ROUTES.top]: () => topRows(),
+  [ROUTES.demand]: () => demandRows(),
+  [ROUTES.volume]: () => volumeData(),
+  [ROUTES.open]: () => openReport(),
+  ...overrides,
+})
