@@ -93,8 +93,10 @@ public class RolesTests(ApiFactory factory) : IClassFixture<ApiFactory>
             ["Dashboard", "Products", "Inquiries", "Reports", "Users", "System Config", "Roles"],
             response.Permissions.Select(p => p.Label));
         Assert.All(response.Permissions, p => Assert.False(string.IsNullOrWhiteSpace(p.Description)));
-        Assert.Equal([Roles.SuperAdmin, Roles.Owner, Roles.Staff, Roles.Investor], response.Roles.Select(r => r.Name));
-        Assert.Equal([true, false, false, false], response.Roles.Select(r => r.Locked));
+        // The class shares one database, so custom roles made by other tests may follow the four built-in ones.
+        Assert.Equal([Roles.SuperAdmin, Roles.Owner, Roles.Staff, Roles.Investor], response.Roles.Take(4).Select(r => r.Name));
+        Assert.Equal([true, false, false, false], response.Roles.Take(4).Select(r => r.Locked));
+        Assert.Equal([true, true, true, true], response.Roles.Take(4).Select(r => r.BuiltIn));
         Assert.Equal(RolesApi.AllKeys, RolesApi.Of(response, Roles.SuperAdmin));
         Assert.Equal(OwnerDefaults, RolesApi.Of(response, Roles.Owner));
         Assert.Equal(StaffDefaults, RolesApi.Of(response, Roles.Staff));
@@ -190,6 +192,68 @@ public class RolesTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var response = await RolesApi.PutAsync(superAdmin, RolesApi.Item(" staff ", "products", "inquiries"));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    // ---- custom roles ----
+
+    [Fact]
+    public async Task Custom_roles_are_listed_after_the_built_in_ones_by_name_and_their_modules_can_be_saved()
+    {
+        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
+        var suffix = Guid.NewGuid().ToString("N")[..6];
+        var zed = await factory.CreateCustomRoleAsync("Zed" + suffix);
+        var abe = await factory.CreateCustomRoleAsync("abe" + suffix);
+
+        var listed = await RolesApi.GetAsync(superAdmin);
+
+        var names = listed.Roles.Select(r => r.Name).ToList();
+        Assert.Equal([Roles.SuperAdmin, Roles.Owner, Roles.Staff, Roles.Investor], names.Take(4));
+        Assert.True(names.IndexOf(abe) > 3 && names.IndexOf(abe) < names.IndexOf(zed)); // by name, ignoring case
+        var custom = listed.Roles.Single(r => r.Name == zed);
+        Assert.False(custom.BuiltIn);
+        Assert.False(custom.Locked);
+        Assert.Empty(custom.Permissions);
+        Assert.Equal(0, custom.UserCount);
+
+        var saved = await RolesApi.PutAsync(superAdmin, RolesApi.Item(zed, "products", "reports"));
+
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        Assert.Equal(["products", "reports"], RolesApi.Of(await saved.ReadAsAsync<RolesResponse>(), zed));
+        Assert.Equal(["products", "reports"], RolesApi.Of(await RolesApi.GetAsync(superAdmin), zed));
+    }
+
+    [Fact]
+    public async Task A_custom_role_cannot_hold_the_superadmin_only_modules()
+    {
+        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
+        var custom = await factory.CreateCustomRoleAsync();
+
+        var errors = await SettingsApi.ErrorsAsync(await RolesApi.PutAsync(superAdmin, RolesApi.Item(custom, "products", "roles")));
+
+        Assert.Equal([ReservedMessage], errors["roles[0].permissions"]);
+    }
+
+    [Fact]
+    public async Task Saving_an_unknown_role_is_still_refused()
+    {
+        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
+
+        var errors = await SettingsApi.ErrorsAsync(await RolesApi.PutAsync(superAdmin, RolesApi.Item("NoSuchRole", "products")));
+
+        Assert.Equal(["Role not found."], errors["roles[0].name"]);
+    }
+
+    [Fact]
+    public async Task A_custom_role_with_grants_gives_its_members_access_at_once()
+    {
+        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
+        var custom = await factory.CreateCustomRoleAsync();
+        var member = await factory.ClientAsync(custom);
+        Assert.Equal(HttpStatusCode.Forbidden, (await member.GetAsync("/api/admin/products")).StatusCode);
+
+        await RolesApi.SetAsync(superAdmin, custom, "products");
+
+        Assert.Equal(HttpStatusCode.OK, (await member.GetAsync("/api/admin/products")).StatusCode);
     }
 
     // ---- live effect ----

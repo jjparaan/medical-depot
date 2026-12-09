@@ -12,7 +12,7 @@ public record UpdateRolesRequest(List<UpdateRoleItem?>? Roles);
 
 /// <summary>
 /// Replaces the modules of one or more roles: all of them are saved, or none. SuperAdmin cannot be changed, and no other
-/// role may hold a SuperAdmin-only module. There is deliberately no way to create or delete a role.
+/// role may hold a SuperAdmin-only module. Roles are created, renamed and deleted by CreateRole, RenameRole and DeleteRole.
 /// </summary>
 public sealed class UpdateRoleMatrix(
     IAppDbContext db, IIdentityService identity, IPermissionStore permissionStore, ILogger<UpdateRoleMatrix> logger)
@@ -28,6 +28,7 @@ public sealed class UpdateRoleMatrix(
             return errors.Add("roles", "Provide at least one role to update.");
 
         // Validate every item first so one bad entry saves nothing. Errors are keyed by the index in the request array.
+        var stored = await identity.ListRoleNamesAsync();
         var wanted = new Dictionary<string, HashSet<string>>();
         for (var index = 0; index < items.Count; index++)
         {
@@ -39,7 +40,7 @@ public sealed class UpdateRoleMatrix(
                 errors.Add($"{key}.name", "Role name is required.");
                 continue;
             }
-            var role = Roles.BuiltIn.FirstOrDefault(r => string.Equals(r, name, StringComparison.OrdinalIgnoreCase));
+            var role = stored.FirstOrDefault(r => string.Equals(r, name, StringComparison.OrdinalIgnoreCase));
             if (role is null)
             {
                 errors.Add($"{key}.name", "Role not found.");

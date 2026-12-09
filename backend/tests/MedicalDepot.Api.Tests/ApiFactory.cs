@@ -1,6 +1,7 @@
 using System.Net.Http.Headers;
 using MedicalDepot.Application.Auth;
 using MedicalDepot.Domain.Auth;
+using MedicalDepot.Infrastructure.Caching;
 using MedicalDepot.Infrastructure.Identity;
 using MedicalDepot.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Builder;
@@ -113,6 +114,28 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             throw new InvalidOperationException(string.Join("; ", created.Errors.Select(e => e.Description)));
         await users.AddToRoleAsync(user, role);
         return username;
+    }
+
+    /// <summary>
+    /// Arranges a custom role directly in the database, with the given grants, and refreshes the permission cache.
+    /// Returns its name (a unique one unless <paramref name="name"/> is given).
+    /// </summary>
+    public async Task<string> CreateCustomRoleAsync(string? name = null, params string[] permissions)
+    {
+        _ = Server;
+        name ??= "Role" + Guid.NewGuid().ToString("N")[..8];
+        using var scope = Services.CreateScope();
+        var roles = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
+        var created = await roles.CreateAsync(new IdentityRole(name));
+        if (!created.Succeeded)
+            throw new InvalidOperationException(string.Join("; ", created.Errors.Select(e => e.Description)));
+
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        foreach (var permission in permissions)
+            db.RolePermissions.Add(new RolePermission { RoleName = name, Permission = permission });
+        await db.SaveChangesAsync();
+        await Services.GetRequiredService<PermissionCache>().RefreshAsync(db);
+        return name;
     }
 
     /// <summary>
