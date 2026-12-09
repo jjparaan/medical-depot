@@ -10,6 +10,7 @@ public class ReportsAccessTests(ApiFactory factory) : IClassFixture<ApiFactory>
     public static TheoryData<string> Urls =>
     [
         "/api/admin/reports/options",
+        "/api/admin/reports/top-inquired?range=7",
     ];
 
     [Theory]

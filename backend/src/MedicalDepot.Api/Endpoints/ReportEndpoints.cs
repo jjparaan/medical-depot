@@ -10,8 +10,12 @@ public static class ReportEndpoints
     {
         var group = app.MapGroup("/api/admin/reports").RequirePermission(Permissions.Reports);
         group.MapGet("/options", Options);
+        group.MapGet("/top-inquired", TopInquired);
         return app;
     }
 
     private static IResult Options(GetReportOptions getReportOptions) => getReportOptions.Execute().ToOk();
+
+    private static async Task<IResult> TopInquired(GetTopInquired getTopInquired, string? range) =>
+        (await getTopInquired.ExecuteAsync(range)).ToOk();
 }
