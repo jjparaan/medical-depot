@@ -22,6 +22,8 @@ frontend/src/
     inquiries/              staff inbox: InquiriesPage, api, types
     products/               staff products: ProductsPage, ProductFormPage, StockPanel, api, types (+ categories, stock)
     dashboard/              DashboardPage, api, types
+    reports/                ReportsPage, RangeSelector, one component per report (TopInquiredReport, DemandVsStockReport,
+                            InquiryVolumeReport, OpenInquiriesReport), csv.ts (Export CSV), api, types
     users/                  UsersPage, api, types
     settings/               SystemConfigPage, api, types
     roles/                  RolesPage, api, types
@@ -57,7 +59,7 @@ Why:
 - **No hidden coupling.** A slice's `index.ts` is the contract. Anything not exported there can be refactored freely; anything
   exported is a deliberate dependency. Deep imports would turn every file into public API.
 - **No cycles.** `SLICES` is an explicit allow-list of slice-to-slice dependencies (today: `catalog` -> `inquiry-cart`;
-  `dashboard`, `roles`, `users` -> `auth`). A new edge is a visible one-line change in review, and a cycle cannot appear
+  `dashboard`, `reports`, `roles`, `users` -> `auth`). A new edge is a visible one-line change in review, and a cycle cannot appear
   by accident. When two slices would need each other, move the tiny shared piece to `shared/` or give one slice its own
   structural type (the cart declares `CartProduct` instead of importing the catalog's `CatalogProduct`, which would have made
   `catalog` <-> `inquiry-cart` a cycle).

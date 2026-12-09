@@ -1,6 +1,6 @@
 # Medical Depot
 
-Mobile-first web app for a pharmacy and medical-equipment business: a public catalogue with inquiries for consumers, and permission-based tools (products, stock, inquiries, dashboard, users, system settings, roles) for staff, the owner, investors and a superadmin.
+Mobile-first web app for a pharmacy and medical-equipment business: a public catalogue with inquiries for consumers, and permission-based tools (products, stock, inquiries, dashboard, reports, users, system settings, roles) for staff, the owner, investors and a superadmin.
 
 - Design: `docs/superpowers/specs/2026-12-04-medical-depot-design.md`
 - Phase 1 plan: `docs/superpowers/plans/2026-12-04-phase1-foundation-catalog-inventory.md`
@@ -78,6 +78,7 @@ A **SuperAdmin-only** page by default (`/admin/system-config`, permission `syste
 | `admin_products_page_size` | 20 | whole number 1-100 | Products per page in the admin Products list when the client does not ask for a size |
 | `stock_history_rows` | 200 | whole number 1-1000 | Recent stock movements shown per product |
 | `product_max_retail_price` | 10000000 | number 1-1,000,000,000 | Highest retail **and** cost price (PHP) accepted when saving a product |
+| `report_range_days` | `7,30,90` | 1 to 6 whole numbers of days (1 to 3,650), separated by commas | Day ranges offered on the Reports page; All time is always offered. Saved sorted and without duplicates (`90, 7,30,30` becomes `7,30,90`). |
 
 **Naming.** Setting names are lowercase snake_case grouped by an area prefix (`shop_`, `admin_`, `inquiry_`, ...). A new name is trimmed and lower-cased by the server (so `Shop_Foo` is stored as `shop_foo`), then must match `^[a-z][a-z0-9_]*$` and be at most 100 characters; names are unique regardless of case.
 
@@ -94,25 +95,26 @@ Notes:
 
 ## Roles & access (RBAC)
 
-Access is granted by **permissions**, and a permission is a **module**: it opens the module's screens and its API (read and write). Roles hold permissions; a user holds the permissions of all their roles. **System Config and Roles are reserved for SuperAdmin**: no other role can hold them, so the editable matrix covers dashboard, products, inquiries and users only.
+Access is granted by **permissions**, and a permission is a **module**: it opens the module's screens and its API (read and write). Roles hold permissions; a user holds the permissions of all their roles. **System Config and Roles are reserved for SuperAdmin**: no other role can hold them, so the editable matrix covers dashboard, products, inquiries, reports and users only.
 
 | Permission | Module | Covers |
 |---|---|---|
 | `dashboard` | Dashboard | `/admin/dashboard`, `GET /api/admin/dashboard/summary` |
 | `products` | Products | Products, categories and stock movements (`/api/admin/products`, `/api/admin/categories`, stock movements) |
 | `inquiries` | Inquiries | `/api/admin/inquiries` |
+| `reports` | Reports | `/admin/reports`, `GET /api/admin/reports/*` |
 | `users` | Users | `/api/admin/users` |
 | `system_config` | System Config | `/api/admin/settings` |
 | `roles` | Roles | `/api/admin/roles` |
 
 **Default grants** (what the migration installs):
 
-| Role | dashboard | products | inquiries | users | system_config | roles |
-|---|:-:|:-:|:-:|:-:|:-:|:-:|
-| SuperAdmin | yes | yes | yes | yes | yes | yes |
-| Owner | yes | yes | yes | yes | | |
-| Staff | | yes | yes | | | |
-| Investor | yes | | | | | |
+| Role | dashboard | products | inquiries | reports | users | system_config | roles |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| SuperAdmin | yes | yes | yes | yes | yes | yes | yes |
+| Owner | yes | yes | yes | yes | yes | | |
+| Staff | | yes | yes | | | | |
+| Investor | yes | | | yes | | | |
 
 - **SuperAdmin is computed and locked.** It is granted every registered permission in code and has no stored rows, so a permission added in a future release reaches it automatically and nobody can lock the superadmin out. It cannot be edited on the Roles page or through `PUT /api/admin/roles`.
 - **The Roles page** (`/admin/roles`, needs `roles`, so only the superadmin) shows an access matrix (modules down the side, one column per role; one card per role below 720 px). Tick or untick modules (the System Config and Roles cells of the other roles are disabled, unticked and marked "SuperAdmin only"), then **Save** (only changed roles are sent, atomically; **Discard** drops the edits). A role can be emptied: it then has no access and its users see "Your role has no access to any module yet."
@@ -135,8 +137,27 @@ Anyone with the **Users** module (the Owner by default) can, from **Admin > User
 - **Upgrading.** This version adds the `AddUserIsActive` migration (an `IsActive` column, true for every existing account). Apply it before the API starts (`Database__MigrateOnStartup=true` or `dotnet ef database update --project backend/src/MedicalDepot.Infrastructure --startup-project backend/src/MedicalDepot.Api`). **Everyone is signed out once** because tokens issued before this version carry no security stamp.
 - **API.** `PUT /api/admin/users/{id}` takes `{ fullName, role, isActive }` and returns the account; `POST /api/admin/users/{id}/password` takes `{ newPassword }` and returns 204; `POST /api/admin/users/{id}/unlock` (SuperAdmin only) returns the account. 403 means "not manageable" (the reason is the problem title), 404 an unknown id or an invisible SuperAdmin.
 
+## Reports
+
+Owner, Investor and SuperAdmin hold the **Reports** module by default (Staff does not); the Roles page can change that. Everything is read-only and computed from the existing inquiries, products and stock, so there are no new tables. An inquiry is interest, not a sale: every figure is **demand, not revenue**.
+
+A period selector at the top (the day ranges in the `report_range_days` setting, plus All time) applies to the first three reports. Dates and weeks (Monday start) are **Philippine time (UTC+08:00)**.
+
+| Report | What it shows |
+| --- | --- |
+| Most inquired products | The 20 products on the most inquiries (an inquiry counts once however many lines it has for the product; Closed inquiries count). Also units, and how the count compares with the previous period of the same length ("up from 8", "down from 12", "new"; no comparison for All time). |
+| Demand vs stock | Up to 50 products customers inquired about that are out of stock (stock 0 or below) or low (at or below the reorder level): the restocking list. Out of stock first. |
+| Inquiry volume | Inquiries per day (periods up to 31 days) or per week (longer periods and All time) and totals per weekday. The first bar can cover only part of a day or week. |
+| Open inquiries by age | New and Contacted inquiries waiting under 1 day, 1 to 3, 3 to 7 and 7 or more days, and the 10 oldest. Not affected by the period selector. |
+
+Each report has **Export CSV**, built in the browser from what is on screen. Text cells that begin with `=`, `+`, `-` or `@` are prefixed with `'` so a spreadsheet cannot run a product or customer name as a formula.
+
+The API takes any `range` from `1` to `3650` days or `all` (not only the configured ones), so editing the setting never breaks a Reports page that is already open. `GET /api/admin/reports/options` returns the configured ranges and the one selected first (the configured value closest to 30 days).
+
+**Upgrading:** one migration (`AddReportsPermission`) gives Owner and Investor the new permission, once; the `report_range_days` setting is created at startup. Run the API as usual (migrations apply on startup in development), or `dotnet ef database update` for another database.
+
 ## Layout
 
 Back end (Clean Architecture, `backend/src`): `MedicalDepot.Domain` (entities, registries, no dependencies) ← `MedicalDepot.Application` (use cases per feature + ports) ← `MedicalDepot.Infrastructure` (EF Core/PostgreSQL, Identity, JWT, caches, seeders, migrations) and `MedicalDepot.Api` (thin minimal-API endpoints + composition root). Tests in `backend/tests`: `Api.Tests` (integration), `Application.Tests` (unit), `Architecture.Tests` (dependency rules). See [docs/architecture/backend.md](docs/architecture/backend.md).
 
-Front end (vertical slices, `frontend/src`): `app/` (routes, providers, layouts), `features/<slice>` (auth, catalog, inquiry-cart, inquiries, products, dashboard, users, settings, roles), `shared/` (api client, components, lib, test helpers, styles). See [docs/architecture/frontend.md](docs/architecture/frontend.md).
+Front end (vertical slices, `frontend/src`): `app/` (routes, providers, layouts), `features/<slice>` (auth, catalog, inquiry-cart, inquiries, products, dashboard, reports, users, settings, roles), `shared/` (api client, components, lib, test helpers, styles). See [docs/architecture/frontend.md](docs/architecture/frontend.md).

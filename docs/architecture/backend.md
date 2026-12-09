@@ -37,7 +37,7 @@ Plain C# with no package or project references.
 - `Catalog/`: `Category`, `Product`, `ProductType`
 - `Inventory/`: `StockMovement`, `StockReason` (the stock ledger; stock on hand is the sum of the movements)
 - `Inquiries/`: `Inquiry`, `InquiryItem`, `InquiryStatus`
-- `Settings/`: `SystemSetting`, and `SettingDefinitions` (the built-in settings registry: name, default, type, range, remarks, plus `SettingDefinition.TryNormalize`, which checks a value against its definition)
+- `Settings/`: `SystemSetting`, and `SettingDefinitions` (the built-in settings registry: name, default, type, range, remarks, plus `SettingDefinition.TryNormalize`, which checks a value against its definition; `SettingKind` is `Integer`, `Decimal` or `IntegerList`, the last a comma-separated list of whole numbers such as `report_range_days`, normalised to sorted, distinct values)
 - `Auth/`: `Roles` (the four role names), `Permissions` (the module registry: key, label, description, `SuperAdminOnly`), `RolePermission` (one stored grant)
 - `Common/`: `Slugger`
 
@@ -59,9 +59,15 @@ sees `IResult`, `HttpContext` or any other ASP.NET Core type.
 | `Users/` | `ListUsers`, `CreateUser` |
 | `Settings/` | `ListSettings`, `CreateSetting`, `UpdateSettings` (shared rules in `SettingRules`) |
 | `Rbac/` | `GetRoleMatrix`, `UpdateRoleMatrix` |
+| `Reports/` | `GetReportOptions`, `GetTopInquired`, `GetDemandVsStock`, `GetInquiryVolume`, `GetOpenInquiries` (helpers: `ReportRange`, the period a report covers, and `PhilippineTime`, the UTC+08:00 dates and Monday weeks) |
 
 The request and response records (the JSON contract) sit next to the use case that uses them, e.g. `ProductRequest` and
 `AdminProductDto` in `Catalog/`.
+
+The `Reports/` use cases are read-only: they read inquiries, products and the stock ledger through `IAppDbContext` and
+aggregate in memory, like `GetDashboardSummary`, so they add no tables. Every date is a Philippine date (`PhilippineTime`).
+The API accepts any `range` from 1 to 3650 days or `all` (`ReportRange`), not only the values in the `report_range_days`
+setting, so editing that setting never breaks a page that is already open.
 
 `Common/` holds what every use case shares:
 
@@ -81,7 +87,7 @@ The request and response records (the JSON contract) sit next to the use case th
 | `IIdentityService` | credential check with lockout bookkeeping and unlock, list, create and update users with their roles, password reset, session-stamp check, user counts per role (plain `UserAccount` records, no `AppUser`) | `Identity/IdentityService` |
 | `ITokenService` | issue an access token for a user | `Identity/TokenService` |
 | `IPermissionStore` | `Has` / `For` from the in-memory grants, and the retried refresh after a write | `Caching/PermissionCache` |
-| `ISystemSettings` | typed `GetInt` / `GetDecimal` from the in-memory settings, and a refresh | `Caching/SystemSettingsCache` |
+| `ISystemSettings` | typed `GetInt` / `GetDecimal` / `GetIntList` from the in-memory settings, and a refresh | `Caching/SystemSettingsCache` |
 | `ITextSearch` | case-insensitive "contains" over chosen fields (PostgreSQL `ILIKE` with the wildcards escaped) | `Persistence/PostgresTextSearch` |
 
 The use cases also take `TimeProvider` for the current time, and `CurrentUser` (the caller's id, username, name and roles,
@@ -117,7 +123,9 @@ read from the token by the API) when they need to know who is calling.
 - `Composition/JwtAuthentication.cs`: JWT bearer validation configured from Infrastructure's `JwtOptions`. Together with
   `Program.cs` this is the only Api code allowed to use Infrastructure types.
 - `Endpoints/<Feature>Endpoints.cs`: thin. Each handler binds the request, calls one use case and maps the `Result` to an
-  HTTP response. Route, verb, status codes and JSON are exactly what they were before the refactor.
+  HTTP response. Route, verb, status codes and JSON are exactly what they were before the refactor. `ReportEndpoints`
+  maps `/api/admin/reports/*` (`options`, `top-inquired`, `demand-vs-stock`, `inquiry-volume`, `open-inquiries`) in a group
+  that requires the `reports` permission.
 - `Common/`: API-only helpers: `ResultHttp` (the single `Result` to `IResult` mapping: 400 validation problem, 404, 409 and
   401 problems; `ToOk`, `ToCreated`), `ClaimsPrincipalExtensions.ToCurrentUser`, `PermissionAuthorization` (one policy per
   permission, decided live by `PermissionHandler` through `IPermissionStore`; `RequirePermission`),
