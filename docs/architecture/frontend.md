@@ -26,7 +26,7 @@ frontend/src/
                             InquiryVolumeReport, OpenInquiriesReport), csv.ts (Export CSV), api, types
     users/                  UsersPage, api, types
     settings/               SystemConfigPage, api, types
-    roles/                  RolesPage, RoleNameModal, DeleteRoleModal, api, types
+    roles/                  RolesPage (state, save, dialogs), RoleList, RoleDetail, roleHelpers, RoleNameModal, DeleteRoleModal, api, types
   shared/
     api/                    client.ts (fetch wrapper, ApiError, token store), types.ts (Paged, ProductType)
     components/             Field, Modal, Pagination
