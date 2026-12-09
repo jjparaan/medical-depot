@@ -11,6 +11,7 @@ public static class UserEndpoints
     {
         var group = app.MapGroup("/api/admin/users").RequirePermission(Permissions.Users);
         group.MapGet("/", List);
+        group.MapGet("/roles", AssignableRoles);
         group.MapPost("/", Create);
         group.MapPut("/{id}", Update);
         group.MapPost("/{id}/password", ResetPassword);
@@ -31,6 +32,9 @@ public static class UserEndpoints
         string id, ResetUserPasswordRequest request, ClaimsPrincipal caller, ResetUserPassword resetUserPassword) =>
         (await resetUserPassword.ExecuteAsync(id, request, caller.ToCurrentUser())).ToHttp(_ => Results.NoContent());
 
-    private static async Task<IResult> Create(CreateUserRequest request, CreateUser createUser) =>
-        (await createUser.ExecuteAsync(request)).ToCreated(user => $"/api/admin/users/{user.Id}");
+    private static async Task<IResult> AssignableRoles(ClaimsPrincipal caller, GetAssignableRoles getAssignableRoles) =>
+        (await getAssignableRoles.ExecuteAsync(caller.ToCurrentUser())).ToOk();
+
+    private static async Task<IResult> Create(CreateUserRequest request, ClaimsPrincipal caller, CreateUser createUser) =>
+        (await createUser.ExecuteAsync(request, caller.ToCurrentUser())).ToCreated(user => $"/api/admin/users/{user.Id}");
 }

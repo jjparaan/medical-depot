@@ -20,6 +20,19 @@ public static class UserPolicy
         return permissions.For([role]).All(mine.Contains);
     }
 
+    public const string RoleUnavailableMessage = "That role is not available to you.";
+
+    /// <summary>
+    /// The roles the caller may give to an account: Staff and Investor (every Users-module holder, as always), then each custom
+    /// role within the caller's own access, by name. Owner and SuperAdmin are never assignable through the API.
+    /// </summary>
+    public static string[] AssignableRoles(CurrentUser caller, IEnumerable<string> roleNames, IPermissionStore permissions) =>
+        new[] { Roles.Staff, Roles.Investor }
+            .Concat(roleNames
+                .Where(name => !Roles.IsBuiltIn(name) && WithinAccess(caller, name, permissions))
+                .OrderBy(name => name, StringComparer.OrdinalIgnoreCase))
+            .ToArray();
+
     /// <summary>
     /// Anyone with the Users module manages Staff and Investor accounts, and accounts on a custom role that is within their own
     /// access. Owner accounts are managed by a SuperAdmin only. SuperAdmin accounts are never changed through the API, and

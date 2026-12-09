@@ -78,6 +78,7 @@ public class UserUseCaseTests
 {
     private readonly FakeIdentityService _identity = new();
     private readonly FakePermissionStore _permissions = TestGrants.Defaults();
+    private static readonly CurrentUser Owner = new("owner-id", "owner", "Owner", [Roles.Owner]);
 
     [Fact]
     public async Task Superadmin_accounts_are_hidden_from_everyone_but_a_superadmin()
@@ -99,9 +100,9 @@ public class UserUseCaseTests
     [InlineData(null)]
     public async Task Only_staff_and_investor_accounts_can_be_created(string? role)
     {
-        var result = await new CreateUser(_identity).ExecuteAsync(new CreateUserRequest("new", "New User", "Passw0rd!", role!));
+        var result = await new CreateUser(_identity, _permissions).ExecuteAsync(new CreateUserRequest("new", "New User", "Passw0rd!", role!), Owner);
 
-        Assert.Equal(["Role must be Staff or Investor."], result.Errors.ToDictionary()["role"]);
+        Assert.Equal(["That role is not available to you."],result.Errors.ToDictionary()["role"]);
         Assert.Empty(_identity.Users);
     }
 
@@ -111,7 +112,7 @@ public class UserUseCaseTests
         _identity.NextCreateFailures.Add(new IdentityFailure("PasswordTooShort", "Too short."));
         _identity.NextCreateFailures.Add(new IdentityFailure("DuplicateUserName", "Taken."));
 
-        var result = await new CreateUser(_identity).ExecuteAsync(new CreateUserRequest("new", "New", "x", Roles.Staff));
+        var result = await new CreateUser(_identity, _permissions).ExecuteAsync(new CreateUserRequest("new", "New", "x", Roles.Staff), Owner);
 
         var errors = result.Errors.ToDictionary();
         Assert.Equal(["Too short."], errors["password"]);
@@ -121,7 +122,7 @@ public class UserUseCaseTests
     [Fact]
     public async Task A_created_user_is_returned_trimmed_with_its_one_role()
     {
-        var result = await new CreateUser(_identity).ExecuteAsync(new CreateUserRequest("  ana ", " Ana Lopez ", "Passw0rd!", Roles.Investor));
+        var result = await new CreateUser(_identity, _permissions).ExecuteAsync(new CreateUserRequest("  ana ", " Ana Lopez ", "Passw0rd!", Roles.Investor), Owner);
 
         Assert.Equal(("ana", "Ana Lopez"), (result.Value.Username, result.Value.FullName));
         Assert.Equal([Roles.Investor], result.Value.Roles);

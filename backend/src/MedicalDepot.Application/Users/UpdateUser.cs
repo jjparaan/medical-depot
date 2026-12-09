@@ -7,7 +7,7 @@ namespace MedicalDepot.Application.Users;
 public record UpdateUserRequest(string FullName, string Role, bool IsActive);
 
 /// <summary>
-/// Changes an account's name, role (between Staff and Investor) and whether it can sign in. The account's current sign-ins
+/// Changes an account's name, role (to one the caller may assign) and whether it can sign in. The account's current sign-ins
 /// end when its role or active flag changes. An Owner account keeps its role (only the name and active flag change, and
 /// only a SuperAdmin may do that).
 /// </summary>
@@ -29,9 +29,10 @@ public sealed class UpdateUser(IIdentityService identity, IPermissionStore permi
         {
             if (request.Role != Roles.Owner) errors.Add("role", "The Owner role cannot be changed here.");
         }
-        else if (!new[] { Roles.Staff, Roles.Investor }.Contains(request.Role))
+        else
         {
-            errors.Add("role", "Role must be Staff or Investor.");
+            var assignable = UserPolicy.AssignableRoles(caller, await identity.ListRoleNamesAsync(), permissions);
+            if (!assignable.Contains(request.Role)) errors.Add("role", UserPolicy.RoleUnavailableMessage);
         }
         if (errors.Any) return errors;
 

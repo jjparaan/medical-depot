@@ -56,6 +56,7 @@ public static class DependencyInjection
 
         // Users
         services.AddScoped<ListUsers>();
+        services.AddScoped<GetAssignableRoles>();
         services.AddScoped<CreateUser>();
         services.AddScoped<UpdateUser>();
         services.AddScoped<ResetUserPassword>();
