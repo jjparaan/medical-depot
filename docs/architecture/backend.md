@@ -38,7 +38,7 @@ Plain C# with no package or project references.
 - `Inventory/`: `StockMovement`, `StockReason` (the stock ledger; stock on hand is the sum of the movements)
 - `Inquiries/`: `Inquiry`, `InquiryItem`, `InquiryStatus`
 - `Settings/`: `SystemSetting`, and `SettingDefinitions` (the built-in settings registry: name, default, type, range, remarks, plus `SettingDefinition.TryNormalize`, which checks a value against its definition; `SettingKind` is `Integer`, `Decimal` or `IntegerList`, the last a comma-separated list of whole numbers such as `report_range_days`, normalised to sorted, distinct values)
-- `Auth/`: `Roles` (the four role names), `Permissions` (the module registry: key, label, description, `SuperAdminOnly`), `RolePermission` (one stored grant)
+- `Auth/`: `Roles` (`BuiltIn`, the four built-in role names, and `IsBuiltIn`), `Permissions` (the module registry: key, label, description, `SuperAdminOnly`), `RolePermission` (one stored grant)
 - `Common/`: `Slugger`
 
 `AppUser` is deliberately not here: it derives from Identity's `IdentityUser`, so it lives in Infrastructure.
@@ -56,10 +56,16 @@ sees `IResult`, `HttpContext` or any other ASP.NET Core type.
 | `Inventory/` | `ListStockMovements`, `RecordStockMovement` |
 | `Inquiries/` | `SubmitInquiry`, `ListInquiries`, `UpdateInquiryStatus` |
 | `Dashboard/` | `GetDashboardSummary` |
-| `Users/` | `ListUsers`, `CreateUser` |
+| `Users/` | `ListUsers`, `CreateUser`, `UpdateUser`, `ResetUserPassword`, `UnlockUser`, `GetAssignableRoles` (shared rules in `UserPolicy`) |
 | `Settings/` | `ListSettings`, `CreateSetting`, `UpdateSettings` (shared rules in `SettingRules`) |
-| `Rbac/` | `GetRoleMatrix`, `UpdateRoleMatrix` |
+| `Rbac/` | `GetRoleMatrix`, `UpdateRoleMatrix`, `CreateRole`, `RenameRole`, `DeleteRole` (shared rules in `RoleNameRules` and `RoleMessages`) |
 | `Reports/` | `GetReportOptions`, `GetTopInquired`, `GetDemandVsStock`, `GetInquiryVolume`, `GetOpenInquiries` (helpers: `ReportRange`, the period a report covers, and `PhilippineTime`, the UTC+08:00 dates and Monday weeks) |
+
+`UserPolicy` holds who may manage whom. `UserPolicy.WithinAccess(caller, role, permissions)` is true for a SuperAdmin and otherwise
+only when every module the role holds is a module the caller holds. `UserPolicy.AssignableRoles` (Staff, Investor, then each
+custom role within the caller's access) feeds `GetAssignableRoles` (`GET /api/admin/users/roles`) and is enforced by
+`CreateUser` and `UpdateUser`; `CanManage` applies the same limit to accounts on a custom role ("That account has more
+access than you."), so someone with the Users module cannot hand out or take over more access than their own.
 
 The request and response records (the JSON contract) sit next to the use case that uses them, e.g. `ProductRequest` and
 `AdminProductDto` in `Catalog/`.
@@ -84,7 +90,7 @@ setting, so editing that setting never breaks a page that is already open.
 | Port | What it is for | Implemented in Infrastructure by |
 | --- | --- | --- |
 | `IAppDbContext` | the entity sets, `SaveChangesAsync`, the change tracker, and the stock ledger's `BeginTransactionAsync` + `LockProductAsync` (a row lock; the `SELECT ... FOR UPDATE` SQL stays in Infrastructure) | `Persistence/AppDbContext` |
-| `IIdentityService` | credential check with lockout bookkeeping and unlock, list, create and update users with their roles, password reset, session-stamp check, user counts per role (plain `UserAccount` records, no `AppUser`) | `Identity/IdentityService` |
+| `IIdentityService` | credential check with lockout bookkeeping and unlock, list, create and update users with their roles, password reset, session-stamp check, user counts per role, list, create, rename and delete roles, end the sessions of a role's accounts (plain `UserAccount` records, no `AppUser`) | `Identity/IdentityService` |
 | `ITokenService` | issue an access token for a user | `Identity/TokenService` |
 | `IPermissionStore` | `Has` / `For` from the in-memory grants, and the retried refresh after a write | `Caching/PermissionCache` |
 | `ISystemSettings` | typed `GetInt` / `GetDecimal` / `GetIntList` from the in-memory settings, and a refresh | `Caching/SystemSettingsCache` |
@@ -99,7 +105,7 @@ read from the token by the API) when they need to know who is calling.
 
 - `Persistence/`: `AppDbContext` (the same model, table and column names, indexes, lengths and conversions as before),
   `Migrations/` (all migrations, with their original IDs and SQL), `PostgresTextSearch`.
-- `Identity/`: `AppUser`, `IdentityService`, `IdentitySeeder` (roles and the first Owner and SuperAdmin accounts),
+- `Identity/`: `AppUser`, `IdentityService`, `IdentitySeeder` (the built-in roles and the first Owner and SuperAdmin accounts; custom roles are never touched),
   `TokenService`, `JwtOptions`.
 - `Caching/`: `PermissionCache` (fail-closed, serialised refresh, retried refresh after a write),
   `PermissionCacheRefresher` (reloads every `Rbac:RefreshSeconds`, default 30), `SystemSettingsCache`.
