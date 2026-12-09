@@ -11,6 +11,7 @@ public static class ReportEndpoints
         var group = app.MapGroup("/api/admin/reports").RequirePermission(Permissions.Reports);
         group.MapGet("/options", Options);
         group.MapGet("/top-inquired", TopInquired);
+        group.MapGet("/demand-vs-stock", DemandVsStock);
         return app;
     }
 
@@ -18,4 +19,7 @@ public static class ReportEndpoints
 
     private static async Task<IResult> TopInquired(GetTopInquired getTopInquired, string? range) =>
         (await getTopInquired.ExecuteAsync(range)).ToOk();
+
+    private static async Task<IResult> DemandVsStock(GetDemandVsStock getDemandVsStock, string? range) =>
+        (await getDemandVsStock.ExecuteAsync(range)).ToOk();
 }

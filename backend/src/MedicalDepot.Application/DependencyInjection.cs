@@ -50,6 +50,7 @@ public static class DependencyInjection
         // Reports
         services.AddScoped<GetReportOptions>();
         services.AddScoped<GetTopInquired>();
+        services.AddScoped<GetDemandVsStock>();
 
         // Users
         services.AddScoped<ListUsers>();
