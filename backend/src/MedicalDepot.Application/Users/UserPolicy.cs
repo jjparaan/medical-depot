@@ -6,26 +6,39 @@ namespace MedicalDepot.Application.Users;
 /// <summary>Who may manage whose account. One place, so the list (which tells the UI) and the changes (which enforce it) agree.</summary>
 public static class UserPolicy
 {
-    /// <summary>The roles an account can be given or moved between through the API.</summary>
-    public static readonly string[] AssignableRoles = [Roles.Staff, Roles.Investor];
+    public const string BeyondAccessReason = "That account has more access than you.";
 
     /// <summary>
-    /// Anyone with the Users module manages Staff and Investor accounts. Owner accounts are managed by a SuperAdmin only.
-    /// SuperAdmin accounts are never changed through the API, and nobody manages their own account here (it could lock them out).
+    /// True for a SuperAdmin caller, and otherwise when every module <paramref name="role"/> holds is a module the caller
+    /// holds (a role with no modules always qualifies). This is what stops someone with the Users module from handing out,
+    /// or taking over accounts with, more access than their own.
     /// </summary>
-    public static bool CanManage(CurrentUser caller, UserAccount target)
+    public static bool WithinAccess(CurrentUser caller, string role, IPermissionStore permissions)
+    {
+        if (caller.Roles.Contains(Roles.SuperAdmin)) return true;
+        var mine = permissions.For(caller.Roles);
+        return permissions.For([role]).All(mine.Contains);
+    }
+
+    /// <summary>
+    /// Anyone with the Users module manages Staff and Investor accounts, and accounts on a custom role that is within their own
+    /// access. Owner accounts are managed by a SuperAdmin only. SuperAdmin accounts are never changed through the API, and
+    /// nobody manages their own account here (it could lock them out).
+    /// </summary>
+    public static bool CanManage(CurrentUser caller, UserAccount target, IPermissionStore permissions)
     {
         if (target.Id == caller.Id) return false;
         if (target.Roles.Contains(Roles.SuperAdmin)) return false;
         if (target.Roles.Contains(Roles.Owner)) return caller.Roles.Contains(Roles.SuperAdmin);
-        return true;
+        return target.Roles.All(role => Roles.IsBuiltIn(role) || WithinAccess(caller, role, permissions));
     }
 
     /// <summary>The reason <see cref="CanManage"/> is false, for the 403 message.</summary>
     public static string RefusalReason(CurrentUser caller, UserAccount target) =>
         target.Id == caller.Id ? "You cannot change your own account here."
         : target.Roles.Contains(Roles.SuperAdmin) ? "SuperAdmin accounts cannot be changed here."
-        : "Only a SuperAdmin can manage Owner accounts.";
+        : target.Roles.Contains(Roles.Owner) ? "Only a SuperAdmin can manage Owner accounts."
+        : BeyondAccessReason;
 
     /// <summary>Only a SuperAdmin lifts a lockout (an account locked for repeated wrong passwords), on any account but their own.</summary>
     public static bool CanUnlock(CurrentUser caller, UserAccount target) =>

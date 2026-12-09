@@ -132,3 +132,20 @@ internal sealed class FakePermissionStore(Dictionary<string, string[]> grants) :
 
     public Task RefreshAfterWriteAsync(IAppDbContext db, ILogger logger) => Task.CompletedTask;
 }
+
+/// <summary>The default grants of the editable built-in roles, plus any extra roles a test needs.</summary>
+internal static class TestGrants
+{
+    public static FakePermissionStore Defaults(Dictionary<string, string[]>? extra = null)
+    {
+        var grants = new Dictionary<string, string[]>
+        {
+            [Roles.Owner] = [Permissions.Dashboard, Permissions.Products, Permissions.Inquiries, Permissions.Reports, Permissions.Users],
+            [Roles.Staff] = [Permissions.Products, Permissions.Inquiries],
+            [Roles.Investor] = [Permissions.Dashboard, Permissions.Reports],
+        };
+        if (extra is not null)
+            foreach (var (role, held) in extra) grants[role] = held;
+        return new FakePermissionStore(grants);
+    }
+}

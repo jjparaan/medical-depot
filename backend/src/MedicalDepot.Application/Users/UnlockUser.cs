@@ -7,7 +7,7 @@ namespace MedicalDepot.Application.Users;
 /// Lifts the lock an account earned with repeated wrong passwords. Only a SuperAdmin may do it; unlocking an account that is
 /// not locked changes nothing.
 /// </summary>
-public sealed class UnlockUser(IIdentityService identity)
+public sealed class UnlockUser(IIdentityService identity, IPermissionStore permissions)
 {
     public async Task<Result<UserDto>> ExecuteAsync(string id, CurrentUser caller)
     {
@@ -19,6 +19,6 @@ public sealed class UnlockUser(IIdentityService identity)
                 : "Only a SuperAdmin can unlock accounts.");
 
         var unlocked = await identity.UnlockUserAsync(id);
-        return unlocked is null ? Result<UserDto>.NotFound() : UserDto.From(unlocked, caller);
+        return unlocked is null ? Result<UserDto>.NotFound() : UserDto.From(unlocked, caller, permissions);
     }
 }

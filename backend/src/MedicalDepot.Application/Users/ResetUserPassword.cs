@@ -6,13 +6,13 @@ namespace MedicalDepot.Application.Users;
 public record ResetUserPasswordRequest(string NewPassword);
 
 /// <summary>Gives an account a new password (the store applies its password rules) and ends its current sign-ins.</summary>
-public sealed class ResetUserPassword(IIdentityService identity)
+public sealed class ResetUserPassword(IIdentityService identity, IPermissionStore permissions)
 {
     public async Task<Result<bool>> ExecuteAsync(string id, ResetUserPasswordRequest request, CurrentUser caller)
     {
         var target = await identity.FindUserAsync(id);
         if (target is null || !UserPolicy.CanSee(caller, target)) return Result<bool>.NotFound();
-        if (!UserPolicy.CanManage(caller, target)) return Result<bool>.Forbidden(UserPolicy.RefusalReason(caller, target));
+        if (!UserPolicy.CanManage(caller, target, permissions)) return Result<bool>.Forbidden(UserPolicy.RefusalReason(caller, target));
 
         if (string.IsNullOrEmpty(request.NewPassword)) return new ValidationErrors().Add("newPassword", "Password is required.");
 

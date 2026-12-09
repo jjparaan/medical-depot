@@ -77,13 +77,14 @@ public class GetMeTests
 public class UserUseCaseTests
 {
     private readonly FakeIdentityService _identity = new();
+    private readonly FakePermissionStore _permissions = TestGrants.Defaults();
 
     [Fact]
     public async Task Superadmin_accounts_are_hidden_from_everyone_but_a_superadmin()
     {
         _identity.Users.Add((new UserAccount("1", "root", "Root", [Roles.SuperAdmin]), "x"));
         _identity.Users.Add((new UserAccount("2", "owner", "Owner", [Roles.Owner]), "x"));
-        var list = new ListUsers(_identity);
+        var list = new ListUsers(_identity, _permissions);
 
         var asOwner = await list.ExecuteAsync(new CurrentUser("2", "owner", "Owner", [Roles.Owner]));
         var asRoot = await list.ExecuteAsync(new CurrentUser("1", "root", "Root", [Roles.SuperAdmin]));

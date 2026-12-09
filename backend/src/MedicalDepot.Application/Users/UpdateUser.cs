@@ -11,13 +11,13 @@ public record UpdateUserRequest(string FullName, string Role, bool IsActive);
 /// end when its role or active flag changes. An Owner account keeps its role (only the name and active flag change, and
 /// only a SuperAdmin may do that).
 /// </summary>
-public sealed class UpdateUser(IIdentityService identity)
+public sealed class UpdateUser(IIdentityService identity, IPermissionStore permissions)
 {
     public async Task<Result<UserDto>> ExecuteAsync(string id, UpdateUserRequest request, CurrentUser caller)
     {
         var target = await identity.FindUserAsync(id);
         if (target is null || !UserPolicy.CanSee(caller, target)) return Result<UserDto>.NotFound();
-        if (!UserPolicy.CanManage(caller, target)) return Result<UserDto>.Forbidden(UserPolicy.RefusalReason(caller, target));
+        if (!UserPolicy.CanManage(caller, target, permissions)) return Result<UserDto>.Forbidden(UserPolicy.RefusalReason(caller, target));
 
         var errors = new ValidationErrors();
         var fullName = request.FullName?.Trim() ?? "";
@@ -29,13 +29,13 @@ public sealed class UpdateUser(IIdentityService identity)
         {
             if (request.Role != Roles.Owner) errors.Add("role", "The Owner role cannot be changed here.");
         }
-        else if (!UserPolicy.AssignableRoles.Contains(request.Role))
+        else if (!new[] { Roles.Staff, Roles.Investor }.Contains(request.Role))
         {
             errors.Add("role", "Role must be Staff or Investor.");
         }
         if (errors.Any) return errors;
 
         var updated = await identity.UpdateUserAsync(id, fullName, request.Role, request.IsActive);
-        return updated is null ? Result<UserDto>.NotFound() : UserDto.From(updated, caller);
+        return updated is null ? Result<UserDto>.NotFound() : UserDto.From(updated, caller, permissions);
     }
 }

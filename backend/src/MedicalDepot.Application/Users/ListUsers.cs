@@ -7,8 +7,8 @@ namespace MedicalDepot.Application.Users;
 public record UserDto(
     string Id, string Username, string FullName, string[] Roles, bool IsActive, bool CanManage, bool IsLocked = false, bool CanUnlock = false)
 {
-    public static UserDto From(UserAccount user, CurrentUser caller) =>
-        new(user.Id, user.Username, user.FullName, user.Roles, user.IsActive, UserPolicy.CanManage(caller, user),
+    public static UserDto From(UserAccount user, CurrentUser caller, IPermissionStore permissions) =>
+        new(user.Id, user.Username, user.FullName, user.Roles, user.IsActive, UserPolicy.CanManage(caller, user, permissions),
             user.IsLockedOut, user.IsLockedOut && UserPolicy.CanUnlock(caller, user));
 }
 
@@ -16,11 +16,11 @@ public record UserDto(
 /// Every account with its roles. SuperAdmin accounts are listed only to a SuperAdmin: whoever holds the Users module
 /// (the Owner) cannot see that they exist.
 /// </summary>
-public sealed class ListUsers(IIdentityService identity)
+public sealed class ListUsers(IIdentityService identity, IPermissionStore permissions)
 {
     public async Task<Result<List<UserDto>>> ExecuteAsync(CurrentUser caller) =>
         (await identity.ListUsersAsync())
             .Where(user => UserPolicy.CanSee(caller, user))
-            .Select(user => UserDto.From(user, caller))
+            .Select(user => UserDto.From(user, caller, permissions))
             .ToList();
 }
