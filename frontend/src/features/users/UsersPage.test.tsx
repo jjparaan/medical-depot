@@ -14,6 +14,7 @@ import { UsersPage } from './UsersPage'
 
 const USERS = 'GET /api/admin/users'
 const CREATE = 'POST /api/admin/users'
+const ROLES = 'GET /api/admin/users/roles'
 
 const owner: User = {
   id: 'u0',
@@ -101,7 +102,7 @@ describe('UsersPage', () => {
 
   it('opens the dialog with an empty form and returns focus to the button on Cancel', async () => {
     const user = userEvent.setup()
-    mockApi({ ...signedIn('Owner'), [USERS]: () => [owner] })
+    mockApi({ ...signedIn('Owner'), [USERS]: () => [owner], [ROLES]: () => ['Staff', 'Investor'] })
     renderApp('/admin/users')
 
     const button = await screen.findByRole('button', { name: 'Add user' })
@@ -109,7 +110,7 @@ describe('UsersPage', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Add a user' })
 
     expect(within(dialog).getByLabelText('Full name')).toHaveValue('')
-    expect(within(dialog).getByLabelText('Role')).toHaveValue('Staff')
+    await waitFor(() => expect(within(dialog).getByLabelText('Role')).toHaveValue('Staff'))
     expect(dialog).toContainElement(document.activeElement as HTMLElement)
 
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
@@ -120,7 +121,7 @@ describe('UsersPage', () => {
   it('does not keep the new password in react-query state after a successful create', async () => {
     const user = userEvent.setup()
     let client: QueryClient | undefined
-    mockApi({ [USERS]: () => [owner], [CREATE]: () => created() })
+    mockApi({ [USERS]: () => [owner], [ROLES]: () => ['Staff', 'Investor'], [CREATE]: () => created() })
     render(
       <AppProviders>
         <UsersPage />
@@ -143,6 +144,7 @@ describe('UsersPage', () => {
     const api = mockApi({
       ...signedIn('Owner'),
       [USERS]: () => users,
+      [ROLES]: () => ['Staff', 'Investor'],
       [CREATE]: (request: MockRequest) => {
         const input = request.body as { username: string; fullName: string; role: 'Staff' | 'Investor' }
         const added = created({ username: input.username, fullName: input.fullName, roles: [input.role] })
@@ -167,7 +169,7 @@ describe('UsersPage', () => {
 
   it('can create an investor', async () => {
     const user = userEvent.setup()
-    const api = mockApi({ ...signedIn('Owner'), [USERS]: () => [owner], [CREATE]: () => created({ roles: ['Investor'] }) })
+    const api = mockApi({ ...signedIn('Owner'), [USERS]: () => [owner], [ROLES]: () => ['Staff', 'Investor'], [CREATE]: () => created({ roles: ['Investor'] }) })
     renderApp('/admin/users')
 
     const dialog = await openAdd(user)
@@ -184,6 +186,7 @@ describe('UsersPage', () => {
     mockApi({
       ...signedIn('Owner'),
       [USERS]: () => [owner],
+      [ROLES]: () => ['Staff', 'Investor'],
       [CREATE]: () =>
         jsonResponse(400, {
           title: 'Invalid',
@@ -205,6 +208,7 @@ describe('UsersPage', () => {
     mockApi({
       ...signedIn('Owner'),
       [USERS]: () => [owner],
+      [ROLES]: () => ['Staff', 'Investor'],
       [CREATE]: () => jsonResponse(400, { errors: { username: ['Username is already taken.'] } }),
     })
     renderApp('/admin/users')
@@ -224,6 +228,7 @@ describe('UsersPage', () => {
     mockApi({
       ...signedIn('Owner'),
       [USERS]: () => [owner],
+      [ROLES]: () => ['Staff', 'Investor'],
       [CREATE]: () => jsonResponse(400, { errors: { password: ['Passwords must have at least one digit.'] } }),
     })
     renderApp('/admin/users')
@@ -242,6 +247,7 @@ describe('UsersPage', () => {
     mockApi({
       ...signedIn('Owner'),
       [USERS]: () => [owner],
+      [ROLES]: () => ['Staff', 'Investor'],
       [CREATE]: () => jsonResponse(400, { title: 'Invalid', errors: { '$.role': ['bad'] } }),
     })
     renderApp('/admin/users')
@@ -257,6 +263,7 @@ describe('UsersPage', () => {
     mockApi({
       ...signedIn('Owner'),
       [USERS]: () => [owner],
+      [ROLES]: () => ['Staff', 'Investor'],
       [CREATE]: () => jsonResponse(400, { title: 'One or more validation errors occurred.', errors: {} }),
     })
     renderApp('/admin/users')
@@ -271,6 +278,7 @@ describe('UsersPage', () => {
     mockApi({
       ...signedIn('Owner'),
       [USERS]: () => [owner],
+      [ROLES]: () => ['Staff', 'Investor'],
       [CREATE]: () => new Response('not json', { status: 400 }),
     })
     renderApp('/admin/users')
@@ -285,6 +293,7 @@ describe('UsersPage', () => {
     mockApi({
       ...signedIn('Owner'),
       [USERS]: () => [owner],
+      [ROLES]: () => ['Staff', 'Investor'],
       [CREATE]: () => jsonResponse(500, { title: 'Boom' }),
     })
     renderApp('/admin/users')
@@ -300,6 +309,7 @@ describe('UsersPage', () => {
     mockApi({
       ...signedIn('Owner'),
       [USERS]: () => [owner],
+      [ROLES]: () => ['Staff', 'Investor'],
       [CREATE]: () => {
         if (fail) throw new TypeError('Failed to fetch')
         return created()
@@ -322,7 +332,7 @@ describe('UsersPage', () => {
     const gate = new Promise<void>((resolve) => {
       release = resolve
     })
-    const api = mockApi({ ...signedIn('Owner'), [USERS]: () => [owner], [CREATE]: () => created() })
+    const api = mockApi({ ...signedIn('Owner'), [USERS]: () => [owner], [ROLES]: () => ['Staff', 'Investor'], [CREATE]: () => created() })
     // mockApi handlers are synchronous, so hold the POST open by wrapping the mocked fetch.
     const mockedFetch = vi.mocked(globalThis.fetch)
     const inner = mockedFetch.getMockImplementation()!
@@ -350,17 +360,51 @@ describe('UsersPage', () => {
 
   it('offers only the Staff and Investor roles', async () => {
     const user = userEvent.setup()
-    mockApi({ ...signedIn('Owner'), [USERS]: () => [owner] })
+    mockApi({ ...signedIn('Owner'), [USERS]: () => [owner], [ROLES]: () => ['Staff', 'Investor'] })
     renderApp('/admin/users')
 
     const dialog = await openAdd(user)
 
-    expect(within(within(dialog).getByLabelText('Role')).getAllByRole('option').map((option) => option.textContent)).toEqual(['Staff', 'Investor'])
+    await waitFor(() =>
+      expect(within(within(dialog).getByLabelText('Role')).getAllByRole('option').map((option) => option.textContent)).toEqual(['Staff', 'Investor']),
+    )
+  })
+
+  it('offers the roles the server lists, custom ones included, and sends the chosen one', async () => {
+    const user = userEvent.setup()
+    const calls = mockApi({
+      ...signedIn('Owner'),
+      [USERS]: () => [owner],
+      [ROLES]: () => ['Staff', 'Investor', 'Cashier'],
+      [CREATE]: () => created({ roles: ['Cashier'] }),
+    })
+    renderApp('/admin/users')
+
+    const dialog = await openAdd(user)
+    await waitFor(() => expect(within(dialog).getByRole('option', { name: 'Cashier' })).toBeInTheDocument())
+    expect(within(dialog).getAllByRole('option').map((o) => o.textContent)).toEqual(['Staff', 'Investor', 'Cashier'])
+    await fillForm(user, dialog)
+    await user.selectOptions(within(dialog).getByLabelText('Role'), 'Cashier')
+    await submit(user, dialog)
+
+    await waitFor(() => expect(calls.callsTo(CREATE)).toHaveLength(1))
+    expect(calls.callsTo(CREATE)[0].body).toMatchObject({ role: 'Cashier' })
+  })
+
+  it('cannot be submitted until the role list has loaded, and says when it could not load', async () => {
+    const user = userEvent.setup()
+    mockApi({ ...signedIn('Owner'), [USERS]: () => [owner], [ROLES]: () => jsonResponse(500, { title: 'boom' }) })
+    renderApp('/admin/users')
+
+    const dialog = await openAdd(user)
+
+    expect(await within(dialog).findByText('Could not load the roles.')).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Add user' })).toBeDisabled()
   })
 
   it('uses a password field that is not autofilled', async () => {
     const user = userEvent.setup()
-    mockApi({ ...signedIn('Owner'), [USERS]: () => [owner] })
+    mockApi({ ...signedIn('Owner'), [USERS]: () => [owner], [ROLES]: () => ['Staff', 'Investor'] })
     renderApp('/admin/users')
 
     const dialog = await openAdd(user)

@@ -1,4 +1,4 @@
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import type { FormEvent, RefObject } from 'react'
 import { usersApi } from './api'
@@ -7,7 +7,7 @@ import { ApiError } from '@/shared/api/client'
 import { Field, firstError } from '@/shared/components/Field'
 import { Modal } from '@/shared/components/Modal'
 
-const emptyForm: CreateUserInput = { username: '', fullName: '', password: '', role: 'Staff' }
+const emptyForm: CreateUserInput = { username: '', fullName: '', password: '', role: '' }
 const fieldKeys = ['username', 'fullName', 'password', 'role']
 const fallbackMessage = 'Could not add the user.'
 
@@ -23,6 +23,9 @@ export function AddUserModal({ returnFocusTo, onClose, onAdded }: AddUserModalPr
   const [form, setForm] = useState<CreateUserInput>(emptyForm)
   const [errors, setErrors] = useState<Record<string, string[]>>({})
   const [formError, setFormError] = useState<string | null>(null)
+  const roles = useQuery({ queryKey: ['admin', 'users', 'roles'], queryFn: usersApi.assignableRoles })
+  // Until the person picks one, the first role the server offers (Staff) is the default.
+  const role = form.role || roles.data?.[0] || ''
 
   const showForm = (message: string) => {
     setErrors({})
@@ -54,7 +57,7 @@ export function AddUserModal({ returnFocusTo, onClose, onAdded }: AddUserModalPr
     event.preventDefault()
     setErrors({})
     setFormError(null)
-    create.mutate({ ...form, username: form.username.trim(), fullName: form.fullName.trim() })
+    create.mutate({ ...form, role, username: form.username.trim(), fullName: form.fullName.trim() })
   }
 
   const set = (key: keyof CreateUserInput) => (event: { target: { value: string } }) =>
@@ -78,17 +81,20 @@ export function AddUserModal({ returnFocusTo, onClose, onAdded }: AddUserModalPr
         <Field id="userPassword" label="Password" error={firstError(errors, 'password')}>
           <input id="userPassword" type="password" autoComplete="new-password" value={form.password} onChange={set('password')} />
         </Field>
-        <Field id="userRole" label="Role" error={firstError(errors, 'role')}>
-          <select id="userRole" value={form.role} onChange={set('role')}>
-            <option value="Staff">Staff</option>
-            <option value="Investor">Investor</option>
+        <Field id="userRole" label="Role" error={firstError(errors, 'role') ?? (roles.isError ? 'Could not load the roles.' : undefined)}>
+          <select id="userRole" value={role} onChange={set('role')} disabled={!roles.data}>
+            {(roles.data ?? []).map((name) => (
+              <option key={name} value={name}>
+                {name}
+              </option>
+            ))}
           </select>
         </Field>
         <div className="row row--actions">
           <button type="button" className="btn" onClick={onClose} disabled={create.isPending}>
             Cancel
           </button>
-          <button type="submit" className="btn btn-primary" disabled={create.isPending}>
+          <button type="submit" className="btn btn-primary" disabled={create.isPending || !role}>
             Add user
           </button>
         </div>

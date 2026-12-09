@@ -17,7 +17,7 @@ export interface CreateUserInput {
   username: string
   fullName: string
   password: string
-  role: 'Staff' | 'Investor'
+  role: string
 }
 export interface UpdateUserInput {
   fullName: string

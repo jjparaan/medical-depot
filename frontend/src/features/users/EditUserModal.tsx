@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, RefObject } from 'react'
 import { usersApi } from './api'
@@ -23,7 +23,8 @@ export function EditUserModal({ user, returnFocusTo, onClose, onSaved }: EditUse
   const queryClient = useQueryClient()
   const isOwner = user.roles.includes('Owner')
   const [fullName, setFullName] = useState(user.fullName)
-  const [role, setRole] = useState<string>(isOwner ? 'Owner' : user.roles.includes('Investor') ? 'Investor' : 'Staff')
+  const [role, setRole] = useState<string>(isOwner ? 'Owner' : (user.roles[0] ?? 'Staff'))
+  const roles = useQuery({ queryKey: ['admin', 'users', 'roles'], queryFn: usersApi.assignableRoles })
   const [isActive, setIsActive] = useState(user.isActive)
   const [errors, setErrors] = useState<Record<string, string[]>>({})
   const [formError, setFormError] = useState<string | null>(null)
@@ -153,8 +154,11 @@ export function EditUserModal({ user, returnFocusTo, onClose, onSaved }: EditUse
           ) : (
             <Field id="editUserRole" label="Role" error={firstError(errors, 'role')}>
               <select id="editUserRole" value={role} onChange={(event) => setRole(event.target.value)}>
-                <option value="Staff">Staff</option>
-                <option value="Investor">Investor</option>
+                {(roles.data?.includes(role) ? roles.data : [role, ...(roles.data ?? [])]).map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
               </select>
             </Field>
           )}

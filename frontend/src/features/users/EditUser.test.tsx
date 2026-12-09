@@ -13,6 +13,7 @@ import { renderApp } from '@/shared/test/render'
 import { UsersPage } from './UsersPage'
 
 const USERS = 'GET /api/admin/users'
+const ROLES = 'GET /api/admin/users/roles'
 const UPDATE = 'PUT /api/admin/users/u2'
 const RESET = 'POST /api/admin/users/u2/password'
 
@@ -83,7 +84,7 @@ describe('UsersPage: status and Edit', () => {
 describe('Edit user dialog', () => {
   it('starts from the current values, moves focus in and returns it to Edit on Cancel', async () => {
     const user = userEvent.setup()
-    mockApi({ ...signedIn('Owner'), [USERS]: () => [person({ roles: ['Investor'] })] })
+    mockApi({ ...signedIn('Owner'), [ROLES]: () => ['Staff', 'Investor'], [USERS]: () => [person({ roles: ['Investor'] })] })
     renderApp('/admin/users')
 
     const edit = await screen.findByRole('button', { name: 'Edit Sam Staff' })
@@ -102,12 +103,35 @@ describe('Edit user dialog', () => {
 
   it('offers only Staff and Investor for a role', async () => {
     const user = userEvent.setup()
-    mockApi({ ...signedIn('Owner'), [USERS]: () => [person({})] })
+    mockApi({ ...signedIn('Owner'), [ROLES]: () => ['Staff', 'Investor'], [USERS]: () => [person({})] })
     renderApp('/admin/users')
 
     const dialog = await openEditor(user)
 
-    expect(within(within(dialog).getByLabelText('Role')).getAllByRole('option').map((o) => o.textContent)).toEqual(['Staff', 'Investor'])
+    await waitFor(() =>
+      expect(within(within(dialog).getByLabelText('Role')).getAllByRole('option').map((o) => o.textContent)).toEqual(['Staff', 'Investor']),
+    )
+  })
+
+  it('lists the assignable roles, shows a custom role as the current one, and saves a change to another', async () => {
+    const user = userEvent.setup()
+    const calls = mockApi({
+      ...signedIn('Owner'),
+      [USERS]: () => [person({ roles: ['Cashier'] })],
+      [ROLES]: () => ['Staff', 'Investor', 'Cashier'],
+      [UPDATE]: () => person({ roles: ['Investor'] }),
+    })
+    renderApp('/admin/users')
+
+    const dialog = await openEditor(user)
+    const select = within(dialog).getByLabelText('Role')
+    await waitFor(() => expect(within(select).getAllByRole('option').map((o) => o.textContent)).toEqual(['Staff', 'Investor', 'Cashier']))
+    expect(select).toHaveValue('Cashier')
+    await user.selectOptions(select, 'Investor')
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(calls.callsTo(UPDATE)).toHaveLength(1))
+    expect(calls.callsTo(UPDATE)[0].body).toMatchObject({ role: 'Investor' })
   })
 
   it('sends the edited values, then closes and refreshes the list', async () => {
@@ -115,6 +139,7 @@ describe('Edit user dialog', () => {
     const users = [person({})]
     const api = mockApi({
       ...signedIn('Owner'),
+      [ROLES]: () => ['Staff', 'Investor'],
       [USERS]: () => users,
       [UPDATE]: (request: MockRequest) => {
         const input = request.body as UpdateUserInput
@@ -140,7 +165,7 @@ describe('Edit user dialog', () => {
 
   it('deactivates through the Active checkbox, which explains the sign-out', async () => {
     const user = userEvent.setup()
-    const api = mockApi({ ...signedIn('Owner'), [USERS]: () => [person({})], [UPDATE]: () => person({ isActive: false }) })
+    const api = mockApi({ ...signedIn('Owner'), [ROLES]: () => ['Staff', 'Investor'], [USERS]: () => [person({})], [UPDATE]: () => person({ isActive: false }) })
     renderApp('/admin/users')
 
     const dialog = await openEditor(user)
@@ -155,7 +180,7 @@ describe('Edit user dialog', () => {
 
   it('reactivates an inactive account', async () => {
     const user = userEvent.setup()
-    const api = mockApi({ ...signedIn('Owner'), [USERS]: () => [person({ isActive: false })], [UPDATE]: () => person({}) })
+    const api = mockApi({ ...signedIn('Owner'), [ROLES]: () => ['Staff', 'Investor'], [USERS]: () => [person({ isActive: false })], [UPDATE]: () => person({}) })
     renderApp('/admin/users')
 
     const dialog = await openEditor(user)
@@ -171,6 +196,7 @@ describe('Edit user dialog', () => {
     const user = userEvent.setup()
     const api = mockApi({
       ...signedIn('SuperAdmin'),
+      [ROLES]: () => ['Staff', 'Investor'],
       [USERS]: () => [person({ roles: ['Owner'], fullName: 'Olivia Owner' })],
       [UPDATE]: () => person({ roles: ['Owner'], fullName: 'Olivia Owner' }),
     })
@@ -191,6 +217,7 @@ describe('Edit user dialog', () => {
     const user = userEvent.setup()
     mockApi({
       ...signedIn('Owner'),
+      [ROLES]: () => ['Staff', 'Investor'],
       [USERS]: () => [person({})],
       [UPDATE]: () =>
         jsonResponse(400, {
@@ -219,7 +246,7 @@ describe('Edit user dialog', () => {
     [409, 'That change is not allowed here.'],
   ])('shows an alert for a %i refusal and keeps the dialog open', async (status, message) => {
     const user = userEvent.setup()
-    mockApi({ ...signedIn('Owner'), [USERS]: () => [person({})], [UPDATE]: () => jsonResponse(status, { title: status === 404 ? 'Not Found' : message }) })
+    mockApi({ ...signedIn('Owner'), [ROLES]: () => ['Staff', 'Investor'], [USERS]: () => [person({})], [UPDATE]: () => jsonResponse(status, { title: status === 404 ? 'Not Found' : message }) })
     renderApp('/admin/users')
 
     const dialog = await openEditor(user)
@@ -233,6 +260,7 @@ describe('Edit user dialog', () => {
     const user = userEvent.setup()
     mockApi({
       ...signedIn('Owner'),
+      [ROLES]: () => ['Staff', 'Investor'],
       [USERS]: () => [person({})],
       [UPDATE]: () => {
         throw new TypeError('Failed to fetch')
@@ -252,7 +280,7 @@ describe('Locked accounts', () => {
 
   it('shows nothing about locking for an account that is not locked', async () => {
     const user = userEvent.setup()
-    mockApi({ ...signedIn('SuperAdmin'), [USERS]: () => [person({ canUnlock: true })] })
+    mockApi({ ...signedIn('SuperAdmin'), [ROLES]: () => ['Staff', 'Investor'], [USERS]: () => [person({ canUnlock: true })] })
     renderApp('/admin/users')
 
     const dialog = await openEditor(user)
@@ -266,6 +294,7 @@ describe('Locked accounts', () => {
     let locked = true
     const api = mockApi({
       ...signedIn('SuperAdmin'),
+      [ROLES]: () => ['Staff', 'Investor'],
       [USERS]: () => [person({ isLocked: locked, canUnlock: locked })],
       [UNLOCK]: () => {
         locked = false
@@ -291,7 +320,7 @@ describe('Locked accounts', () => {
 
   it('tells someone who cannot unlock that only a SuperAdmin can, with no Unlock button', async () => {
     const user = userEvent.setup()
-    mockApi({ ...signedIn('Owner'), [USERS]: () => [person({ isLocked: true, canUnlock: false })] })
+    mockApi({ ...signedIn('Owner'), [ROLES]: () => ['Staff', 'Investor'], [USERS]: () => [person({ isLocked: true, canUnlock: false })] })
     renderApp('/admin/users')
 
     const dialog = await openEditor(user)
@@ -305,6 +334,7 @@ describe('Locked accounts', () => {
     const user = userEvent.setup()
     mockApi({
       ...signedIn('SuperAdmin'),
+      [ROLES]: () => ['Staff', 'Investor'],
       [USERS]: () => [person({ isLocked: true, canUnlock: true })],
       [UNLOCK]: () => jsonResponse(403, { title: 'Only a SuperAdmin can unlock accounts.' }),
     })
@@ -322,6 +352,7 @@ describe('Locked accounts', () => {
     const user = userEvent.setup()
     mockApi({
       ...signedIn('SuperAdmin'),
+      [ROLES]: () => ['Staff', 'Investor'],
       [USERS]: () => [person({ isLocked: true, canUnlock: true })],
       [UNLOCK]: () => {
         throw new TypeError('Failed to fetch')
@@ -339,7 +370,7 @@ describe('Locked accounts', () => {
 describe('Reset password', () => {
   it('uses a password field that is not autofilled, in a separate section', async () => {
     const user = userEvent.setup()
-    mockApi({ ...signedIn('Owner'), [USERS]: () => [person({})] })
+    mockApi({ ...signedIn('Owner'), [ROLES]: () => ['Staff', 'Investor'], [USERS]: () => [person({})] })
     renderApp('/admin/users')
 
     const dialog = await openEditor(user)
@@ -354,6 +385,7 @@ describe('Reset password', () => {
     const user = userEvent.setup()
     const api = mockApi({
       ...signedIn('Owner'),
+      [ROLES]: () => ['Staff', 'Investor'],
       [USERS]: () => [person({})],
       [RESET]: () => new Response(null, { status: 204 }),
     })
@@ -376,7 +408,7 @@ describe('Reset password', () => {
   it('does not keep the new password in react-query state', async () => {
     const user = userEvent.setup()
     let client: QueryClient | undefined
-    mockApi({ ...signedIn('Owner'), [USERS]: () => [person({})], [RESET]: () => new Response(null, { status: 204 }) })
+    mockApi({ ...signedIn('Owner'), [ROLES]: () => ['Staff', 'Investor'], [USERS]: () => [person({})], [RESET]: () => new Response(null, { status: 204 }) })
     render(
       <AppProviders>
         <UsersPage />
@@ -399,6 +431,7 @@ describe('Reset password', () => {
     const user = userEvent.setup()
     mockApi({
       ...signedIn('Owner'),
+      [ROLES]: () => ['Staff', 'Investor'],
       [USERS]: () => [person({})],
       [RESET]: () => jsonResponse(400, { errors: { newPassword: ['Passwords must be at least 8 characters.'] } }),
     })
@@ -417,7 +450,7 @@ describe('Reset password', () => {
 
   it('shows an alert when the reset is refused', async () => {
     const user = userEvent.setup()
-    mockApi({ ...signedIn('Owner'), [USERS]: () => [person({})], [RESET]: () => jsonResponse(403, { title: 'Only a SuperAdmin can manage Owner accounts.' }) })
+    mockApi({ ...signedIn('Owner'), [ROLES]: () => ['Staff', 'Investor'], [USERS]: () => [person({})], [RESET]: () => jsonResponse(403, { title: 'Only a SuperAdmin can manage Owner accounts.' }) })
     renderApp('/admin/users')
 
     const dialog = await openEditor(user)

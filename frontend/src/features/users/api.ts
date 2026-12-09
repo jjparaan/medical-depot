@@ -3,6 +3,8 @@ import type { CreateUserInput, UpdateUserInput, User } from './types'
 
 export const usersApi = {
   users: () => api<User[]>('/admin/users'),
+  /** The role names the signed-in caller may assign: Staff, Investor, then the custom roles within their own access. */
+  assignableRoles: () => api<string[]>('/admin/users/roles'),
   createUser: (input: CreateUserInput) => api<User>('/admin/users', { method: 'POST', body: input }),
   updateUser: (id: string, input: UpdateUserInput) =>
     api<User>(`/admin/users/${encodeURIComponent(id)}`, { method: 'PUT', body: input }),
