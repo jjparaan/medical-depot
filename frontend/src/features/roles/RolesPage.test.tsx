@@ -715,3 +715,163 @@ describe('RolesPage add role', () => {
     expect(within(table).getAllByText('Built-in')).toHaveLength(4)
   })
 })
+
+const RENAME = 'PUT /api/admin/roles/Cashier'
+const DELETE = 'DELETE /api/admin/roles/Cashier'
+
+function withCashier(userCount = 0) {
+  const server = rolesServer()
+  server.matrix.roles.push(customRole('Cashier', { permissions: ['products'], userCount }))
+  return server
+}
+
+describe('RolesPage rename and delete', () => {
+  it('offers Rename and Delete on a custom role only', async () => {
+    mockApi(withCashier().routes)
+    await openPage()
+
+    expect(screen.getByRole('button', { name: 'Rename Cashier' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Delete Cashier' })).toBeEnabled()
+    for (const builtIn of ['SuperAdmin', 'Owner', 'Staff', 'Investor']) {
+      expect(screen.queryByRole('button', { name: `Rename ${builtIn}` })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: `Delete ${builtIn}` })).not.toBeInTheDocument()
+    }
+  })
+
+  it('renames a role, warning that its accounts are signed out', async () => {
+    const server = withCashier(2)
+    const calls = mockApi({
+      ...server.routes,
+      [RENAME]: (request: MockRequest) => {
+        server.matrix.roles.find((r) => r.name === 'Cashier')!.name = (request.body as { name: string }).name
+        return server.matrix
+      },
+    })
+    const user = userEvent.setup()
+    await openPage()
+
+    await user.click(screen.getByRole('button', { name: 'Rename Cashier' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Rename Cashier' })
+    expect(within(dialog).getByText('Everyone with this role (2 accounts) will be signed out once.')).toBeInTheDocument()
+    expect(within(dialog).getByLabelText('Role name')).toHaveValue('Cashier')
+    await user.clear(within(dialog).getByLabelText('Role name'))
+    await user.type(within(dialog).getByLabelText('Role name'), 'Teller')
+    await user.click(within(dialog).getByRole('button', { name: 'Rename role' }))
+
+    expect(await screen.findByText('Role renamed.')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(box('Teller', 'Products')).toBeChecked()
+    expect(screen.queryByRole('checkbox', { name: 'Cashier can access Products' })).not.toBeInTheDocument()
+    expect(calls.callsTo(RENAME)[0].body).toEqual({ name: 'Teller' })
+  })
+
+  it('shows a rename error under the field', async () => {
+    mockApi({
+      ...withCashier().routes,
+      [RENAME]: () => jsonResponse(400, { errors: { name: ['A role with this name already exists.'] } }),
+    })
+    const user = userEvent.setup()
+    await openPage()
+
+    await user.click(screen.getByRole('button', { name: 'Rename Cashier' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Rename Cashier' })
+    await user.click(within(dialog).getByRole('button', { name: 'Rename role' }))
+
+    expect(await within(dialog).findByText('A role with this name already exists.')).toBeInTheDocument()
+  })
+
+  it('deletes an empty role after a confirmation', async () => {
+    const server = withCashier(0)
+    mockApi({
+      ...server.routes,
+      [DELETE]: () => {
+        server.matrix.roles = server.matrix.roles.filter((r) => r.name !== 'Cashier')
+        return server.matrix
+      },
+    })
+    const user = userEvent.setup()
+    await openPage()
+
+    await user.click(screen.getByRole('button', { name: 'Delete Cashier' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Delete Cashier?' })
+    await user.click(within(dialog).getByRole('button', { name: 'Delete role' }))
+
+    expect(await screen.findByText('Role deleted.')).toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', { name: 'Cashier can access Products' })).not.toBeInTheDocument()
+  })
+
+  it('does not allow deleting a role that still has accounts, and says how many', async () => {
+    const calls = mockApi(withCashier(3).routes)
+    const user = userEvent.setup()
+    await openPage()
+
+    await user.click(screen.getByRole('button', { name: 'Delete Cashier' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Delete Cashier?' })
+
+    expect(within(dialog).getByText('3 accounts still have this role. Move them first.')).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Delete role' })).toBeDisabled()
+    expect(calls.callsTo(DELETE)).toHaveLength(0)
+  })
+
+  it('uses the singular for one account', async () => {
+    mockApi(withCashier(1).routes)
+    const user = userEvent.setup()
+    await openPage()
+
+    await user.click(screen.getByRole('button', { name: 'Delete Cashier' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Delete Cashier?' })
+
+    expect(within(dialog).getByText('1 account still has this role. Move it first.')).toBeInTheDocument()
+  })
+
+  it('shows the server refusal when the count was stale', async () => {
+    mockApi({
+      ...withCashier(0).routes,
+      [DELETE]: () => jsonResponse(409, { title: '1 account still has this role. Move it first.' }),
+    })
+    const user = userEvent.setup()
+    await openPage()
+
+    await user.click(screen.getByRole('button', { name: 'Delete Cashier' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Delete Cashier?' })
+    await user.click(within(dialog).getByRole('button', { name: 'Delete role' }))
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('1 account still has this role. Move it first.')
+  })
+
+  it('disables Rename and Delete while the matrix has unsaved ticks', async () => {
+    mockApi(withCashier().routes)
+    const user = userEvent.setup()
+    await openPage()
+
+    await user.click(box('Staff', 'Dashboard'))
+
+    expect(screen.getByRole('button', { name: 'Rename Cashier' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Delete Cashier' })).toBeDisabled()
+  })
+
+  it('points the disabled Add, Rename and Delete buttons at the unsaved-changes hint', async () => {
+    mockApi(withCashier().routes)
+    const user = userEvent.setup()
+    await openPage()
+    expect(screen.getByRole('button', { name: 'Add role' })).not.toHaveAttribute('aria-describedby')
+    expect(screen.getByRole('button', { name: 'Rename Cashier' })).not.toHaveAttribute('aria-describedby')
+
+    await user.click(box('Staff', 'Dashboard'))
+
+    const hint = 'Save or discard your changes before adding, renaming or deleting roles.'
+    expect(screen.getByRole('button', { name: 'Add role' })).toHaveAccessibleDescription(hint)
+    expect(screen.getByRole('button', { name: 'Rename Cashier' })).toHaveAccessibleDescription(hint)
+    expect(screen.getByRole('button', { name: 'Delete Cashier' })).toHaveAccessibleDescription(hint)
+  })
+
+  it('offers the same actions on the cards of a narrow screen', async () => {
+    stubViewport(500)
+    mockApi(withCashier().routes)
+    renderApp('/admin/roles')
+
+    expect(await screen.findByRole('button', { name: 'Rename Cashier' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Delete Cashier' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Rename Staff' })).not.toBeInTheDocument()
+  })
+})

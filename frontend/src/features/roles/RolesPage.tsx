@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
-import type { FormEvent } from 'react'
+import type { FormEvent, MouseEvent } from 'react'
+import { DeleteRoleModal } from './DeleteRoleModal'
 import { rolesApi } from './api'
 import { RoleNameModal } from './RoleNameModal'
 import { ApiError } from '@/shared/api/client'
@@ -18,6 +19,8 @@ const WIDE_QUERY = '(min-width: 720px)'
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`
 const usersLabel = (count: number) => plural(count, 'user', 'users')
 const errorId = (role: string) => `role-${role}-error`
+/** The note shown while unsaved edits keep Add, Rename and Delete disabled. */
+const ACTIONS_HINT_ID = 'roles-actions-hint'
 
 type Dialog = { kind: 'add' } | { kind: 'rename'; role: RoleAccess } | { kind: 'delete'; role: RoleAccess }
 
@@ -130,6 +133,7 @@ export function RolesPage() {
   function onRolesChanged(updated: RolesMatrix, message: string) {
     queryClient.setQueryData<RolesMatrix>(ROLES_KEY, updated)
     setDialog(null)
+    setRoleErrors({})
     setStatus(message)
     // The Users forms offer the roles this page lists.
     void queryClient.invalidateQueries({ queryKey: ['admin', 'users'] })
@@ -153,7 +157,10 @@ export function RolesPage() {
       {data && (
         <form className="stack" onSubmit={onSubmit} noValidate>
           <div className="roles-toolbar">
-            <button type="button" className="btn" onClick={(event) => openDialog({ kind: 'add' }, event)} disabled={!canChangeRoles}>
+            <button type="button" className="btn" onClick={(event) => openDialog({ kind: 'add' }, event)}
+              disabled={!canChangeRoles}
+              aria-describedby={canChangeRoles ? undefined : ACTIONS_HINT_ID}
+            >
               Add role
             </button>
             <button type="button" className="btn" onClick={discard} disabled={!dirty || saving}>
@@ -164,7 +171,7 @@ export function RolesPage() {
             </button>
           </div>
           {dirty && (
-            <p className="muted" id="roles-actions-hint">
+            <p className="muted" id={ACTIONS_HINT_ID}>
               Save or discard your changes before adding, renaming or deleting roles.
             </p>
           )}
@@ -192,9 +199,17 @@ export function RolesPage() {
           )}
 
           {wide ? (
-            <MatrixTable data={data} granted={granted} roleChanged={roleChanged} cellChanged={cellChanged} errors={roleErrors} onToggle={toggle} />
+            <MatrixTable data={data} granted={granted} roleChanged={roleChanged} cellChanged={cellChanged} errors={roleErrors} onToggle={toggle}
+              canChange={canChangeRoles}
+              onRename={(role, event) => openDialog({ kind: 'rename', role }, event)}
+              onDelete={(role, event) => openDialog({ kind: 'delete', role }, event)}
+            />
           ) : (
-            <RoleCards data={data} granted={granted} roleChanged={roleChanged} cellChanged={cellChanged} errors={roleErrors} onToggle={toggle} />
+            <RoleCards data={data} granted={granted} roleChanged={roleChanged} cellChanged={cellChanged} errors={roleErrors} onToggle={toggle}
+              canChange={canChangeRoles}
+              onRename={(role, event) => openDialog({ kind: 'rename', role }, event)}
+              onDelete={(role, event) => openDialog({ kind: 'delete', role }, event)}
+            />
           )}
         </form>
       )}
@@ -210,6 +225,28 @@ export function RolesPage() {
           onSaved={(updated) => onRolesChanged(updated, 'Role added.')}
         />
       )}
+      {dialog?.kind === 'rename' && (
+        <RoleNameModal
+          key={dialog.role.name}
+          title={`Rename ${dialog.role.name}`}
+          submitLabel="Rename role"
+          initialName={dialog.role.name}
+          notice={`Everyone with this role (${plural(dialog.role.userCount, 'account', 'accounts')}) will be signed out once.`}
+          returnFocusTo={opener}
+          onClose={() => setDialog(null)}
+          save={(name) => rolesApi.renameRole(dialog.role.name, name)}
+          onSaved={(updated) => onRolesChanged(updated, 'Role renamed.')}
+        />
+      )}
+      {dialog?.kind === 'delete' && (
+        <DeleteRoleModal
+          key={dialog.role.name}
+          role={dialog.role}
+          returnFocusTo={opener}
+          onClose={() => setDialog(null)}
+          onDeleted={(updated) => onRolesChanged(updated, 'Role deleted.')}
+        />
+      )}
     </div>
   )
 }
@@ -221,6 +258,10 @@ interface LayoutProps {
   cellChanged: (role: RoleAccess, key: PermissionKey) => boolean
   errors: Record<string, string>
   onToggle: (role: RoleAccess, permissions: PermissionInfo[], key: PermissionKey, checked: boolean) => void
+  /** Add, rename and delete are enabled only when nothing is unsaved. */
+  canChange: boolean
+  onRename: (role: RoleAccess, event: MouseEvent<HTMLElement>) => void
+  onDelete: (role: RoleAccess, event: MouseEvent<HTMLElement>) => void
 }
 
 /** System Config and Roles can only ever be ticked for the (locked) SuperAdmin role: for every other role the box is off and cannot be changed. */
@@ -230,8 +271,39 @@ const isReserved = (role: RoleAccess, permission: PermissionInfo) => permission.
 const invalidProps = (errors: Record<string, string>, role: RoleAccess) =>
   errors[role.name] ? { 'aria-invalid': true, 'aria-describedby': errorId(role.name) } : {}
 
+/** Rename and Delete for a custom role; built-in roles have neither. */
+function RoleActions({ role, canChange, onRename, onDelete }: Pick<LayoutProps, 'canChange' | 'onRename' | 'onDelete'> & { role: RoleAccess }) {
+  if (role.builtIn) return null
+  // While disabled the unsaved-changes hint says why.
+  const describedBy = canChange ? undefined : ACTIONS_HINT_ID
+  return (
+    <span className="roles-role-actions">
+      <button
+        type="button"
+        className="btn"
+        aria-label={`Rename ${role.name}`}
+        aria-describedby={describedBy}
+        disabled={!canChange}
+        onClick={(event) => onRename(role, event)}
+      >
+        Rename
+      </button>
+      <button
+        type="button"
+        className="btn"
+        aria-label={`Delete ${role.name}`}
+        aria-describedby={describedBy}
+        disabled={!canChange}
+        onClick={(event) => onDelete(role, event)}
+      >
+        Delete
+      </button>
+    </span>
+  )
+}
+
 /** Wide screens: modules down the side, one column per role. */
-function MatrixTable({ data, granted, roleChanged, cellChanged, errors, onToggle }: LayoutProps) {
+function MatrixTable({ data, granted, roleChanged, cellChanged, errors, onToggle, canChange, onRename, onDelete }: LayoutProps) {
   return (
     <div className="roles-scroll">
       <table className="roles-table" aria-label="Role access matrix">
@@ -245,6 +317,7 @@ function MatrixTable({ data, granted, roleChanged, cellChanged, errors, onToggle
                 {role.locked && <span className="roles-badge roles-badge--locked">Locked</span>}
                 {role.builtIn && <span className="roles-badge roles-badge--builtin">Built-in</span>}
                 {roleChanged(role) && <span className="roles-badge roles-badge--modified">Modified</span>}
+                <RoleActions role={role} canChange={canChange} onRename={onRename} onDelete={onDelete} />
               </th>
             ))}
           </tr>
@@ -285,7 +358,7 @@ function MatrixTable({ data, granted, roleChanged, cellChanged, errors, onToggle
 }
 
 /** Narrow screens: one card per role with its modules as a checkbox list. */
-function RoleCards({ data, granted, roleChanged, cellChanged, errors, onToggle }: LayoutProps) {
+function RoleCards({ data, granted, roleChanged, cellChanged, errors, onToggle, canChange, onRename, onDelete }: LayoutProps) {
   return (
     <div className="roles-cards">
       {data.roles.map((role) => (
@@ -296,6 +369,7 @@ function RoleCards({ data, granted, roleChanged, cellChanged, errors, onToggle }
             {role.locked && <span className="roles-badge roles-badge--locked">Locked</span>}
             {role.builtIn && <span className="roles-badge roles-badge--builtin">Built-in</span>}
             {roleChanged(role) && <span className="roles-badge roles-badge--modified">Modified</span>}
+            <RoleActions role={role} canChange={canChange} onRename={onRename} onDelete={onDelete} />
           </legend>
           {role.locked && <p className="muted">Always has full access.</p>}
           <ul className="roles-card__list">
