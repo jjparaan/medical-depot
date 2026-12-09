@@ -43,10 +43,10 @@ public class RbacMatrixTests(ApiFactory factory) : IClassFixture<ApiFactory>
     }
 
     [Theory]
-    [InlineData(Roles.SuperAdmin, new[] { "dashboard", "products", "inquiries", "users", "system_config", "roles" })]
-    [InlineData(Roles.Owner, new[] { "dashboard", "products", "inquiries", "users" })]
+    [InlineData(Roles.SuperAdmin, new[] { "dashboard", "products", "inquiries", "reports", "users", "system_config", "roles" })]
+    [InlineData(Roles.Owner, new[] { "dashboard", "products", "inquiries", "reports", "users" })]
     [InlineData(Roles.Staff, new[] { "products", "inquiries" })]
-    [InlineData(Roles.Investor, new[] { "dashboard" })]
+    [InlineData(Roles.Investor, new[] { "dashboard", "reports" })]
     public async Task Each_role_reaches_exactly_its_default_modules(string role, string[] granted)
     {
         var client = await factory.ClientAsync(role);
@@ -82,10 +82,10 @@ public class RbacMatrixTests(ApiFactory factory) : IClassFixture<ApiFactory>
     // ---- /api/auth/me and login ----
 
     [Theory]
-    [InlineData(Roles.SuperAdmin, new[] { "dashboard", "products", "inquiries", "users", "system_config", "roles" })]
-    [InlineData(Roles.Owner, new[] { "dashboard", "products", "inquiries", "users" })]
+    [InlineData(Roles.SuperAdmin, new[] { "dashboard", "products", "inquiries", "reports", "users", "system_config", "roles" })]
+    [InlineData(Roles.Owner, new[] { "dashboard", "products", "inquiries", "reports", "users" })]
     [InlineData(Roles.Staff, new[] { "products", "inquiries" })]
-    [InlineData(Roles.Investor, new[] { "dashboard" })]
+    [InlineData(Roles.Investor, new[] { "dashboard", "reports" })]
     public async Task Me_returns_the_callers_permissions_in_registry_order(string role, string[] granted)
     {
         var client = await factory.ClientAsync(role);
@@ -104,7 +104,7 @@ public class RbacMatrixTests(ApiFactory factory) : IClassFixture<ApiFactory>
 
         var login = await response.ReadAsAsync<LoginResponse>();
 
-        Assert.Equal(["dashboard", "products", "inquiries", "users"], login.Permissions);
+        Assert.Equal(["dashboard", "products", "inquiries", "reports", "users"], login.Permissions);
     }
 
     [Fact]
@@ -122,7 +122,7 @@ public class RbacMatrixTests(ApiFactory factory) : IClassFixture<ApiFactory>
 
         var me = await (await client.GetAsync("/api/auth/me")).ReadAsAsync<MeResponse>();
 
-        Assert.Equal(["dashboard", "products", "inquiries"], me.Permissions);
+        Assert.Equal(["dashboard", "products", "inquiries", "reports"], me.Permissions);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/admin/dashboard/summary")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/admin/products")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/admin/users")).StatusCode);
@@ -201,7 +201,7 @@ public class SuperAdminSeedTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal("superadmin", login.Username);
         Assert.Equal("Super Admin", login.FullName);
         Assert.Equal([Roles.SuperAdmin], login.Roles);
-        Assert.Equal(["dashboard", "products", "inquiries", "users", "system_config", "roles"], login.Permissions);
+        Assert.Equal(["dashboard", "products", "inquiries", "reports", "users", "system_config", "roles"], login.Permissions);
     }
 
     [Fact]
@@ -266,9 +266,9 @@ public class RbacSeedingTests(ApiFactory factory) : IClassFixture<ApiFactory>
 {
     private static readonly (string Role, string Permission)[] Defaults =
     [
-        ("Owner", "dashboard"), ("Owner", "products"), ("Owner", "inquiries"), ("Owner", "users"),
+        ("Owner", "dashboard"), ("Owner", "products"), ("Owner", "inquiries"), ("Owner", "reports"), ("Owner", "users"),
         ("Staff", "products"), ("Staff", "inquiries"),
-        ("Investor", "dashboard"),
+        ("Investor", "dashboard"), ("Investor", "reports"),
     ];
 
     private static async Task<List<(string Role, string Permission)>> GrantsAsync(AppDbContext db) =>

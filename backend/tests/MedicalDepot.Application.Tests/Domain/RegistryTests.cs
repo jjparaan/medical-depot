@@ -28,6 +28,19 @@ public class RegistryTests
         Assert.Equal(["SuperAdmin", "Owner", "Staff", "Investor"], Roles.All);
     }
 
+    [Fact]
+    public void Reports_follows_inquiries_in_the_registry_and_is_not_reserved_for_superadmin()
+    {
+        Assert.Equal(
+            ["dashboard", "products", "inquiries", "reports", "users", "system_config", "roles"],
+            Permissions.All.Select(p => p.Key));
+        Assert.Equal("reports", Permissions.Reports);
+        var reports = Permissions.All.Single(p => p.Key == Permissions.Reports);
+        Assert.Equal("Reports", reports.Label);
+        Assert.Equal("Inquiry demand and stock reports.", reports.Description);
+        Assert.False(reports.SuperAdminOnly);
+    }
+
     [Theory]
     [InlineData("  Ibuprofen 200mg (Tablet)  ", "ibuprofen-200mg-tablet")]
     [InlineData("Ácido", "cido")]

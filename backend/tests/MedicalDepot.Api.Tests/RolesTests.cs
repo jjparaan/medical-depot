@@ -17,7 +17,7 @@ internal static class RolesApi
 {
     public const string Url = "/api/admin/roles";
 
-    public static readonly string[] AllKeys = ["dashboard", "products", "inquiries", "users", "system_config", "roles"];
+    public static readonly string[] AllKeys = ["dashboard", "products", "inquiries", "reports", "users", "system_config", "roles"];
 
     public static async Task<RolesResponse> GetAsync(HttpClient superAdmin) =>
         await (await superAdmin.GetAsync(Url)).ReadAsAsync<RolesResponse>();
@@ -40,9 +40,9 @@ internal static class RolesApi
 /// </summary>
 public class RolesTests(ApiFactory factory) : IClassFixture<ApiFactory>
 {
-    private static readonly string[] OwnerDefaults = ["dashboard", "products", "inquiries", "users"];
+    private static readonly string[] OwnerDefaults = ["dashboard", "products", "inquiries", "reports", "users"];
     private static readonly string[] StaffDefaults = ["products", "inquiries"];
-    private static readonly string[] InvestorDefaults = ["dashboard"];
+    private static readonly string[] InvestorDefaults = ["dashboard", "reports"];
 
     // ---- authorization ----
 
@@ -90,7 +90,7 @@ public class RolesTests(ApiFactory factory) : IClassFixture<ApiFactory>
 
         Assert.Equal(RolesApi.AllKeys, response.Permissions.Select(p => p.Key));
         Assert.Equal(
-            ["Dashboard", "Products", "Inquiries", "Users", "System Config", "Roles"],
+            ["Dashboard", "Products", "Inquiries", "Reports", "Users", "System Config", "Roles"],
             response.Permissions.Select(p => p.Label));
         Assert.All(response.Permissions, p => Assert.False(string.IsNullOrWhiteSpace(p.Description)));
         Assert.Equal([Roles.SuperAdmin, Roles.Owner, Roles.Staff, Roles.Investor], response.Roles.Select(r => r.Name));
@@ -139,7 +139,7 @@ public class RolesTests(ApiFactory factory) : IClassFixture<ApiFactory>
         finally
         {
             await RolesApi.SetAsync(superAdmin, Roles.Staff, "products", "inquiries");
-            await RolesApi.SetAsync(superAdmin, Roles.Investor, "dashboard");
+            await RolesApi.SetAsync(superAdmin, Roles.Investor, "dashboard", "reports");
         }
     }
 
@@ -267,7 +267,7 @@ public class RolesTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal(
             ["system_config", "roles"],
             response.Permissions.Where(p => p.SuperAdminOnly).Select(p => p.Key));
-        Assert.Equal(4, response.Permissions.Count(p => !p.SuperAdminOnly));
+        Assert.Equal(5, response.Permissions.Count(p => !p.SuperAdminOnly));
     }
 
     [Fact]
@@ -294,7 +294,7 @@ public class RolesTests(ApiFactory factory) : IClassFixture<ApiFactory>
             Assert.DoesNotContain("roles", RolesApi.Of(listed, Roles.Staff));
 
             // The next save of those roles also clears the stray rows from the database.
-            await RolesApi.SetAsync(superAdmin, Roles.Owner, "dashboard", "products", "inquiries", "users");
+            await RolesApi.SetAsync(superAdmin, Roles.Owner, "dashboard", "products", "inquiries", "reports", "users");
             await RolesApi.SetAsync(superAdmin, Roles.Staff, "products", "inquiries");
             Assert.Equal(0, await factory.WithDbAsync(db => db.RolePermissions.CountAsync(r => r.Permission == "system_config" || r.Permission == "roles")));
         }
@@ -449,7 +449,7 @@ public class RolesTests(ApiFactory factory) : IClassFixture<ApiFactory>
         finally
         {
             cache.FailRefresh = false;
-            await RolesApi.SetAsync(superAdmin, Roles.Investor, "dashboard");
+            await RolesApi.SetAsync(superAdmin, Roles.Investor, "dashboard", "reports");
         }
     }
 }
