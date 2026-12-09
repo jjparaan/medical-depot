@@ -225,6 +225,7 @@ input[type='checkbox']:disabled { opacity: 0.55; cursor: not-allowed; }
 .roles-target { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; cursor: pointer; }
 .roles-badge { display: inline-block; margin: 0.25rem 0.25rem 0 0; padding: 0.1rem 0.5rem; border-radius: 999px; font-size: 0.75rem; font-weight: 600; }
 .roles-badge--locked { border: 1px solid var(--color-muted); background: #e7edf1; color: var(--color-text); }
+.roles-badge--builtin { border: 1px solid var(--color-muted); background: transparent; color: var(--color-muted); }
 .roles-badge--modified { background: var(--color-warning-text); color: #fff; }
 /* A changed cell is tinted, outlined and says "Changed", so the cue is not colour-only. */
 .roles-cell--changed { background: var(--color-warning-bg); box-shadow: inset 0 0 0 2px var(--color-warning-text); }

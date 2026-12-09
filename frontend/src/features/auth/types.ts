@@ -1,4 +1,5 @@
-export type Role = 'SuperAdmin' | 'Owner' | 'Staff' | 'Investor'
+/** A role name. The four built-in roles are SuperAdmin, Owner, Staff and Investor; a SuperAdmin can add others. */
+export type Role = string
 /** A permission is a module: it grants the module's screens and its API. */
 export type PermissionKey = 'dashboard' | 'products' | 'inquiries' | 'reports' | 'users' | 'system_config' | 'roles'
 export interface Me {

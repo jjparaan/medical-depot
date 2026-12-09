@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PermissionKey } from '@/features/auth'
 import type { RoleUpdate, RolesMatrix } from './types'
 import { signedIn } from '@/shared/test/auth'
-import { rolesMatrix } from '@/shared/test/fixtures'
+import { customRole, rolesMatrix } from '@/shared/test/fixtures'
 import { jsonResponse, mockApi } from '@/shared/test/mockApi'
 import type { MockRequest } from '@/shared/test/mockApi'
 import { renderApp } from '@/shared/test/render'
@@ -615,5 +615,103 @@ describe('RolesPage access', () => {
     const links = within(nav).getAllByRole('link').map((link) => link.textContent)
     expect(links.indexOf('Roles')).toBe(links.indexOf('System Config') + 1)
     expect(within(nav).getByRole('link', { name: 'Roles' })).toHaveAttribute('href', '/admin/roles')
+  })
+})
+
+const CREATE = 'POST /api/admin/roles'
+
+describe('RolesPage add role', () => {
+  it('adds a role and shows it as a new column with nothing ticked', async () => {
+    const server = rolesServer()
+    mockApi({
+      ...server.routes,
+      [CREATE]: (request: MockRequest) => {
+        server.matrix.roles.push(customRole((request.body as { name: string }).name))
+        return server.matrix
+      },
+    })
+    const user = userEvent.setup()
+    await openPage()
+
+    await user.click(screen.getByRole('button', { name: 'Add role' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Add a role' })
+    await user.type(within(dialog).getByLabelText('Role name'), '  Cashier ')
+    await user.click(within(dialog).getByRole('button', { name: 'Add role' }))
+
+    expect(await screen.findByText('Role added.')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(box('Cashier', 'Products')).not.toBeChecked()
+    expect(box('Cashier', 'Products')).toBeEnabled()
+    expect(box('Cashier', 'System Config')).toBeDisabled() // reserved, like every non-SuperAdmin role
+  })
+
+  it('shows the name error under the field and keeps the dialog open', async () => {
+    mockApi({
+      ...rolesServer().routes,
+      [CREATE]: () => jsonResponse(400, { errors: { name: ['A role with this name already exists.'] } }),
+    })
+    const user = userEvent.setup()
+    await openPage()
+
+    await user.click(screen.getByRole('button', { name: 'Add role' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Add a role' })
+    await user.type(within(dialog).getByLabelText('Role name'), 'Staff')
+    await user.click(within(dialog).getByRole('button', { name: 'Add role' }))
+
+    expect(await within(dialog).findByText('A role with this name already exists.')).toBeInTheDocument()
+    expect(within(dialog).getByLabelText('Role name')).toBeInvalid()
+  })
+
+  it('shows a server message that is not about the name at the top of the dialog', async () => {
+    mockApi({
+      ...rolesServer().routes,
+      [CREATE]: () => jsonResponse(409, { title: 'These roles were changed by someone else. Reload and try again.' }),
+    })
+    const user = userEvent.setup()
+    await openPage()
+
+    await user.click(screen.getByRole('button', { name: 'Add role' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Add a role' })
+    await user.type(within(dialog).getByLabelText('Role name'), 'Cashier')
+    await user.click(within(dialog).getByRole('button', { name: 'Add role' }))
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('These roles were changed by someone else. Reload and try again.')
+  })
+
+  it('returns focus to the Add role button on Cancel', async () => {
+    mockApi(rolesServer().routes)
+    const user = userEvent.setup()
+    await openPage()
+    const button = screen.getByRole('button', { name: 'Add role' })
+
+    await user.click(button)
+    const dialog = await screen.findByRole('dialog', { name: 'Add a role' })
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(button).toHaveFocus()
+  })
+
+  it('disables Add role while the matrix has unsaved ticks and says why', async () => {
+    mockApi(rolesServer().routes)
+    const user = userEvent.setup()
+    await openPage()
+    expect(screen.getByRole('button', { name: 'Add role' })).toBeEnabled()
+
+    await user.click(box('Staff', 'Dashboard'))
+
+    expect(screen.getByRole('button', { name: 'Add role' })).toBeDisabled()
+    expect(screen.getByText('Save or discard your changes before adding, renaming or deleting roles.')).toBeInTheDocument()
+
+    await user.click(discard())
+    expect(screen.getByRole('button', { name: 'Add role' })).toBeEnabled()
+  })
+
+  it('marks the four built-in roles', async () => {
+    mockApi(rolesServer().routes)
+    await openPage()
+
+    const table = screen.getByRole('table', { name: 'Role access matrix' })
+    expect(within(table).getAllByText('Built-in')).toHaveLength(4)
   })
 })

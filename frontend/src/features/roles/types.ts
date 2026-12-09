@@ -11,6 +11,8 @@ export interface RoleAccess {
   name: Role
   /** SuperAdmin: always has every permission and cannot be edited. */
   locked: boolean
+  /** SuperAdmin, Owner, Staff and Investor: cannot be renamed or deleted. Every other role is custom. */
+  builtIn: boolean
   permissions: PermissionKey[]
   userCount: number
 }

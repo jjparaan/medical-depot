@@ -93,10 +93,15 @@ export function rolesMatrix(): RolesMatrix {
       { key: 'roles', label: 'Roles', description: 'Which modules each role can open.', superAdminOnly: true },
     ],
     roles: [
-      { name: 'SuperAdmin', locked: true, permissions: ['dashboard', 'products', 'inquiries', 'reports', 'users', 'system_config', 'roles'], userCount: 1 },
-      { name: 'Owner', locked: false, permissions: ['dashboard', 'products', 'inquiries', 'reports', 'users'], userCount: 1 },
-      { name: 'Staff', locked: false, permissions: ['products', 'inquiries'], userCount: 3 },
-      { name: 'Investor', locked: false, permissions: ['dashboard', 'reports'], userCount: 1 },
+      { name: 'SuperAdmin', locked: true, builtIn: true, permissions: ['dashboard', 'products', 'inquiries', 'reports', 'users', 'system_config', 'roles'], userCount: 1 },
+      { name: 'Owner', locked: false, builtIn: true, permissions: ['dashboard', 'products', 'inquiries', 'reports', 'users'], userCount: 1 },
+      { name: 'Staff', locked: false, builtIn: true, permissions: ['products', 'inquiries'], userCount: 3 },
+      { name: 'Investor', locked: false, builtIn: true, permissions: ['dashboard', 'reports'], userCount: 1 },
     ],
   }
+}
+
+/** A custom role as the API lists it: no modules ticked unless given. */
+export function customRole(name: string, overrides: Partial<RolesMatrix['roles'][number]> = {}): RolesMatrix['roles'][number] {
+  return { name, locked: false, builtIn: false, permissions: [], userCount: 0, ...overrides }
 }

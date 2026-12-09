@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { rolesApi } from './api'
+import { RoleNameModal } from './RoleNameModal'
 import { ApiError } from '@/shared/api/client'
 import type { PermissionInfo, RoleAccess, RoleUpdate, RolesMatrix } from './types'
 import type { PermissionKey } from '@/features/auth'
@@ -18,6 +19,8 @@ const plural = (count: number, one: string, many: string) => `${count} ${count =
 const usersLabel = (count: number) => plural(count, 'user', 'users')
 const errorId = (role: string) => `role-${role}-error`
 
+type Dialog = { kind: 'add' } | { kind: 'rename'; role: RoleAccess } | { kind: 'delete'; role: RoleAccess }
+
 const sameSet = (a: PermissionKey[], b: PermissionKey[]) => a.length === b.length && a.every((key) => b.includes(key))
 
 export function RolesPage() {
@@ -29,6 +32,8 @@ export function RolesPage() {
   const [roleErrors, setRoleErrors] = useState<Record<string, string>>({})
   const [formError, setFormError] = useState<string | null>(null)
   const [status, setStatus] = useState<string | null>(null)
+  const [dialog, setDialog] = useState<Dialog | null>(null)
+  const opener = useRef<HTMLElement | null>(null)
 
   const matrix = useQuery({ queryKey: ROLES_KEY, queryFn: rolesApi.roles })
 
@@ -113,6 +118,23 @@ export function RolesPage() {
   const dirty = changedRoles.length > 0
   const data = matrix.data
 
+  /** Add, rename and delete apply at once and drafts are keyed by role name, so they wait until nothing is unsaved. */
+  const canChangeRoles = !dirty && !saving
+
+  function openDialog(next: Dialog, event: { currentTarget: HTMLElement }) {
+    opener.current = event.currentTarget
+    setStatus(null)
+    setDialog(next)
+  }
+
+  function onRolesChanged(updated: RolesMatrix, message: string) {
+    queryClient.setQueryData<RolesMatrix>(ROLES_KEY, updated)
+    setDialog(null)
+    setStatus(message)
+    // The Users forms offer the roles this page lists.
+    void queryClient.invalidateQueries({ queryKey: ['admin', 'users'] })
+  }
+
   return (
     <div className="stack">
       <h1>Roles</h1>
@@ -131,6 +153,9 @@ export function RolesPage() {
       {data && (
         <form className="stack" onSubmit={onSubmit} noValidate>
           <div className="roles-toolbar">
+            <button type="button" className="btn" onClick={(event) => openDialog({ kind: 'add' }, event)} disabled={!canChangeRoles}>
+              Add role
+            </button>
             <button type="button" className="btn" onClick={discard} disabled={!dirty || saving}>
               Discard
             </button>
@@ -138,6 +163,11 @@ export function RolesPage() {
               Save
             </button>
           </div>
+          {dirty && (
+            <p className="muted" id="roles-actions-hint">
+              Save or discard your changes before adding, renaming or deleting roles.
+            </p>
+          )}
 
           {status && (
             <div role="status" className="alert alert--success">
@@ -167,6 +197,18 @@ export function RolesPage() {
             <RoleCards data={data} granted={granted} roleChanged={roleChanged} cellChanged={cellChanged} errors={roleErrors} onToggle={toggle} />
           )}
         </form>
+      )}
+
+      {dialog?.kind === 'add' && (
+        <RoleNameModal
+          title="Add a role"
+          submitLabel="Add role"
+          initialName=""
+          returnFocusTo={opener}
+          onClose={() => setDialog(null)}
+          save={rolesApi.createRole}
+          onSaved={(updated) => onRolesChanged(updated, 'Role added.')}
+        />
       )}
     </div>
   )
@@ -201,6 +243,7 @@ function MatrixTable({ data, granted, roleChanged, cellChanged, errors, onToggle
                 <span className="roles-role-name">{role.name}</span>
                 <span className="roles-role-count">{usersLabel(role.userCount)}</span>
                 {role.locked && <span className="roles-badge roles-badge--locked">Locked</span>}
+                {role.builtIn && <span className="roles-badge roles-badge--builtin">Built-in</span>}
                 {roleChanged(role) && <span className="roles-badge roles-badge--modified">Modified</span>}
               </th>
             ))}
@@ -251,6 +294,7 @@ function RoleCards({ data, granted, roleChanged, cellChanged, errors, onToggle }
             <span className="roles-role-name">{role.name}</span>{' '}
             <span className="roles-role-count">{usersLabel(role.userCount)}</span>
             {role.locked && <span className="roles-badge roles-badge--locked">Locked</span>}
+            {role.builtIn && <span className="roles-badge roles-badge--builtin">Built-in</span>}
             {roleChanged(role) && <span className="roles-badge roles-badge--modified">Modified</span>}
           </legend>
           {role.locked && <p className="muted">Always has full access.</p>}
