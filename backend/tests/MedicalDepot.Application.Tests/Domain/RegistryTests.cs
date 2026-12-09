@@ -25,7 +25,7 @@ public class RegistryTests
     [Fact]
     public void The_four_roles_are_listed_superadmin_first()
     {
-        Assert.Equal(["SuperAdmin", "Owner", "Staff", "Investor"], Roles.All);
+        Assert.Equal(["SuperAdmin", "Owner", "Staff", "Investor"], Roles.BuiltIn);
     }
 
     [Fact]

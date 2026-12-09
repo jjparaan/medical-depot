@@ -242,7 +242,7 @@ public class RolesTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal(["roles[1].permissions"], errors.Keys);
         Assert.Equal([ReservedMessage], errors["roles[1].permissions"]);
         var after = await RolesApi.GetAsync(superAdmin);
-        foreach (var name in Roles.All)
+        foreach (var name in Roles.BuiltIn)
             Assert.Equal(RolesApi.Of(before, name), RolesApi.Of(after, name));
     }
 

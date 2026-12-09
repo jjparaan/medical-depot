@@ -21,7 +21,7 @@ public static class IdentitySeeder
     {
         var logger = services.GetRequiredService<ILoggerFactory>().CreateLogger("MedicalDepot.Infrastructure.Identity.IdentitySeeder");
         var roles = services.GetRequiredService<RoleManager<IdentityRole>>();
-        foreach (var role in Roles.All)
+        foreach (var role in Roles.BuiltIn)
         {
             if (!await roles.RoleExistsAsync(role))
                 await roles.CreateAsync(new IdentityRole(role));

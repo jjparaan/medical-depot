@@ -338,7 +338,7 @@ public class RbacSeedingTests(ApiFactory factory) : IClassFixture<ApiFactory>
     public void The_stored_defaults_only_use_registered_permissions()
     {
         Assert.All(Defaults, d => Assert.True(Permissions.IsKnown(d.Permission)));
-        Assert.All(Defaults, d => Assert.Contains(d.Role, Roles.All));
+        Assert.All(Defaults, d => Assert.Contains(d.Role, Roles.BuiltIn));
     }
 }
 

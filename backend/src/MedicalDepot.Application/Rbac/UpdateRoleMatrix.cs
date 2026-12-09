@@ -39,7 +39,7 @@ public sealed class UpdateRoleMatrix(
                 errors.Add($"{key}.name", "Role name is required.");
                 continue;
             }
-            var role = Roles.All.FirstOrDefault(r => string.Equals(r, name, StringComparison.OrdinalIgnoreCase));
+            var role = Roles.BuiltIn.FirstOrDefault(r => string.Equals(r, name, StringComparison.OrdinalIgnoreCase));
             if (role is null)
             {
                 errors.Add($"{key}.name", "Role not found.");

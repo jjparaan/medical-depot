@@ -22,7 +22,7 @@ public sealed class GetRoleMatrix(IAppDbContext db, IIdentityService identity)
             .GroupBy(r => r.RoleName).ToDictionary(g => g.Key, g => g.Select(r => r.Permission).ToHashSet());
         var counts = await identity.CountUsersByRoleAsync();
 
-        var roles = Roles.All.Select(name => new RoleDto(
+        var roles = Roles.BuiltIn.Select(name => new RoleDto(
             name,
             Locked: name == Roles.SuperAdmin,
             Permissions: Permissions.All
