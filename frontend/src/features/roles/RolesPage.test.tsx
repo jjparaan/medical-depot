@@ -772,14 +772,13 @@ describe('RolesPage add role', () => {
     await user.click(box('Staff', 'Dashboard'))
 
     expect(screen.getByRole('button', { name: 'Add role' })).toBeDisabled()
-    expect(screen.getByText('Save or discard your changes before adding, renaming or deleting roles.')).toBeInTheDocument()
+    expect(screen.getByText('Save or discard your changes before adding or deleting roles.')).toBeInTheDocument()
 
     await user.click(discard())
     expect(screen.getByRole('button', { name: 'Add role' })).toBeEnabled()
   })
 })
 
-const RENAME = 'PUT /api/admin/roles/Cashier'
 const DELETE = 'DELETE /api/admin/roles/Cashier'
 
 function withCashier(userCount = 0) {
@@ -828,66 +827,18 @@ describe('RolesPage element ids for a role name with spaces', () => {
   })
 })
 
-describe('RolesPage rename and delete', () => {
-  it('offers Rename and Delete on a custom role only', async () => {
+describe('RolesPage delete', () => {
+  it('offers Delete on a custom role only', async () => {
     const user = userEvent.setup()
     mockApi(withCashier().routes)
     await openPage()
 
     for (const builtIn of ['SuperAdmin', 'Owner', 'Staff', 'Investor']) {
       await pick(user, builtIn)
-      expect(screen.queryByRole('button', { name: `Rename ${builtIn}` })).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: `Delete ${builtIn}` })).not.toBeInTheDocument()
     }
     await pick(user, 'Cashier')
-    expect(screen.getByRole('button', { name: 'Rename Cashier' })).toBeEnabled()
     expect(screen.getByRole('button', { name: 'Delete Cashier' })).toBeEnabled()
-  })
-
-  it('renames a role, warning that its accounts are signed out', async () => {
-    const server = withCashier(2)
-    const calls = mockApi({
-      ...server.routes,
-      [RENAME]: (request: MockRequest) => {
-        server.matrix.roles.find((r) => r.name === 'Cashier')!.name = (request.body as { name: string }).name
-        return server.matrix
-      },
-    })
-    const user = userEvent.setup()
-    await openPage()
-    await pick(user, 'Cashier')
-
-    await user.click(screen.getByRole('button', { name: 'Rename Cashier' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Rename Cashier' })
-    expect(within(dialog).getByText('Everyone with this role (2 accounts) will be signed out once.')).toBeInTheDocument()
-    expect(within(dialog).getByLabelText('Role name')).toHaveValue('Cashier')
-    await user.clear(within(dialog).getByLabelText('Role name'))
-    await user.type(within(dialog).getByLabelText('Role name'), 'Teller')
-    await user.click(within(dialog).getByRole('button', { name: 'Rename role' }))
-
-    expect(await screen.findByText('Role renamed.')).toBeInTheDocument()
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect(box('Teller', 'Products')).toBeChecked() // the renamed role stays selected
-    expect(roleItem('Teller')).toHaveAttribute('aria-current', 'true')
-    expect(screen.getByRole('heading', { name: 'Teller', level: 2 })).toBeInTheDocument()
-    expect(within(roleList()).queryByRole('button', { name: /^Cashier/ })).not.toBeInTheDocument()
-    expect(calls.callsTo(RENAME)[0].body).toEqual({ name: 'Teller' })
-  })
-
-  it('shows a rename error under the field', async () => {
-    mockApi({
-      ...withCashier().routes,
-      [RENAME]: () => jsonResponse(400, { errors: { name: ['A role with this name already exists.'] } }),
-    })
-    const user = userEvent.setup()
-    await openPage()
-    await pick(user, 'Cashier')
-
-    await user.click(screen.getByRole('button', { name: 'Rename Cashier' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Rename Cashier' })
-    await user.click(within(dialog).getByRole('button', { name: 'Rename role' }))
-
-    expect(await within(dialog).findByText('A role with this name already exists.')).toBeInTheDocument()
   })
 
   it('deletes an empty role after a confirmation', async () => {
@@ -955,7 +906,7 @@ describe('RolesPage rename and delete', () => {
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('1 account still has this role. Move it first.')
   })
 
-  it('disables Rename and Delete while the matrix has unsaved ticks', async () => {
+  it('disables Delete while the matrix has unsaved ticks', async () => {
     mockApi(withCashier().routes)
     const user = userEvent.setup()
     await openPage()
@@ -964,25 +915,23 @@ describe('RolesPage rename and delete', () => {
     await user.click(box('Staff', 'Dashboard'))
     await pick(user, 'Cashier') // the draft is on Staff, the buttons are on Cashier
 
-    expect(screen.getByRole('button', { name: 'Rename Cashier' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Delete Cashier' })).toBeDisabled()
   })
 
-  it('points the disabled Add, Rename and Delete buttons at the unsaved-changes hint', async () => {
+  it('points the disabled Add and Delete buttons at the unsaved-changes hint', async () => {
     mockApi(withCashier().routes)
     const user = userEvent.setup()
     await openPage()
     await pick(user, 'Cashier')
     expect(screen.getByRole('button', { name: 'Add role' })).not.toHaveAttribute('aria-describedby')
-    expect(screen.getByRole('button', { name: 'Rename Cashier' })).not.toHaveAttribute('aria-describedby')
+    expect(screen.getByRole('button', { name: 'Delete Cashier' })).not.toHaveAttribute('aria-describedby')
 
     await pick(user, 'Staff')
     await user.click(box('Staff', 'Dashboard'))
     await pick(user, 'Cashier')
 
-    const hint = 'Save or discard your changes before adding, renaming or deleting roles.'
+    const hint = 'Save or discard your changes before adding or deleting roles.'
     expect(screen.getByRole('button', { name: 'Add role' })).toHaveAccessibleDescription(hint)
-    expect(screen.getByRole('button', { name: 'Rename Cashier' })).toHaveAccessibleDescription(hint)
     expect(screen.getByRole('button', { name: 'Delete Cashier' })).toHaveAccessibleDescription(hint)
   })
 })

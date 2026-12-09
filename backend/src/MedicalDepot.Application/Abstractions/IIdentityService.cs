@@ -93,18 +93,8 @@ public interface IIdentityService
     Task<RoleWrite> CreateRoleAsync(string name);
 
     /// <summary>
-    /// Renames the role <paramref name="name"/> (matched ignoring case). Its members keep it under the new name. A change of
-    /// case only is allowed. It does not touch the role's grants or the members' sessions: the caller does both. Reports
-    /// <see cref="RoleWrite.Conflict"/> when the role was changed by someone else since it was read.
-    /// </summary>
-    Task<RoleWrite> RenameRoleAsync(string name, string newName);
-
-    /// <summary>
     /// Deletes the role (matched ignoring case). The caller has already checked that nobody holds it. Reports
     /// <see cref="RoleWrite.Conflict"/> when the role was changed by someone else since it was read.
     /// </summary>
     Task<RoleWrite> DeleteRoleAsync(string name);
-
-    /// <summary>Changes the security stamp of every account holding the role, which ends their current sign-ins. Returns how many.</summary>
-    Task<int> EndSessionsInRoleAsync(string name);
 }

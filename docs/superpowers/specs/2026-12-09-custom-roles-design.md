@@ -1,5 +1,7 @@
 # Custom roles: design
 
+> 2026-12-09 update: renaming roles was dropped; custom roles are created and deleted only. A future rename must change a display name only, never the role's key.
+
 Date: 2026-12-09. Status: draft for review. Branch: `feature/custom-roles` (stacked on `feature/reports`, because the Roles tests and matrix already include the `reports` permission).
 
 ## 1. Goal

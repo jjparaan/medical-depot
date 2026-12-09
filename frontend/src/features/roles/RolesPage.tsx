@@ -1,11 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
+import { AddRoleModal } from './AddRoleModal'
 import { DeleteRoleModal } from './DeleteRoleModal'
 import { rolesApi } from './api'
 import { RoleDetail } from './RoleDetail'
 import { RoleList } from './RoleList'
-import { RoleNameModal } from './RoleNameModal'
 import { ACTIONS_HINT_ID, errorId, plural } from './roleHelpers'
 import { ApiError } from '@/shared/api/client'
 import type { PermissionInfo, RoleAccess, RoleUpdate, RolesMatrix } from './types'
@@ -16,7 +16,7 @@ import { splitErrors } from '@/shared/lib/formErrors'
 
 const ROLES_KEY = ['admin', 'roles']
 
-type Dialog = { kind: 'add' } | { kind: 'rename'; role: RoleAccess } | { kind: 'delete'; role: RoleAccess }
+type Dialog = { kind: 'add' } | { kind: 'delete'; role: RoleAccess }
 
 const sameSet = (a: PermissionKey[], b: PermissionKey[]) => a.length === b.length && a.every((key) => b.includes(key))
 
@@ -120,10 +120,10 @@ export function RolesPage() {
   const data = matrix.data
   // The selected role, or the first when none is chosen or the chosen one is gone.
   const selectedRole = data?.roles.find((role) => role.name === selected) ?? data?.roles[0]
-  /** The role a create or rename just produced: the one name the list did not have before. */
+  /** The role a create just produced: the one name the list did not have before. */
   const newRoleName = (updated: RolesMatrix) => updated.roles.find((role) => !data?.roles.some((old) => old.name === role.name))?.name
 
-  /** Add, rename and delete apply at once and drafts are keyed by role name, so they wait until nothing is unsaved. */
+  /** Add and delete apply at once and drafts are keyed by role name, so they wait until nothing is unsaved. */
   const canChangeRoles = !dirty && !saving
 
   function openDialog(next: Dialog, event: { currentTarget: HTMLElement }) {
@@ -176,7 +176,7 @@ export function RolesPage() {
           </div>
           {dirty && (
             <p className="muted" id={ACTIONS_HINT_ID}>
-              Save or discard your changes before adding, renaming or deleting roles.
+              Save or discard your changes before adding or deleting roles.
             </p>
           )}
 
@@ -215,7 +215,6 @@ export function RolesPage() {
                 error={roleErrors[selectedRole.name]}
                 onToggle={(role, key, checked) => toggle(role, data.permissions, key, checked)}
                 canChange={canChangeRoles}
-                onRename={(role, event) => openDialog({ kind: 'rename', role }, event)}
                 onDelete={(role, event) => openDialog({ kind: 'delete', role }, event)}
               />
             </div>
@@ -224,27 +223,10 @@ export function RolesPage() {
       )}
 
       {dialog?.kind === 'add' && (
-        <RoleNameModal
-          title="Add a role"
-          submitLabel="Add role"
-          initialName=""
+        <AddRoleModal
           returnFocusTo={opener}
           onClose={() => setDialog(null)}
-          save={rolesApi.createRole}
           onSaved={(updated) => onRolesChanged(updated, 'Role added.', newRoleName(updated))}
-        />
-      )}
-      {dialog?.kind === 'rename' && (
-        <RoleNameModal
-          key={dialog.role.name}
-          title={`Rename ${dialog.role.name}`}
-          submitLabel="Rename role"
-          initialName={dialog.role.name}
-          notice={`Everyone with this role (${plural(dialog.role.userCount, 'account', 'accounts')}) will be signed out once.`}
-          returnFocusTo={opener}
-          onClose={() => setDialog(null)}
-          save={(name) => rolesApi.renameRole(dialog.role.name, name)}
-          onSaved={(updated) => onRolesChanged(updated, 'Role renamed.', newRoleName(updated))}
         />
       )}
       {dialog?.kind === 'delete' && (

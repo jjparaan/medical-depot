@@ -7,7 +7,7 @@ export const usersLabel = (count: number) => plural(count, 'user', 'users')
 /** Role names may contain spaces, which an id cannot, so ids follow the role's place in the list. They only link elements on this page. */
 export const roleDomId = (index: number) => `role-${index}`
 export const errorId = (index: number) => `${roleDomId(index)}-error`
-/** The note shown while unsaved edits keep Add, Rename and Delete disabled. */
+/** The note shown while unsaved edits keep Add and Delete disabled. */
 export const ACTIONS_HINT_ID = 'roles-actions-hint'
 
 /** System Config and Roles can only ever be ticked for the (locked) SuperAdmin role: for every other role the box is off and cannot be changed. */

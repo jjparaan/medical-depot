@@ -8,8 +8,8 @@ public static class Roles
     public const string Investor = "Investor";
 
     /// <summary>
-    /// The four roles the system itself relies on, in the order the Roles screen lists them. They cannot be renamed or
-    /// deleted. Every other role in the identity store is a custom role.
+    /// The four roles the system itself relies on, in the order the Roles screen lists them. They cannot be deleted.
+    /// Every other role in the identity store is a custom role.
     /// </summary>
     public static readonly string[] BuiltIn = [SuperAdmin, Owner, Staff, Investor];
 

@@ -5,29 +5,18 @@ import type { PermissionInfo, RoleAccess } from './types'
 
 interface RoleActionsProps {
   role: RoleAccess
-  /** Add, rename and delete are enabled only when nothing is unsaved. */
+  /** Add and delete are enabled only when nothing is unsaved. */
   canChange: boolean
-  onRename: (role: RoleAccess, event: MouseEvent<HTMLElement>) => void
   onDelete: (role: RoleAccess, event: MouseEvent<HTMLElement>) => void
 }
 
-/** Rename and Delete for a custom role; built-in roles have neither. */
-function RoleActions({ role, canChange, onRename, onDelete }: RoleActionsProps) {
+/** Delete for a custom role; built-in roles have none. */
+function RoleActions({ role, canChange, onDelete }: RoleActionsProps) {
   if (role.builtIn) return null
   // While disabled the unsaved-changes hint says why.
   const describedBy = canChange ? undefined : ACTIONS_HINT_ID
   return (
     <span className="roles-role-actions">
-      <button
-        type="button"
-        className="btn"
-        aria-label={`Rename ${role.name}`}
-        aria-describedby={describedBy}
-        disabled={!canChange}
-        onClick={(event) => onRename(role, event)}
-      >
-        Rename
-      </button>
       <button
         type="button"
         className="btn"
@@ -42,7 +31,7 @@ function RoleActions({ role, canChange, onRename, onDelete }: RoleActionsProps) 
   )
 }
 
-interface RoleDetailProps extends Pick<RoleActionsProps, 'canChange' | 'onRename' | 'onDelete'> {
+interface RoleDetailProps extends Pick<RoleActionsProps, 'canChange' | 'onDelete'> {
   role: RoleAccess
   /** The role's place in the list: ids are built from it, never from the name. */
   index: number
@@ -65,11 +54,11 @@ function describe(role: RoleAccess, changed: boolean) {
 }
 
 /**
- * The right card for the selected role. The header (name, the user count, Rename and Delete) stays put; only the module checklist
+ * The right card for the selected role. The header (name, the user count, Delete) stays put; only the module checklist
  * scrolls (.roles-detail__body). That region is given tabindex="0" only when it holds no enabled checkbox (the locked SuperAdmin
  * role), because then nothing inside it can take focus and a keyboard user could not otherwise scroll it.
  */
-export function RoleDetail({ role, index, permissions, granted, changed, cellChanged, error, onToggle, canChange, onRename, onDelete }: RoleDetailProps) {
+export function RoleDetail({ role, index, permissions, granted, changed, cellChanged, error, onToggle, canChange, onDelete }: RoleDetailProps) {
   const hasFocusable = !role.locked && permissions.some((permission) => !isReserved(role, permission))
   return (
     <section className="card roles-panel roles-detail" aria-labelledby={TITLE_ID}>
@@ -78,7 +67,7 @@ export function RoleDetail({ role, index, permissions, granted, changed, cellCha
           <h2 id={TITLE_ID}>{role.name}</h2>
           <p className="muted roles-detail__meta">{describe(role, changed)}</p>
         </div>
-        <RoleActions role={role} canChange={canChange} onRename={onRename} onDelete={onDelete} />
+        <RoleActions role={role} canChange={canChange} onDelete={onDelete} />
       </header>
       {error && (
         <p className="field-error roles-detail__error">

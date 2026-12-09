@@ -12,7 +12,7 @@ public record UpdateRolesRequest(List<UpdateRoleItem?>? Roles);
 
 /// <summary>
 /// Replaces the modules of one or more roles: all of them are saved, or none. SuperAdmin cannot be changed, and no other
-/// role may hold a SuperAdmin-only module. Roles are created, renamed and deleted by CreateRole, RenameRole and DeleteRole.
+/// role may hold a SuperAdmin-only module. Roles are created and deleted by CreateRole and DeleteRole.
 /// </summary>
 public sealed class UpdateRoleMatrix(
     IAppDbContext db, IIdentityService identity, IPermissionStore permissionStore, ILogger<UpdateRoleMatrix> logger)

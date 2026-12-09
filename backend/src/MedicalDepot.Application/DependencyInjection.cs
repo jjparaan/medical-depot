@@ -71,7 +71,6 @@ public static class DependencyInjection
         services.AddScoped<GetRoleMatrix>();
         services.AddScoped<UpdateRoleMatrix>();
         services.AddScoped<CreateRole>();
-        services.AddScoped<RenameRole>();
         services.AddScoped<DeleteRole>();
 
         return services;

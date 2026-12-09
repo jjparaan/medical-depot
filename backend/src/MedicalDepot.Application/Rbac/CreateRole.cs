@@ -9,7 +9,7 @@ public record CreateRoleRequest(string? Name);
 
 /// <summary>
 /// Creates a custom role with no modules. The name is checked against every existing role, ignoring case. Grants stored under
-/// the name (left behind when a matrix save raced a rename or delete) are removed in the same transaction, so a new role never
+/// the name (left behind when a matrix save raced a delete) are removed in the same transaction, so a new role never
 /// starts with modules nobody gave it.
 /// </summary>
 public sealed class CreateRole(IAppDbContext db, IIdentityService identity, IPermissionStore permissions, ILogger<CreateRole> logger)

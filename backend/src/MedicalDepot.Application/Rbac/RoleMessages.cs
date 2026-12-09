@@ -4,7 +4,6 @@ namespace MedicalDepot.Application.Rbac;
 public static class RoleMessages
 {
     public const string NameTaken = "A role with this name already exists.";
-    public const string BuiltInRename = "Built-in roles cannot be renamed.";
     public const string BuiltInDelete = "Built-in roles cannot be deleted.";
 
     /// <summary>Another administrator changed the same roles at the same moment.</summary>

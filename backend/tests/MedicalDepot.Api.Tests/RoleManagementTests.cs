@@ -1,15 +1,13 @@
 using System.Net;
-using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
-using MedicalDepot.Application.Auth;
 using MedicalDepot.Application.Rbac;
 using MedicalDepot.Domain.Auth;
 using Microsoft.EntityFrameworkCore;
 
 namespace MedicalDepot.Api.Tests;
 
-/// <summary>Creating, renaming and deleting custom roles through the API.</summary>
+/// <summary>Creating and deleting custom roles through the API.</summary>
 public class RoleManagementTests(ApiFactory factory) : IClassFixture<ApiFactory>
 {
     private static string NewName() => "Role" + Guid.NewGuid().ToString("N")[..8];
@@ -17,23 +15,11 @@ public class RoleManagementTests(ApiFactory factory) : IClassFixture<ApiFactory>
     private static Task<HttpResponseMessage> CreateAsync(HttpClient client, string name) =>
         client.PostJsonAsync(RolesApi.Url, new { name });
 
-    private static Task<HttpResponseMessage> RenameAsync(HttpClient client, string name, string newName) =>
-        client.PutJsonAsync($"{RolesApi.Url}/{Uri.EscapeDataString(name)}", new { name = newName });
-
     private static Task<HttpResponseMessage> DeleteAsync(HttpClient client, string name) =>
         client.DeleteAsync($"{RolesApi.Url}/{Uri.EscapeDataString(name)}");
 
     private static async Task<string> TitleAsync(HttpResponseMessage response) =>
         (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("title").GetString()!;
-
-    private async Task<(HttpClient Client, string Username)> SignedInUserAsync(string role)
-    {
-        var username = await factory.CreateUserAsync(role);
-        var client = factory.CreateClient();
-        var login = await (await client.PostJsonAsync("/api/auth/login", new { username, password = ApiFactory.Password })).ReadAsAsync<LoginResponse>();
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", login.AccessToken);
-        return (client, username);
-    }
 
     // ---- authorization ----
 
@@ -43,7 +29,6 @@ public class RoleManagementTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var client = factory.CreateClient();
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await CreateAsync(client, "Cashier")).StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await RenameAsync(client, "Cashier", "Teller")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await DeleteAsync(client, "Cashier")).StatusCode);
     }
 
@@ -56,7 +41,6 @@ public class RoleManagementTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var client = await factory.ClientAsync(role);
 
         Assert.Equal(HttpStatusCode.Forbidden, (await CreateAsync(client, NewName())).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await RenameAsync(client, NewName(), NewName())).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await DeleteAsync(client, NewName())).StatusCode);
     }
 
@@ -129,97 +113,6 @@ public class RoleManagementTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Empty(RolesApi.Of(await response.ReadAsAsync<RolesResponse>(), name));
         Assert.Equal(0, await factory.WithDbAsync(db => db.RolePermissions.CountAsync(r => r.RoleName == name)));
         Assert.Empty(RolesApi.Of(await RolesApi.GetAsync(superAdmin), name));
-    }
-
-    // ---- rename ----
-
-    [Fact]
-    public async Task Rename_moves_the_grants_and_signs_the_members_out_once()
-    {
-        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
-        var name = await factory.CreateCustomRoleAsync(null, "products");
-        var renamed = NewName();
-        var (member, username) = await SignedInUserAsync(name);
-        Assert.Equal(HttpStatusCode.OK, (await member.GetAsync("/api/admin/products")).StatusCode);
-
-        var response = await RenameAsync(superAdmin, name, renamed);
-
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var matrix = await response.ReadAsAsync<RolesResponse>();
-        Assert.DoesNotContain(name, matrix.Roles.Select(r => r.Name));
-        var role = matrix.Roles.Single(r => r.Name == renamed);
-        Assert.Equal(["products"], role.Permissions);
-        Assert.Equal(1, role.UserCount);
-        Assert.Equal(0, await factory.WithDbAsync(db => db.RolePermissions.CountAsync(r => r.RoleName == name)));
-
-        // The old token carried the old name, so the session ended; a new sign-in has the same access under the new name.
-        Assert.Equal(HttpStatusCode.Unauthorized, (await member.GetAsync("/api/auth/me")).StatusCode);
-        var again = factory.CreateClient();
-        var login = await (await again.PostJsonAsync("/api/auth/login", new { username, password = ApiFactory.Password })).ReadAsAsync<LoginResponse>();
-        Assert.Equal([renamed], login.Roles);
-        again.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", login.AccessToken);
-        Assert.Equal(HttpStatusCode.OK, (await again.GetAsync("/api/admin/products")).StatusCode);
-    }
-
-    [Fact]
-    public async Task Rename_refuses_a_built_in_role_an_unknown_role_and_a_bad_or_taken_name()
-    {
-        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
-        var name = await factory.CreateCustomRoleAsync();
-        var other = await factory.CreateCustomRoleAsync();
-
-        var builtIn = await RenameAsync(superAdmin, Roles.Staff, NewName());
-        Assert.Equal(HttpStatusCode.BadRequest, builtIn.StatusCode);
-        Assert.Equal([RoleMessages.BuiltInRename], (await SettingsApi.ErrorsAsync(builtIn))["name"]);
-
-        Assert.Equal(HttpStatusCode.NotFound, (await RenameAsync(superAdmin, NewName(), NewName())).StatusCode);
-
-        var taken = await RenameAsync(superAdmin, name, other.ToUpperInvariant());
-        Assert.Equal(HttpStatusCode.BadRequest, taken.StatusCode);
-        Assert.Equal([RoleMessages.NameTaken], (await SettingsApi.ErrorsAsync(taken))["name"]);
-
-        var toBuiltIn = await RenameAsync(superAdmin, name, "owner");
-        Assert.Equal(HttpStatusCode.BadRequest, toBuiltIn.StatusCode);
-
-        var blank = await RenameAsync(superAdmin, name, " ");
-        Assert.Equal(HttpStatusCode.BadRequest, blank.StatusCode);
-        Assert.Equal(["Role name is required."], (await SettingsApi.ErrorsAsync(blank))["name"]);
-    }
-
-    [Fact]
-    public async Task Renaming_to_the_same_name_changes_nothing_and_a_case_change_is_allowed()
-    {
-        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
-        var name = await factory.CreateCustomRoleAsync(null, "products");
-        var (member, _) = await SignedInUserAsync(name);
-
-        Assert.Equal(HttpStatusCode.OK, (await RenameAsync(superAdmin, name, name)).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await member.GetAsync("/api/auth/me")).StatusCode); // not signed out
-
-        var upper = name.ToUpperInvariant();
-        var response = await RenameAsync(superAdmin, name, upper);
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal(["products"], RolesApi.Of(await response.ReadAsAsync<RolesResponse>(), upper));
-    }
-
-    [Fact]
-    public async Task Rename_that_loses_a_race_is_a_409_and_changes_nothing()
-    {
-        var name = await factory.CreateCustomRoleAsync(null, "products");
-        var renamed = NewName();
-        var (member, _) = await SignedInUserAsync(name);
-        using var stale = StaleRoleManager.Host(factory);
-        var client = stale.CreateClient();
-        client.DefaultRequestHeaders.Authorization = (await factory.ClientAsync(Roles.SuperAdmin)).DefaultRequestHeaders.Authorization;
-
-        var response = await RenameAsync(client, name, renamed);
-
-        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
-        Assert.Equal(RoleMessages.Conflict, await TitleAsync(response));
-        var matrix = await RolesApi.GetAsync(await factory.ClientAsync(Roles.SuperAdmin));
-        Assert.Equal(["products"], RolesApi.Of(matrix, name));
-        Assert.DoesNotContain(renamed, matrix.Roles.Select(r => r.Name));
-        Assert.Equal(HttpStatusCode.OK, (await member.GetAsync("/api/auth/me")).StatusCode); // nobody was signed out
     }
 
     // ---- delete ----

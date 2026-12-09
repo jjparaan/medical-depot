@@ -159,19 +159,6 @@ public sealed class IdentityService(UserManager<AppUser> users, RoleManager<Iden
         return IsConcurrencyFailure(result) ? RoleWrite.Conflict : RoleWrite.NameTaken;
     }
 
-    public async Task<RoleWrite> RenameRoleAsync(string name, string newName)
-    {
-        var role = await roles.FindByNameAsync(name);
-        if (role is null) return RoleWrite.NotFound;
-
-        role.Name = newName;
-        // The role validator refuses a name another role holds; renaming a role to its own name in another case is fine.
-        var result = await roles.UpdateAsync(role);
-        if (result.Succeeded) return RoleWrite.Done;
-        // A stale concurrency stamp means someone else changed or removed the role since it was read; anything else is the name check.
-        return IsConcurrencyFailure(result) ? RoleWrite.Conflict : RoleWrite.NameTaken;
-    }
-
     public async Task<RoleWrite> DeleteRoleAsync(string name)
     {
         var role = await roles.FindByNameAsync(name);
@@ -182,12 +169,5 @@ public sealed class IdentityService(UserManager<AppUser> users, RoleManager<Iden
         if (!result.Succeeded)
             throw new InvalidOperationException("Could not delete the role: " + string.Join("; ", result.Errors.Select(e => e.Description)));
         return RoleWrite.Done;
-    }
-
-    public async Task<int> EndSessionsInRoleAsync(string name)
-    {
-        var members = await users.GetUsersInRoleAsync(name);
-        foreach (var member in members) await users.UpdateSecurityStampAsync(member);
-        return members.Count;
     }
 }

@@ -58,7 +58,7 @@ sees `IResult`, `HttpContext` or any other ASP.NET Core type.
 | `Dashboard/` | `GetDashboardSummary` |
 | `Users/` | `ListUsers`, `CreateUser`, `UpdateUser`, `ResetUserPassword`, `UnlockUser`, `GetAssignableRoles` (shared rules in `UserPolicy`) |
 | `Settings/` | `ListSettings`, `CreateSetting`, `UpdateSettings` (shared rules in `SettingRules`) |
-| `Rbac/` | `GetRoleMatrix`, `UpdateRoleMatrix`, `CreateRole`, `RenameRole`, `DeleteRole` (shared rules in `RoleNameRules` and `RoleMessages`) |
+| `Rbac/` | `GetRoleMatrix`, `UpdateRoleMatrix`, `CreateRole`, `DeleteRole` (shared rules in `RoleNameRules` and `RoleMessages`) |
 | `Reports/` | `GetReportOptions`, `GetTopInquired`, `GetDemandVsStock`, `GetInquiryVolume`, `GetOpenInquiries` (helpers: `ReportRange`, the period a report covers, and `PhilippineTime`, the UTC+08:00 dates and Monday weeks) |
 
 `UserPolicy` holds who may manage whom. `UserPolicy.WithinAccess(caller, role, permissions)` is true for a SuperAdmin and otherwise
@@ -90,7 +90,7 @@ setting, so editing that setting never breaks a page that is already open.
 | Port | What it is for | Implemented in Infrastructure by |
 | --- | --- | --- |
 | `IAppDbContext` | the entity sets, `SaveChangesAsync`, the change tracker, and the stock ledger's `BeginTransactionAsync` + `LockProductAsync` (a row lock; the `SELECT ... FOR UPDATE` SQL stays in Infrastructure) | `Persistence/AppDbContext` |
-| `IIdentityService` | credential check with lockout bookkeeping and unlock, list, create and update users with their roles, password reset, session-stamp check, user counts per role, list, create, rename and delete roles, end the sessions of a role's accounts (plain `UserAccount` records, no `AppUser`) | `Identity/IdentityService` |
+| `IIdentityService` | credential check with lockout bookkeeping and unlock, list, create and update users with their roles, password reset, session-stamp check, user counts per role, list, create and delete roles (plain `UserAccount` records, no `AppUser`) | `Identity/IdentityService` |
 | `ITokenService` | issue an access token for a user | `Identity/TokenService` |
 | `IPermissionStore` | `Has` / `For` from the in-memory grants, and the retried refresh after a write | `Caching/PermissionCache` |
 | `ISystemSettings` | typed `GetInt` / `GetDecimal` / `GetIntList` from the in-memory settings, and a refresh | `Caching/SystemSettingsCache` |

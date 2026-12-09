@@ -1,35 +1,28 @@
 import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
 import type { FormEvent, RefObject } from 'react'
+import { rolesApi } from './api'
 import type { RolesMatrix } from './types'
 import { ApiError } from '@/shared/api/client'
 import { Field, firstError } from '@/shared/components/Field'
 import { Modal } from '@/shared/components/Modal'
 
-interface RoleNameModalProps {
-  /** The dialog's heading and accessible name, e.g. "Add a role". */
-  title: string
-  submitLabel: string
-  initialName: string
-  /** A warning above the field, e.g. that renaming signs people out. */
-  notice?: string
+interface AddRoleModalProps {
   returnFocusTo: RefObject<HTMLElement | null>
   onClose: () => void
-  /** The request: create or rename. It answers the new matrix. */
-  save: (name: string) => Promise<RolesMatrix>
   onSaved: (matrix: RolesMatrix) => void
 }
 
 const fallbackMessage = 'Could not save the role. Please try again.'
 
-/** One field dialog shared by "Add a role" and "Rename": a name, validated by the server. */
-export function RoleNameModal({ title, submitLabel, initialName, notice, returnFocusTo, onClose, save, onSaved }: RoleNameModalProps) {
-  const [name, setName] = useState(initialName)
+/** The "Add a role" dialog: one name field, validated by the server. */
+export function AddRoleModal({ returnFocusTo, onClose, onSaved }: AddRoleModalProps) {
+  const [name, setName] = useState('')
   const [errors, setErrors] = useState<Record<string, string[]>>({})
   const [formError, setFormError] = useState<string | null>(null)
 
   const mutation = useMutation({
-    mutationFn: (value: string) => save(value),
+    mutationFn: (value: string) => rolesApi.createRole(value),
     onSuccess: onSaved,
     onError: (error) => {
       if (error instanceof ApiError && error.status === 400 && firstError(error.errors, 'name')) {
@@ -52,8 +45,7 @@ export function RoleNameModal({ title, submitLabel, initialName, notice, returnF
   return (
     <Modal labelledBy="role-name-heading" returnFocusTo={returnFocusTo} onClose={() => !mutation.isPending && onClose()}>
       <form className="stack" onSubmit={onSubmit} noValidate>
-        <h2 id="role-name-heading">{title}</h2>
-        {notice && <p className="muted">{notice}</p>}
+        <h2 id="role-name-heading">Add a role</h2>
         {formError && (
           <div role="alert" className="alert alert--error">
             {formError}
@@ -72,7 +64,7 @@ export function RoleNameModal({ title, submitLabel, initialName, notice, returnF
             Cancel
           </button>
           <button type="submit" className="btn btn-primary" disabled={mutation.isPending}>
-            {submitLabel}
+            Add role
           </button>
         </div>
       </form>

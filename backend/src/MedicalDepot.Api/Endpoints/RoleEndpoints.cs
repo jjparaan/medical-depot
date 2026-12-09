@@ -13,16 +13,12 @@ public static class RoleEndpoints
         group.MapGet("/", List);
         group.MapPut("/", Update);
         group.MapPost("/", Create);
-        group.MapPut("/{name}", Rename);
         group.MapDelete("/{name}", Delete);
         return app;
     }
 
     private static async Task<IResult> Create(CreateRoleRequest request, CreateRole createRole) =>
         (await createRole.ExecuteAsync(request)).ToOk();
-
-    private static async Task<IResult> Rename(string name, RenameRoleRequest request, RenameRole renameRole) =>
-        (await renameRole.ExecuteAsync(name, request)).ToOk();
 
     private static async Task<IResult> Delete(string name, DeleteRole deleteRole) =>
         (await deleteRole.ExecuteAsync(name)).ToOk();
