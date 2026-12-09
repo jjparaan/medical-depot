@@ -31,7 +31,8 @@ describe('toCsv', () => {
   it('starts with a UTF-8 byte order mark, separates rows with CRLF and keeps blank rows', () => {
     const text = toCsv([['Name', 'Count'], ['A', 1], [], ['B', 2]])
 
-    expect(text).toBe('﻿Name,Count\r\nA,1\r\n\r\nB,2\r\n')
+    expect(text.charCodeAt(0)).toBe(0xFEFF)
+    expect(text.slice(1)).toBe('Name,Count\r\nA,1\r\n\r\nB,2\r\n')
   })
 })
 

@@ -11,9 +11,11 @@ export function csvCell(value: CsvCell): string {
   return formula || /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
 }
 
+const BOM = '\uFEFF'
+
 /** UTF-8 with a byte order mark (so Excel reads accents and pesos correctly), CRLF between rows. An empty row is a blank line. */
 export function toCsv(rows: CsvCell[][]): string {
-  return '﻿' + rows.map((row) => row.map(csvCell).join(',')).join('\r\n') + '\r\n'
+  return BOM + rows.map((row) => row.map(csvCell).join(',')).join('\r\n') + '\r\n'
 }
 
 /** Saves the rows as a file in the browser; nothing is sent to the server. */
