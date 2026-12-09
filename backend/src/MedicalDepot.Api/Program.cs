@@ -57,6 +57,7 @@ app.MapStock();
 app.MapPublicCatalog();
 app.MapInquiries();
 app.MapDashboard();
+app.MapReports();
 
 app.Run();
 

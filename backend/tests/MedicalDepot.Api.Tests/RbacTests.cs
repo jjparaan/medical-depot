@@ -31,6 +31,7 @@ public class RbacMatrixTests(ApiFactory factory) : IClassFixture<ApiFactory>
         (Permissions.Users, "/api/admin/users", HttpStatusCode.OK),
         (Permissions.SystemConfig, "/api/admin/settings", HttpStatusCode.OK),
         (Permissions.Roles, "/api/admin/roles", HttpStatusCode.OK),
+        (Permissions.Reports, "/api/admin/reports/options", HttpStatusCode.OK),
     ];
 
     [Fact]
@@ -133,6 +134,7 @@ public class RbacMatrixTests(ApiFactory factory) : IClassFixture<ApiFactory>
     private static readonly string[] ExpectedAdminRoutes =
     [
         "GET /api/admin/dashboard/summary => dashboard",
+        "GET /api/admin/reports/options => reports",
         "GET /api/admin/categories => products",
         "POST /api/admin/categories => products",
         "GET /api/admin/products => products",
