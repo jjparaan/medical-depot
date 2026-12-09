@@ -32,3 +32,13 @@ export function changeText(current: number, previous: number | null): string {
   if (current < previous) return `Down from ${previous}`
   return `Same as before (${previous})`
 }
+
+const PHILIPPINE_OFFSET_MS = 8 * 60 * 60 * 1000
+const pad2 = (n: number): string => String(n).padStart(2, '0')
+
+/** An instant as Philippine time (fixed UTC+08:00), "yyyy-MM-dd HH:mm" in 24 hours, whatever the viewer's time zone. */
+export function formatPhilippineDateTime(iso: string): string {
+  const shifted = new Date(new Date(iso).getTime() + PHILIPPINE_OFFSET_MS)
+  const date = `${shifted.getUTCFullYear()}-${pad2(shifted.getUTCMonth() + 1)}-${pad2(shifted.getUTCDate())}`
+  return `${date} ${pad2(shifted.getUTCHours())}:${pad2(shifted.getUTCMinutes())}`
+}

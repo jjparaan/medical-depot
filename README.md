@@ -67,7 +67,7 @@ Notes:
 
 A **SuperAdmin-only** page by default (`/admin/system-config`, permission `system_config`) lists the system's tunable settings (Name, Value, Remarks, Modified On). The superadmin edits Value and Remarks in place on as many rows as needed and saves them together (one request, all-or-nothing), or adds a setting with **Add setting**. Name is fixed once created, and **there is no delete by design**: settings can be edited but never removed. System Config is **reserved for SuperAdmin**: everyone else, the owner included, cannot see or call it (`/api/admin/settings` returns 403), and it cannot be granted to another role.
 
-**Built-in settings** are created at startup if missing (an existing value is never overwritten) and are read by the code. A value must be a number in the range shown; otherwise the save is rejected with a message that states the range.
+**Built-in settings** are created at startup if missing (an existing value is never overwritten) and are read by the code. A value must be a number (or, for `report_range_days`, a comma-separated list of numbers) in the range shown; otherwise the save is rejected with a message that states the range.
 
 | Setting | Default | Allowed | Affects |
 |---|---|---|---|
@@ -148,7 +148,7 @@ A period selector at the top (the day ranges in the `report_range_days` setting,
 | Most inquired products | The 20 products on the most inquiries (an inquiry counts once however many lines it has for the product; Closed inquiries count). Also units, and how the count compares with the previous period of the same length ("up from 8", "down from 12", "new"; no comparison for All time). |
 | Demand vs stock | Up to 50 products customers inquired about that are out of stock (stock 0 or below) or low (at or below the reorder level): the restocking list. Out of stock first. |
 | Inquiry volume | Inquiries per day (periods up to 31 days) or per week (longer periods and All time) and totals per weekday. The first bar can cover only part of a day or week. |
-| Open inquiries by age | New and Contacted inquiries waiting under 1 day, 1 to 3, 3 to 7 and 7 or more days, and the 10 oldest. Not affected by the period selector. |
+| Open inquiries by age | New and Contacted inquiries waiting under 1 day, 1 to 3, 3 to 7 and 7 or more days, and the 10 oldest. Not affected by the period selector. The "oldest" list shows customer names (not phone or email) to anyone holding the Reports module, including Investors, who have no Inquiries access by default. |
 
 Each report has **Export CSV**, built in the browser from what is on screen. Text cells that begin with `=`, `+`, `-` or `@` are prefixed with `'` so a spreadsheet cannot run a product or customer name as a formula.
 

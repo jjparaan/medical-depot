@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { useAuth } from '@/features/auth'
 import { reportsApi } from './api'
 import { downloadCsv } from './csv'
-import { countLabel, formatAge } from './format'
+import { countLabel, formatAge, formatPhilippineDateTime } from './format'
 import { ReportSection } from './ReportSection'
 import type { OpenInquiries } from './types'
 
@@ -33,7 +33,7 @@ export function OpenInquiriesReport() {
           ...buckets(data),
           [],
           ['Customer', 'Status', 'Received', 'Waiting (hours)', 'Items'],
-          ...data.oldest.map((row) => [row.customerName, row.status, row.createdAt, row.ageHours, row.itemCount]),
+          ...data.oldest.map((row) => [row.customerName, row.status, formatPhilippineDateTime(row.createdAt), row.ageHours, row.itemCount]),
         ])
       }
     >

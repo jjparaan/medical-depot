@@ -329,7 +329,7 @@ Open the browser dev tools → Network tab, then use the shop signed out.
 - The Users page offers only Staff and Investor roles; there is no screen to create Owner or SuperAdmin accounts. Nobody can change their own account there (there is no "change my own password" yet).
 - Role grants are cached per API process: with several instances a change reaches the others only after a restart. The menu of an already-open page updates on the next page load (or straight away for the signed-in user who saved a change to their own role).
 - Custom (added) settings are only stored: nothing reads them yet. Settings cannot be deleted. The cache is per API process, so with several instances a change reaches the others only after a restart.
-- No payments, online ordering, images upload, batches/expiry, reports export, or audit log (later phases).
+- No payments, online ordering, images upload, batches/expiry, or audit log (later phases).
 - Inquiry status can move freely (New ⇄ Contacted ⇄ Closed) by design.
 - If the API runs behind a proxy without `ForwardedHeaders__Enabled=true`, every visitor shares one rate-limit bucket (not relevant on localhost).
 - A locked account stays locked until a SuperAdmin unlocks it (SuperAdmin accounts: 15 minutes); the login limiter slows but cannot stop someone from locking a known username.

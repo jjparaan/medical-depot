@@ -99,8 +99,8 @@ describe('OpenInquiriesReport', () => {
       ['7 days or more', 1],
       [],
       ['Customer', 'Status', 'Received', 'Waiting (hours)', 'Items'],
-      ['Ana Reyes', 'Contacted', '2026-11-20T02:00:00Z', 480, 2],
-      ['Ben Cruz', 'New', '2026-12-05T02:00:00Z', 100, 1],
+      ['Ana Reyes', 'Contacted', '2026-11-20 10:00', 480, 2],
+      ['Ben Cruz', 'New', '2026-12-05 10:00', 100, 1],
     ])
   })
 })

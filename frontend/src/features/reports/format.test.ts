@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { changeText, countLabel, formatAge, formatBucketLabel, rangeLabel, rangeSlug } from './format'
+import { changeText, countLabel, formatAge, formatBucketLabel, formatPhilippineDateTime, rangeLabel, rangeSlug } from './format'
 
 describe('range labels', () => {
   it('says days or all time', () => {
@@ -48,5 +48,17 @@ describe('changeText', () => {
     expect(changeText(4, 0)).toBe('New')
     expect(changeText(3, 3)).toBe('Same as before (3)')
     expect(changeText(3, null)).toBe('—')
+  })
+})
+
+describe('formatPhilippineDateTime', () => {
+  it('shows the instant in Philippine time (UTC+08:00) as yyyy-MM-dd HH:mm', () => {
+    expect(formatPhilippineDateTime('2026-11-20T02:00:00Z')).toBe('2026-11-20 10:00')
+    expect(formatPhilippineDateTime('2026-12-08T03:05:00+00:00')).toBe('2026-12-08 11:05')
+  })
+
+  it('moves to the next day when the shift crosses midnight', () => {
+    expect(formatPhilippineDateTime('2026-12-08T16:30:00+00:00')).toBe('2026-12-09 00:30')
+    expect(formatPhilippineDateTime('2026-12-31T16:00:00Z')).toBe('2027-01-01 00:00')
   })
 })
