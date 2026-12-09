@@ -137,6 +137,7 @@ public class RbacMatrixTests(ApiFactory factory) : IClassFixture<ApiFactory>
         "GET /api/admin/reports/options => reports",
         "GET /api/admin/reports/top-inquired => reports",
         "GET /api/admin/reports/demand-vs-stock => reports",
+        "GET /api/admin/reports/inquiry-volume => reports",
         "GET /api/admin/categories => products",
         "POST /api/admin/categories => products",
         "GET /api/admin/products => products",

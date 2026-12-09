@@ -12,6 +12,7 @@ public class ReportsAccessTests(ApiFactory factory) : IClassFixture<ApiFactory>
         "/api/admin/reports/options",
         "/api/admin/reports/top-inquired?range=7",
         "/api/admin/reports/demand-vs-stock?range=7",
+        "/api/admin/reports/inquiry-volume?range=7",
     ];
 
     [Theory]
