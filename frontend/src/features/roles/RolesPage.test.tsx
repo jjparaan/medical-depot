@@ -725,6 +725,64 @@ function withCashier(userCount = 0) {
   return server
 }
 
+describe('RolesPage element ids for a role name with spaces', () => {
+  /** Every aria-describedby token must name an element that exists, and no id may contain whitespace. */
+  function expectWellFormedIds() {
+    const ids = Array.from(document.querySelectorAll('[id]')).map((element) => element.id)
+    expect(ids.filter((id) => /\s/.test(id))).toEqual([])
+    expect(new Set(ids).size).toBe(ids.length)
+    const described = Array.from(document.querySelectorAll('[aria-describedby]'))
+    expect(described.length).toBeGreaterThan(0)
+    for (const element of described)
+      for (const token of element.getAttribute('aria-describedby')!.split(/\s+/).filter(Boolean))
+        expect(document.getElementById(token), `aria-describedby token "${token}"`).not.toBeNull()
+  }
+
+  function headCashierServer() {
+    const server = rolesServer()
+    server.matrix.roles.push(customRole('Head Cashier', { permissions: ['products'] }))
+    return server
+  }
+
+  const failToSave = (server: ReturnType<typeof rolesServer>) => ({
+    ...server.routes,
+    // Head Cashier is the only changed role, so it is roles[0] in the request.
+    [SAVE]: () => jsonResponse(400, { errors: { 'roles[0].permissions': ['Nope.'] } }),
+  })
+
+  it('links the save error to the checkboxes of the table with ids a describedby list can use', async () => {
+    const user = userEvent.setup()
+    mockApi(failToSave(headCashierServer()))
+    await openPage()
+
+    await user.click(box('Head Cashier', 'Users'))
+    await user.click(save())
+
+    expect(await screen.findByRole('list', { name: 'Role errors' })).toHaveTextContent('Head Cashier: Nope.')
+    expect(box('Head Cashier', 'Users')).toHaveAccessibleDescription('Head Cashier: Nope.')
+    expectWellFormedIds()
+  })
+
+  it('does the same in the cards, for the module descriptions and the save error', async () => {
+    stubViewport(375)
+    const user = userEvent.setup()
+    mockApi(failToSave(headCashierServer()))
+    renderApp('/admin/roles')
+    const card = await screen.findByRole('group', { name: /^Head Cashier/ })
+    expectWellFormedIds()
+    expect(within(card).getByRole('checkbox', { name: 'Products' })).toHaveAccessibleDescription('Products, categories and stock movements.')
+
+    await user.click(within(card).getByRole('checkbox', { name: 'Users' }))
+    await user.click(save())
+
+    await screen.findByRole('list', { name: 'Role errors' })
+    expect(within(card).getByRole('checkbox', { name: 'Users' })).toHaveAccessibleDescription(
+      'Staff and investor accounts. Head Cashier: Nope.',
+    )
+    expectWellFormedIds()
+  })
+})
+
 describe('RolesPage rename and delete', () => {
   it('offers Rename and Delete on a custom role only', async () => {
     mockApi(withCashier().routes)

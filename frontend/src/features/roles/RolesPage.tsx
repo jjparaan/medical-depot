@@ -18,7 +18,9 @@ const WIDE_QUERY = '(min-width: 720px)'
 
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`
 const usersLabel = (count: number) => plural(count, 'user', 'users')
-const errorId = (role: string) => `role-${role}-error`
+/** Role names may contain spaces, which an id cannot, so ids follow the role's place in the list. They only link elements on this page. */
+const roleDomId = (index: number) => `role-${index}`
+const errorId = (index: number) => `${roleDomId(index)}-error`
 /** The note shown while unsaved edits keep Add, Rename and Delete disabled. */
 const ACTIONS_HINT_ID = 'roles-actions-hint'
 
@@ -188,13 +190,13 @@ export function RolesPage() {
           )}
           {Object.keys(roleErrors).length > 0 && (
             <ul className="roles-errors" aria-label="Role errors">
-              {data.roles
-                .filter((role) => roleErrors[role.name])
-                .map((role) => (
-                  <li key={role.name} id={errorId(role.name)} className="field-error">
+              {data.roles.map((role, index) =>
+                roleErrors[role.name] ? (
+                  <li key={role.name} id={errorId(index)} className="field-error">
                     {role.name}: {roleErrors[role.name]}
                   </li>
-                ))}
+                ) : null,
+              )}
             </ul>
           )}
 
@@ -268,8 +270,8 @@ interface LayoutProps {
 const isReserved = (role: RoleAccess, permission: PermissionInfo) => permission.superAdminOnly && !role.locked
 
 /** The a11y attributes a role's checkboxes share when that role has a save error. */
-const invalidProps = (errors: Record<string, string>, role: RoleAccess) =>
-  errors[role.name] ? { 'aria-invalid': true, 'aria-describedby': errorId(role.name) } : {}
+const invalidProps = (errors: Record<string, string>, role: RoleAccess, index: number) =>
+  errors[role.name] ? { 'aria-invalid': true, 'aria-describedby': errorId(index) } : {}
 
 /** Rename and Delete for a custom role; built-in roles have neither. */
 function RoleActions({ role, canChange, onRename, onDelete }: Pick<LayoutProps, 'canChange' | 'onRename' | 'onDelete'> & { role: RoleAccess }) {
@@ -329,7 +331,7 @@ function MatrixTable({ data, granted, roleChanged, cellChanged, errors, onToggle
                 {permission.label}
                 <span className="roles-module-desc">{permission.description}</span>
               </th>
-              {data.roles.map((role) => {
+              {data.roles.map((role, index) => {
                 const changed = cellChanged(role, permission.key)
                 const reserved = isReserved(role, permission)
                 return (
@@ -341,7 +343,7 @@ function MatrixTable({ data, granted, roleChanged, cellChanged, errors, onToggle
                         checked={role.locked || (!reserved && granted(role).includes(permission.key))}
                         disabled={role.locked || reserved}
                         onChange={(event) => onToggle(role, data.permissions, permission.key, event.target.checked)}
-                        {...invalidProps(errors, role)}
+                        {...invalidProps(errors, role, index)}
                       />
                     </label>
                     {reserved && <span className="roles-reserved">SuperAdmin only</span>}
@@ -361,7 +363,7 @@ function MatrixTable({ data, granted, roleChanged, cellChanged, errors, onToggle
 function RoleCards({ data, granted, roleChanged, cellChanged, errors, onToggle, canChange, onRename, onDelete }: LayoutProps) {
   return (
     <div className="roles-cards">
-      {data.roles.map((role) => (
+      {data.roles.map((role, index) => (
         <fieldset key={role.name} className={roleChanged(role) ? 'card roles-card roles-card--modified' : 'card roles-card'}>
           <legend>
             <span className="roles-role-name">{role.name}</span>{' '}
@@ -374,7 +376,7 @@ function RoleCards({ data, granted, roleChanged, cellChanged, errors, onToggle, 
           {role.locked && <p className="muted">Always has full access.</p>}
           <ul className="roles-card__list">
             {data.permissions.map((permission) => {
-              const id = `role-${role.name}-${permission.key}`
+              const id = `${roleDomId(index)}-${permission.key}`
               const changed = cellChanged(role, permission.key)
               const reserved = isReserved(role, permission)
               return (
@@ -386,7 +388,7 @@ function RoleCards({ data, granted, roleChanged, cellChanged, errors, onToggle, 
                     disabled={role.locked || reserved}
                     onChange={(event) => onToggle(role, data.permissions, permission.key, event.target.checked)}
                     {...(errors[role.name]
-                      ? { 'aria-invalid': true, 'aria-describedby': `${id}-desc ${errorId(role.name)}` }
+                      ? { 'aria-invalid': true, 'aria-describedby': `${id}-desc ${errorId(index)}` }
                       : { 'aria-describedby': `${id}-desc` })}
                   />
                   <div className="roles-check__text">
