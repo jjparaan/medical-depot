@@ -5,6 +5,7 @@ export const modulePaths: { permission: PermissionKey; path: string; label: stri
   { permission: 'dashboard', path: '/admin/dashboard', label: 'Dashboard' },
   { permission: 'products', path: '/admin/products', label: 'Products' },
   { permission: 'inquiries', path: '/admin/inquiries', label: 'Inquiries' },
+  { permission: 'reports', path: '/admin/reports', label: 'Reports' },
   { permission: 'users', path: '/admin/users', label: 'Users' },
   { permission: 'system_config', path: '/admin/system-config', label: 'System Config' },
   { permission: 'roles', path: '/admin/roles', label: 'Roles' },

@@ -14,6 +14,8 @@ describe('canOpenAdminPath', () => {
     ['/admin/inquiries', ['inquiries'], true],
     ['/admin/dashboard', ['products'], false],
     ['/admin/dashboard', ['dashboard'], true],
+    ['/admin/reports', ['reports'], true],
+    ['/admin/reports', ['dashboard'], false],
     ['/admin/users', ['products', 'inquiries'], false],
     ['/admin/users', ['users'], true],
     ['/admin/system-config', ['dashboard', 'products', 'inquiries', 'users'], false],
@@ -44,6 +46,9 @@ describe('defaultAdminPath', () => {
     [['dashboard'], '/admin/dashboard'],
     [['inquiries'], '/admin/inquiries'],
     [['users'], '/admin/users'],
+    [['reports'], '/admin/reports'],
+    [['reports', 'users'], '/admin/reports'], // menu order puts Reports before Users
+    [['dashboard', 'reports'], '/admin/dashboard'],
     [['system_config'], '/admin/system-config'],
     [['roles'], '/admin/roles'],
     [['roles', 'system_config', 'users'], '/admin/users'], // menu order, not the order they are listed in
