@@ -77,11 +77,12 @@ describe('RolesPage matrix', () => {
       'DashboardStock and inquiry summary figures.',
       'ProductsProducts, categories and stock movements.',
       'InquiriesCustomer inquiries and their status.',
+      'ReportsInquiry demand and stock reports.',
       'UsersStaff and investor accounts.',
       'System ConfigSystem settings that tune the shop.',
       'RolesWhich modules each role can open.',
     ])
-    expect(within(table).getAllByRole('checkbox')).toHaveLength(24)
+    expect(within(table).getAllByRole('checkbox')).toHaveLength(28)
   })
 
   it('ticks the default grants of each role', async () => {
@@ -89,12 +90,13 @@ describe('RolesPage matrix', () => {
 
     await openPage()
 
-    for (const module of ['Dashboard', 'Products', 'Inquiries', 'Users']) expect(box('Owner', module)).toBeChecked()
+    for (const module of ['Dashboard', 'Products', 'Inquiries', 'Reports', 'Users']) expect(box('Owner', module)).toBeChecked()
     for (const module of ['System Config', 'Roles']) expect(box('Owner', module)).not.toBeChecked()
     expect(box('Staff', 'Products')).toBeChecked()
     expect(box('Staff', 'Inquiries')).toBeChecked()
     expect(box('Staff', 'Dashboard')).not.toBeChecked()
     expect(box('Investor', 'Dashboard')).toBeChecked()
+    expect(box('Investor', 'Reports')).toBeChecked()
     expect(box('Investor', 'Products')).not.toBeChecked()
   })
 
@@ -114,7 +116,7 @@ describe('RolesPage matrix', () => {
     const api = mockApi(rolesServer().routes)
     await openPage()
 
-    for (const module of ['Dashboard', 'Products', 'Inquiries', 'Users', 'System Config', 'Roles']) {
+    for (const module of ['Dashboard', 'Products', 'Inquiries', 'Reports', 'Users', 'System Config', 'Roles']) {
       expect(box('SuperAdmin', module)).toBeChecked()
       expect(box('SuperAdmin', module)).toBeDisabled()
     }
@@ -181,7 +183,7 @@ describe('RolesPage matrix', () => {
     expect(api.callsTo(SAVE)[0].body).toEqual({
       roles: [
         { name: 'Staff', permissions: ['products', 'inquiries', 'users'] },
-        { name: 'Investor', permissions: ['dashboard', 'inquiries'] },
+        { name: 'Investor', permissions: ['dashboard', 'inquiries', 'reports'] },
       ],
     })
     expect(box('Staff', 'Users')).toBeChecked()
@@ -200,7 +202,7 @@ describe('RolesPage matrix', () => {
 
     await screen.findByRole('status')
     expect((api.callsTo(SAVE)[0].body as { roles: RoleUpdate[] }).roles).toEqual([
-      { name: 'Investor', permissions: ['dashboard', 'products', 'inquiries'] },
+      { name: 'Investor', permissions: ['dashboard', 'products', 'inquiries', 'reports'] },
     ])
   })
 
@@ -210,6 +212,7 @@ describe('RolesPage matrix', () => {
     await openPage()
 
     await user.click(box('Investor', 'Dashboard'))
+    await user.click(box('Investor', 'Reports'))
     await user.click(save())
 
     expect(await screen.findByRole('status')).toHaveTextContent('Saved 1 role.')
@@ -376,7 +379,7 @@ describe('RolesPage matrix', () => {
      * variable the test can change. The mock keeps 'roles' in the profile whatever Owner is saved with.
      */
     function ownerWithRoles() {
-      let permissions: PermissionKey[] = ['dashboard', 'products', 'inquiries', 'users', 'roles']
+      let permissions: PermissionKey[] = ['dashboard', 'products', 'inquiries', 'reports', 'users', 'roles']
       const server = rolesServer()
       const api = mockApi({
         ...server.routes,
@@ -526,7 +529,7 @@ describe('RolesPage on a narrow screen', () => {
     expect(groups.map((g) => g.querySelector('legend .roles-role-name')?.textContent)).toEqual(['SuperAdmin', 'Owner', 'Staff', 'Investor'])
     const staff = screen.getByRole('group', { name: /^Staff/ })
     expect(staff).toHaveAccessibleName(expect.stringContaining('3 users'))
-    expect(within(staff).getAllByRole('checkbox')).toHaveLength(6)
+    expect(within(staff).getAllByRole('checkbox')).toHaveLength(7)
     expect(within(staff).getByRole('checkbox', { name: 'Products' })).toBeChecked()
     expect(within(staff).getByRole('checkbox', { name: 'Products' })).toHaveAccessibleDescription('Products, categories and stock movements.')
     expect(within(staff).getByRole('checkbox', { name: 'Users' })).not.toBeChecked()
@@ -568,7 +571,7 @@ describe('RolesPage on a narrow screen', () => {
     expect(api.callsTo(SAVE)[0].body).toEqual({
       roles: [
         { name: 'Staff', permissions: ['products', 'inquiries', 'users'] },
-        { name: 'Investor', permissions: ['dashboard', 'inquiries'] },
+        { name: 'Investor', permissions: ['dashboard', 'inquiries', 'reports'] },
       ],
     })
   })

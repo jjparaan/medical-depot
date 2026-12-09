@@ -87,15 +87,16 @@ export function rolesMatrix(): RolesMatrix {
       { key: 'dashboard', label: 'Dashboard', description: 'Stock and inquiry summary figures.', superAdminOnly: false },
       { key: 'products', label: 'Products', description: 'Products, categories and stock movements.', superAdminOnly: false },
       { key: 'inquiries', label: 'Inquiries', description: 'Customer inquiries and their status.', superAdminOnly: false },
+      { key: 'reports', label: 'Reports', description: 'Inquiry demand and stock reports.', superAdminOnly: false },
       { key: 'users', label: 'Users', description: 'Staff and investor accounts.', superAdminOnly: false },
       { key: 'system_config', label: 'System Config', description: 'System settings that tune the shop.', superAdminOnly: true },
       { key: 'roles', label: 'Roles', description: 'Which modules each role can open.', superAdminOnly: true },
     ],
     roles: [
-      { name: 'SuperAdmin', locked: true, permissions: ['dashboard', 'products', 'inquiries', 'users', 'system_config', 'roles'], userCount: 1 },
-      { name: 'Owner', locked: false, permissions: ['dashboard', 'products', 'inquiries', 'users'], userCount: 1 },
+      { name: 'SuperAdmin', locked: true, permissions: ['dashboard', 'products', 'inquiries', 'reports', 'users', 'system_config', 'roles'], userCount: 1 },
+      { name: 'Owner', locked: false, permissions: ['dashboard', 'products', 'inquiries', 'reports', 'users'], userCount: 1 },
       { name: 'Staff', locked: false, permissions: ['products', 'inquiries'], userCount: 3 },
-      { name: 'Investor', locked: false, permissions: ['dashboard'], userCount: 1 },
+      { name: 'Investor', locked: false, permissions: ['dashboard', 'reports'], userCount: 1 },
     ],
   }
 }

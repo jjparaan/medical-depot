@@ -1,6 +1,6 @@
 export type Role = 'SuperAdmin' | 'Owner' | 'Staff' | 'Investor'
 /** A permission is a module: it grants the module's screens and its API. */
-export type PermissionKey = 'dashboard' | 'products' | 'inquiries' | 'users' | 'system_config' | 'roles'
+export type PermissionKey = 'dashboard' | 'products' | 'inquiries' | 'reports' | 'users' | 'system_config' | 'roles'
 export interface Me {
   id: string
   username: string
