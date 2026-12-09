@@ -6,6 +6,9 @@ public class SettingDefinitionTests
 {
     private static readonly SettingDefinition Whole = new("whole", "10", SettingKind.Integer, 1, 999, "");
     private static readonly SettingDefinition Money = new("money", "100", SettingKind.Decimal, 1, 1_000_000_000, "");
+    private static readonly SettingDefinition Days = new("days", "7,30,90", SettingKind.IntegerList, 1, 3650, "");
+
+    private const string ListMessage = "Enter 1 to 6 whole numbers of days from 1 to 3,650, separated by commas.";
 
     [Theory]
     [InlineData("1", "1")]
@@ -65,5 +68,61 @@ public class SettingDefinitionTests
         Assert.Same(SettingDefinitions.All[0], SettingDefinitions.Find(SettingDefinitions.All[0].Name.ToUpperInvariant()));
         Assert.Null(SettingDefinitions.Find("not_a_setting"));
         Assert.Equal(SettingDefinitions.All.Count, SettingDefinitions.All.Select(d => SystemSetting.Normalize(d.Name)).Distinct().Count());
+    }
+
+    [Theory]
+    [InlineData("7,30,90", "7,30,90")]
+    [InlineData("90, 7,30,30", "7,30,90")]
+    [InlineData(" 14 ", "14")]
+    [InlineData("3650,1", "1,3650")]
+    [InlineData("007,30", "7,30")]
+    [InlineData("1,2,3,4,5,6", "1,2,3,4,5,6")]
+    [InlineData("1,1,1,1,1,1,1,2", "1,2")] // the 1-to-6 limit counts distinct numbers
+    public void A_list_of_whole_days_is_stored_sorted_without_duplicates_or_spaces(string value, string canonical)
+    {
+        Assert.True(Days.TryNormalize(value, out var stored, out var error));
+        Assert.Equal(canonical, stored);
+        Assert.Null(error);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("0")]
+    [InlineData("3651")]
+    [InlineData("7,,30")]
+    [InlineData("7,")]
+    [InlineData(",7")]
+    [InlineData("7;30")]
+    [InlineData("ten")]
+    [InlineData("-7")]
+    [InlineData("+7")]
+    [InlineData("2.5")]
+    [InlineData("7,0")]
+    [InlineData("1,2,3,4,5,6,7")]
+    [InlineData("99999999999")]
+    public void Anything_else_is_rejected_with_the_list_message(string value)
+    {
+        Assert.False(Days.TryNormalize(value, out _, out var error));
+        Assert.Equal(ListMessage, error);
+        Assert.Equal(ListMessage, Days.RangeMessage);
+    }
+
+    [Fact]
+    public void ParseList_returns_the_numbers_ascending_or_null()
+    {
+        Assert.Equal([7, 30, 90], Days.ParseList("90,7, 30"));
+        Assert.Null(Days.ParseList("7,x"));
+    }
+
+    [Fact]
+    public void The_report_range_setting_is_a_built_in_list_with_the_documented_default()
+    {
+        var definition = SettingDefinitions.Find("REPORT_RANGE_DAYS");
+
+        Assert.NotNull(definition);
+        Assert.Equal(SettingKind.IntegerList, definition.Kind);
+        Assert.Equal("7,30,90", definition.DefaultValue);
+        Assert.Equal((1m, 3650m), (definition.Min, definition.Max));
+        Assert.Equal("Day ranges offered on the Reports page, separated by commas. All time is always offered.", definition.Remarks);
     }
 }

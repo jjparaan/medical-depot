@@ -12,21 +12,46 @@ public static class SettingNames
     public const string AdminProductsPageSize = "admin_products_page_size";
     public const string StockHistoryRows = "stock_history_rows";
     public const string ProductMaxRetailPrice = "product_max_retail_price";
+    public const string ReportRangeDays = "report_range_days";
 }
 
 public enum SettingKind
 {
     Integer,
     Decimal,
+
+    /// <summary>A comma-separated list of whole numbers (the Reports page's day ranges).</summary>
+    IntegerList,
 }
 
 /// <summary>A built-in setting: its default, its type, the range a value must fall in and the remarks it is seeded with.</summary>
 public sealed record SettingDefinition(
     string Name, string DefaultValue, SettingKind Kind, decimal Min, decimal Max, string Remarks)
 {
+    /// <summary>The most distinct numbers an <see cref="SettingKind.IntegerList"/> value may hold.</summary>
+    public const int MaxListItems = 6;
+
     /// <summary>The message shown when a value is not a number in range, e.g. "Enter a whole number from 1 to 999."</summary>
-    public string RangeMessage =>
-        $"Enter {(Kind == SettingKind.Integer ? "a whole number" : "a number")} from {Format(Min)} to {Format(Max)}.";
+    public string RangeMessage => Kind == SettingKind.IntegerList
+        ? $"Enter 1 to {MaxListItems} whole numbers of days from {Format(Min)} to {Format(Max)}, separated by commas."
+        : $"Enter {(Kind == SettingKind.Integer ? "a whole number" : "a number")} from {Format(Min)} to {Format(Max)}.";
+
+    /// <summary>
+    /// The distinct numbers of an <see cref="SettingKind.IntegerList"/> value, ascending, or null when the text is not
+    /// 1 to <see cref="MaxListItems"/> whole numbers (digits only, spaces around each allowed) that each fall in range.
+    /// </summary>
+    public IReadOnlyList<int>? ParseList(string value)
+    {
+        var numbers = new SortedSet<int>();
+        foreach (var part in value.Split(','))
+        {
+            if (!int.TryParse(part.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var number)
+                || number < Min || number > Max)
+                return null;
+            numbers.Add(number);
+        }
+        return numbers.Count is >= 1 and <= MaxListItems ? numbers.ToList() : null;
+    }
 
     /// <summary>
     /// Parses <paramref name="value"/> in the invariant culture and checks the range. On success returns the canonical
@@ -36,6 +61,17 @@ public sealed record SettingDefinition(
     {
         canonical = value;
         error = null;
+        if (Kind == SettingKind.IntegerList)
+        {
+            if (ParseList(value) is { } list)
+            {
+                canonical = string.Join(',', list.Select(n => n.ToString(CultureInfo.InvariantCulture)));
+                return true;
+            }
+            error = RangeMessage;
+            return false;
+        }
+
         if (Kind == SettingKind.Integer)
         {
             if (int.TryParse(value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var whole)
@@ -78,6 +114,8 @@ public static class SettingDefinitions
             "How many recent stock movements the stock panel shows per product."),
         new(SettingNames.ProductMaxRetailPrice, "10000000", SettingKind.Decimal, 1, 1_000_000_000,
             "Highest retail/cost price (PHP) accepted when saving a product."),
+        new(SettingNames.ReportRangeDays, "7,30,90", SettingKind.IntegerList, 1, 3650,
+            "Day ranges offered on the Reports page, separated by commas. All time is always offered."),
     ];
 
     private static readonly Dictionary<string, SettingDefinition> ByName =

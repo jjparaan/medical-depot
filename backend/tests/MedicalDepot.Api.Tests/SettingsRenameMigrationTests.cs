@@ -77,7 +77,9 @@ public class SettingsRenameMigrationTests
         await migrator.MigrateAsync();
 
         var names = (await RowsAsync(db)).Select(r => r.Name).OrderBy(n => n, StringComparer.Ordinal).ToList();
-        Assert.Equal(SettingDefinitions.All.Select(d => d.Name).OrderBy(n => n, StringComparer.Ordinal), names);
+        // Settings added after the rename (report_range_days) are seeded at startup, not by this migration.
+        var renamed = SettingDefinitions.All.Select(d => d.Name).Where(n => n != SettingNames.ReportRangeDays);
+        Assert.Equal(renamed.OrderBy(n => n, StringComparer.Ordinal), names);
     }
 
     [Fact]

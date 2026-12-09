@@ -123,7 +123,7 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     // ---- list ----
 
     [Fact]
-    public async Task The_list_contains_the_seven_built_ins_with_their_defaults_ordered_by_name()
+    public async Task The_list_contains_the_built_ins_with_their_defaults_ordered_by_name()
     {
         var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
 
@@ -138,7 +138,7 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
             var expected = definition.Name == SettingNames.InquiryMaxPerMinutePerVisitor ? "1000" : definition.DefaultValue;
             Assert.Equal(expected, row.Value);
         }
-        Assert.Equal(7, SettingDefinitions.All.Count);
+        Assert.Equal(8, SettingDefinitions.All.Count);
         Assert.Equal(
             list.Select(s => s.Name.ToUpperInvariant()).OrderBy(n => n, StringComparer.Ordinal),
             list.Select(s => s.Name.ToUpperInvariant()));
@@ -156,6 +156,7 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal(("20", 1m, 100m), defaults["admin_products_page_size"]);
         Assert.Equal(("200", 1m, 1000m), defaults["stock_history_rows"]);
         Assert.Equal(("10000000", 1m, 1_000_000_000m), defaults["product_max_retail_price"]);
+        Assert.Equal(("7,30,90", 1m, 3650m), defaults["report_range_days"]);
     }
 
     // ---- create ----
@@ -322,7 +323,7 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var list = await response.ReadAsAsync<List<SystemSettingDto>>();
-        Assert.True(list.Count >= 8); // seven built-ins plus the custom rows
+        Assert.True(list.Count >= 8); // the built-ins plus the custom rows
         var updatedA = list.Single(s => s.Id == a.Id);
         Assert.Equal("a2", updatedA.Value);
         Assert.Equal("new remark", updatedA.Remarks);

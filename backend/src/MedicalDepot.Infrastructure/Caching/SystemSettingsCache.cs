@@ -62,6 +62,15 @@ public class SystemSettingsCache : ISystemSettings
         return decimal.Parse(definition.DefaultValue, CultureInfo.InvariantCulture);
     }
 
+    /// <summary>A built-in list setting. A missing or unreadable (not 1 to 6 whole numbers in range) value gives the built-in default.</summary>
+    public IReadOnlyList<int> GetIntList(string name)
+    {
+        var definition = Definition(name, SettingKind.IntegerList);
+        if (_values.TryGetValue(SystemSetting.Normalize(name), out var text) && definition.ParseList(text) is { } stored)
+            return stored;
+        return definition.ParseList(definition.DefaultValue)!;
+    }
+
     // Asking for a name that is not a built-in of the right kind is a programming error, not bad data.
     private static SettingDefinition Definition(string name, SettingKind kind) =>
         SettingDefinitions.Find(name) is { } definition && definition.Kind == kind
