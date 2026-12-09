@@ -1,5 +1,12 @@
 using MedicalDepot.Application.Abstractions;
 using MedicalDepot.Domain.Auth;
+using MedicalDepot.Domain.Catalog;
+using MedicalDepot.Domain.Inquiries;
+using MedicalDepot.Domain.Inventory;
+using MedicalDepot.Domain.Settings;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Logging;
 
 namespace MedicalDepot.Application.Tests.UseCases;
@@ -85,8 +92,12 @@ internal sealed class FakeIdentityService : IIdentityService
         return Task.FromResult(RoleWrite.Done);
     }
 
+    /// <summary>When set, a rename or delete changes nothing and reports this outcome (e.g. <see cref="RoleWrite.Conflict"/>, a lost race).</summary>
+    public RoleWrite? ForceRoleWrite { get; set; }
+
     public Task<RoleWrite> RenameRoleAsync(string name, string newName)
     {
+        if (ForceRoleWrite is { } forced) return Task.FromResult(forced);
         var index = RoleNames.FindIndex(r => string.Equals(r, name, StringComparison.OrdinalIgnoreCase));
         if (index < 0) return Task.FromResult(RoleWrite.NotFound);
         if (RoleNames.Where((r, i) => i != index).Any(r => string.Equals(r, newName, StringComparison.OrdinalIgnoreCase)))
@@ -102,6 +113,7 @@ internal sealed class FakeIdentityService : IIdentityService
 
     public Task<RoleWrite> DeleteRoleAsync(string name)
     {
+        if (ForceRoleWrite is { } forced) return Task.FromResult(forced);
         var removed = RoleNames.RemoveAll(r => string.Equals(r, name, StringComparison.OrdinalIgnoreCase));
         return Task.FromResult(removed > 0 ? RoleWrite.Done : RoleWrite.NotFound);
     }
@@ -130,7 +142,55 @@ internal sealed class FakePermissionStore(Dictionary<string, string[]> grants) :
         return Permissions.All.Where(p => Has(list, p.Key)).Select(p => p.Key).ToArray();
     }
 
-    public Task RefreshAfterWriteAsync(IAppDbContext db, ILogger logger) => Task.CompletedTask;
+    public int Refreshes { get; private set; }
+
+    public Task RefreshAfterWriteAsync(IAppDbContext db, ILogger logger)
+    {
+        Refreshes++;
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>
+/// A database stand-in for use cases that only open a transaction and return before touching a table (a refused write): every
+/// table throws, so a test also proves nothing was read or written.
+/// </summary>
+internal sealed class FakeAppDbContext : IAppDbContext
+{
+    public int TransactionsStarted { get; private set; }
+    public int Commits { get; private set; }
+
+    public DbSet<Category> Categories => throw new NotSupportedException();
+    public DbSet<Product> Products => throw new NotSupportedException();
+    public DbSet<StockMovement> StockMovements => throw new NotSupportedException();
+    public DbSet<Inquiry> Inquiries => throw new NotSupportedException();
+    public DbSet<SystemSetting> SystemSettings => throw new NotSupportedException();
+    public DbSet<RolePermission> RolePermissions => throw new NotSupportedException();
+    public ChangeTracker ChangeTracker => throw new NotSupportedException();
+    public EntityEntry<TEntity> Entry<TEntity>(TEntity entity) where TEntity : class => throw new NotSupportedException();
+    public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    public Task LockProductAsync(Guid productId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+    public Task<IDbContextTransaction> BeginTransactionAsync(CancellationToken cancellationToken = default)
+    {
+        TransactionsStarted++;
+        return Task.FromResult<IDbContextTransaction>(new FakeTransaction(this));
+    }
+
+    private sealed class FakeTransaction(FakeAppDbContext owner) : IDbContextTransaction
+    {
+        public Guid TransactionId { get; } = Guid.NewGuid();
+        public void Commit() => owner.Commits++;
+        public Task CommitAsync(CancellationToken cancellationToken = default)
+        {
+            owner.Commits++;
+            return Task.CompletedTask;
+        }
+        public void Rollback() { }
+        public Task RollbackAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public void Dispose() { }
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
 }
 
 /// <summary>The default grants of the editable built-in roles, plus any extra roles a test needs.</summary>

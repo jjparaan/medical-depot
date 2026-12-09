@@ -27,7 +27,13 @@ public sealed class DeleteRole(IAppDbContext db, IIdentityService identity, IPer
         try
         {
             await using var transaction = await db.BeginTransactionAsync();
-            if (await identity.DeleteRoleAsync(current) == RoleWrite.NotFound) return Result<RolesResponse>.NotFound();
+            switch (await identity.DeleteRoleAsync(current))
+            {
+                case RoleWrite.NotFound:
+                    return Result<RolesResponse>.NotFound();
+                case RoleWrite.Conflict:
+                    return Result<RolesResponse>.Conflict(RoleMessages.Conflict); // leaving the transaction rolls it back
+            }
 
             db.RolePermissions.RemoveRange(await db.RolePermissions.Where(r => r.RoleName == current).ToListAsync());
             await db.SaveChangesAsync();

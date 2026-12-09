@@ -147,8 +147,17 @@ public sealed class IdentityService(UserManager<AppUser> users, RoleManager<Iden
     public async Task<IReadOnlyList<string>> ListRoleNamesAsync() =>
         await roles.Roles.AsNoTracking().Select(r => r.Name!).ToListAsync();
 
-    public async Task<RoleWrite> CreateRoleAsync(string name) =>
-        (await roles.CreateAsync(new IdentityRole(name))).Succeeded ? RoleWrite.Done : RoleWrite.NameTaken;
+    // The code IdentityErrorDescriber.ConcurrencyFailure() reports when the stored row changed since it was read.
+    private static readonly string ConcurrencyFailureCode = new IdentityErrorDescriber().ConcurrencyFailure().Code;
+
+    private static bool IsConcurrencyFailure(IdentityResult result) => result.Errors.Any(e => e.Code == ConcurrencyFailureCode);
+
+    public async Task<RoleWrite> CreateRoleAsync(string name)
+    {
+        var result = await roles.CreateAsync(new IdentityRole(name));
+        if (result.Succeeded) return RoleWrite.Done;
+        return IsConcurrencyFailure(result) ? RoleWrite.Conflict : RoleWrite.NameTaken;
+    }
 
     public async Task<RoleWrite> RenameRoleAsync(string name, string newName)
     {
@@ -157,7 +166,10 @@ public sealed class IdentityService(UserManager<AppUser> users, RoleManager<Iden
 
         role.Name = newName;
         // The role validator refuses a name another role holds; renaming a role to its own name in another case is fine.
-        return (await roles.UpdateAsync(role)).Succeeded ? RoleWrite.Done : RoleWrite.NameTaken;
+        var result = await roles.UpdateAsync(role);
+        if (result.Succeeded) return RoleWrite.Done;
+        // A stale concurrency stamp means someone else changed or removed the role since it was read; anything else is the name check.
+        return IsConcurrencyFailure(result) ? RoleWrite.Conflict : RoleWrite.NameTaken;
     }
 
     public async Task<RoleWrite> DeleteRoleAsync(string name)
@@ -166,6 +178,7 @@ public sealed class IdentityService(UserManager<AppUser> users, RoleManager<Iden
         if (role is null) return RoleWrite.NotFound;
 
         var result = await roles.DeleteAsync(role);
+        if (IsConcurrencyFailure(result)) return RoleWrite.Conflict;
         if (!result.Succeeded)
             throw new InvalidOperationException("Could not delete the role: " + string.Join("; ", result.Errors.Select(e => e.Description)));
         return RoleWrite.Done;

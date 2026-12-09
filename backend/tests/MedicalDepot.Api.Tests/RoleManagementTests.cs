@@ -110,6 +110,27 @@ public class RoleManagementTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal([RoleMessages.NameTaken], (await SettingsApi.ErrorsAsync(response))["name"]);
     }
 
+    [Fact]
+    public async Task Create_discards_grants_left_behind_by_an_earlier_role_of_that_name()
+    {
+        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
+        var name = NewName();
+        // What a matrix save that raced a delete can leave: grants for a role that no longer exists.
+        await factory.WithDbAsync(async db =>
+        {
+            db.RolePermissions.Add(new RolePermission { RoleName = name, Permission = "products" });
+            db.RolePermissions.Add(new RolePermission { RoleName = name, Permission = "inquiries" });
+            await db.SaveChangesAsync();
+        });
+
+        var response = await CreateAsync(superAdmin, name);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Empty(RolesApi.Of(await response.ReadAsAsync<RolesResponse>(), name));
+        Assert.Equal(0, await factory.WithDbAsync(db => db.RolePermissions.CountAsync(r => r.RoleName == name)));
+        Assert.Empty(RolesApi.Of(await RolesApi.GetAsync(superAdmin), name));
+    }
+
     // ---- rename ----
 
     [Fact]
@@ -181,6 +202,26 @@ public class RoleManagementTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal(["products"], RolesApi.Of(await response.ReadAsAsync<RolesResponse>(), upper));
     }
 
+    [Fact]
+    public async Task Rename_that_loses_a_race_is_a_409_and_changes_nothing()
+    {
+        var name = await factory.CreateCustomRoleAsync(null, "products");
+        var renamed = NewName();
+        var (member, _) = await SignedInUserAsync(name);
+        using var stale = StaleRoleManager.Host(factory);
+        var client = stale.CreateClient();
+        client.DefaultRequestHeaders.Authorization = (await factory.ClientAsync(Roles.SuperAdmin)).DefaultRequestHeaders.Authorization;
+
+        var response = await RenameAsync(client, name, renamed);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal(RoleMessages.Conflict, await TitleAsync(response));
+        var matrix = await RolesApi.GetAsync(await factory.ClientAsync(Roles.SuperAdmin));
+        Assert.Equal(["products"], RolesApi.Of(matrix, name));
+        Assert.DoesNotContain(renamed, matrix.Roles.Select(r => r.Name));
+        Assert.Equal(HttpStatusCode.OK, (await member.GetAsync("/api/auth/me")).StatusCode); // nobody was signed out
+    }
+
     // ---- delete ----
 
     [Fact]
@@ -198,6 +239,22 @@ public class RoleManagementTests(ApiFactory factory) : IClassFixture<ApiFactory>
         // A role created again under the same name starts empty: nothing of the old grants survives, not even in the cache.
         var again = await CreateAsync(superAdmin, name);
         Assert.Empty(RolesApi.Of(await again.ReadAsAsync<RolesResponse>(), name));
+    }
+
+    [Fact]
+    public async Task Delete_that_loses_a_race_is_a_409_and_keeps_the_role_and_its_grants()
+    {
+        var name = await factory.CreateCustomRoleAsync(null, "products", "inquiries");
+        using var stale = StaleRoleManager.Host(factory);
+        var client = stale.CreateClient();
+        client.DefaultRequestHeaders.Authorization = (await factory.ClientAsync(Roles.SuperAdmin)).DefaultRequestHeaders.Authorization;
+
+        var response = await DeleteAsync(client, name);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal(RoleMessages.Conflict, await TitleAsync(response));
+        Assert.Equal(["products", "inquiries"], RolesApi.Of(await RolesApi.GetAsync(await factory.ClientAsync(Roles.SuperAdmin)), name));
+        Assert.Equal(2, await factory.WithDbAsync(db => db.RolePermissions.CountAsync(r => r.RoleName == name)));
     }
 
     [Fact]

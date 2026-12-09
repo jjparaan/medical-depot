@@ -94,6 +94,20 @@ public class RoleStoreTests(ApiFactory factory) : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task A_rename_or_delete_that_loses_a_race_reports_a_conflict_not_a_taken_name_or_an_error()
+    {
+        var name = NewName();
+        await WithIdentityAsync(i => i.CreateRoleAsync(name));
+        using var stale = StaleRoleManager.Host(factory);
+        using var scope = stale.Services.CreateScope();
+        var identity = scope.ServiceProvider.GetRequiredService<IIdentityService>();
+
+        Assert.Equal(RoleWrite.Conflict, await identity.RenameRoleAsync(name, NewName()));
+        Assert.Equal(RoleWrite.Conflict, await identity.DeleteRoleAsync(name));
+        Assert.Contains(name, await WithIdentityAsync(i => i.ListRoleNamesAsync())); // neither write went through
+    }
+
+    [Fact]
     public async Task Ending_sessions_changes_the_stamp_of_every_member_and_nobody_else()
     {
         var name = NewName();

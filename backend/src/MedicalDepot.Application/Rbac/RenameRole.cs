@@ -40,6 +40,8 @@ public sealed class RenameRole(IAppDbContext db, IIdentityService identity, IPer
                     return Result<RolesResponse>.NotFound();
                 case RoleWrite.NameTaken:
                     return errors.Add("name", RoleMessages.NameTaken);
+                case RoleWrite.Conflict:
+                    return Result<RolesResponse>.Conflict(RoleMessages.Conflict); // leaving the transaction rolls it back
             }
 
             // The grants are keyed by role name, so a rename replaces each row.
