@@ -224,9 +224,6 @@ input[type='checkbox']:disabled { opacity: 0.55; cursor: not-allowed; }
 .roles-item__head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.4rem; }
 .roles-item__summary { color: var(--color-muted); font-size: 0.8rem; }
 .roles-role-name { font-weight: 700; overflow-wrap: anywhere; }
-.roles-badge { display: inline-block; padding: 0.05rem 0.5rem; border-radius: 999px; font-size: 0.75rem; font-weight: 600; }
-.roles-badge--locked { border: 1px solid var(--color-muted); background: #e7edf1; color: var(--color-text); }
-.roles-badge--builtin { border: 1px solid var(--color-muted); background: transparent; color: var(--color-muted); }
 /* Unsaved edits on a role: a dot in the list (its text is visually hidden) */
 .roles-dot { display: inline-block; width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--color-warning-text); }
 

@@ -65,7 +65,7 @@ describe('RolesPage', () => {
     expect(screen.getByRole('heading', { name: 'SuperAdmin', level: 2 })).toBeInTheDocument()
   })
 
-  it('lists every role with its user count, how many modules it can open and its badges', async () => {
+  it('lists every role with its user count and how many modules it can open, with no status labels', async () => {
     mockApi(withCashier(2).routes)
 
     await openPage()
@@ -80,11 +80,8 @@ describe('RolesPage', () => {
       ['Investor', '1 user · 2 of 7 modules'],
       ['Cashier', '2 users · 1 of 7 modules'],
     ])
-    expect(roleItem('SuperAdmin')).toHaveTextContent('Locked')
-    expect(screen.getAllByText('Locked')).toHaveLength(1)
-    expect(within(roleList()).getAllByText('Built-in')).toHaveLength(4)
-    expect(roleItem('Cashier')).not.toHaveTextContent('Built-in')
-    expect(roleItem('Cashier')).not.toHaveTextContent('Locked')
+    expect(screen.queryByText('Locked')).not.toBeInTheDocument()
+    expect(screen.queryByText('Built-in')).not.toBeInTheDocument()
   })
 
   it('shows the checklist of the role that is clicked, one row per module with its description', async () => {
@@ -111,7 +108,6 @@ describe('RolesPage', () => {
     expect(screen.getAllByRole('checkbox')).toHaveLength(7)
     expect(screen.queryByRole('checkbox', { name: 'Owner can access Products' })).not.toBeInTheDocument()
     expect(box('Staff', 'Products')).toHaveAccessibleDescription('Products, categories and stock movements.')
-    expect(screen.getByText('Built-in role')).toBeInTheDocument()
   })
 
   it('ticks the default grants of each role', async () => {
@@ -132,19 +128,20 @@ describe('RolesPage', () => {
     expect(box('Investor', 'Products')).not.toBeChecked()
   })
 
-  it('says in the detail header what kind of role is selected, with the user count for a custom role', async () => {
+  it('shows only the user count in the detail header, with no locked, built-in or custom label', async () => {
     const user = userEvent.setup()
     mockApi(withCashier(1).routes)
     await openPage()
 
-    expect(screen.getByText('Locked: SuperAdmin always has full access')).toBeInTheDocument()
+    expect(screen.getByText('1 user')).toBeInTheDocument()
     await pick(user, 'Cashier')
-    expect(screen.getByText('1 user · custom role')).toBeInTheDocument()
+    expect(screen.getByText('1 user')).toBeInTheDocument()
     await pick(user, 'Owner')
-    expect(screen.getByText('Built-in role')).toBeInTheDocument()
+    expect(screen.getByText('1 user')).toBeInTheDocument()
+    expect(screen.queryByText(/Locked|Built-in|custom role/)).not.toBeInTheDocument()
   })
 
-  it('shows the SuperAdmin checklist checked and disabled, marked Locked in text', async () => {
+  it('shows the SuperAdmin checklist checked and disabled', async () => {
     const user = userEvent.setup()
     const api = mockApi(rolesServer().routes)
     await openPage()
@@ -153,8 +150,7 @@ describe('RolesPage', () => {
       expect(box('SuperAdmin', module)).toBeChecked()
       expect(box('SuperAdmin', module)).toBeDisabled()
     }
-    expect(within(roleItem('SuperAdmin')).getByText('Locked')).toBeVisible()
-    expect(screen.queryByText('SuperAdmin only')).not.toBeInTheDocument() // locked, not "SuperAdmin only"
+    expect(screen.queryByText('SuperAdmin only')).not.toBeInTheDocument() // always ticked, not "SuperAdmin only"
 
     await user.click(box('SuperAdmin', 'Roles'))
     expect(box('SuperAdmin', 'Roles')).toBeChecked()
@@ -194,7 +190,7 @@ describe('RolesPage', () => {
     expect(screen.getAllByText('Changed')).toHaveLength(2)
     expect(within(roleItem('Staff')).getByText('Unsaved changes')).toBeInTheDocument()
     expect(within(roleItem('Owner')).queryByText('Unsaved changes')).not.toBeInTheDocument()
-    expect(screen.getByText('Built-in role · unsaved changes')).toBeInTheDocument()
+    expect(screen.getByText('3 users · unsaved changes')).toBeInTheDocument()
     expect(roleItem('Staff')).toHaveTextContent('3 users · 2 of 7 modules') // Users on, Products off
 
     await user.click(box('Staff', 'Users'))
@@ -716,7 +712,7 @@ describe('RolesPage add role', () => {
     expect(roleItem('Cashier')).toHaveAttribute('aria-current', 'true')
     expect(roleItem('SuperAdmin')).not.toHaveAttribute('aria-current')
     expect(roleItem('Cashier')).toHaveTextContent('0 users · 0 of 7 modules')
-    expect(screen.getByText('0 users · custom role')).toBeInTheDocument()
+    expect(screen.getByText('0 users')).toBeInTheDocument()
   })
 
   it('shows the name error under the field and keeps the dialog open', async () => {
@@ -780,13 +776,6 @@ describe('RolesPage add role', () => {
 
     await user.click(discard())
     expect(screen.getByRole('button', { name: 'Add role' })).toBeEnabled()
-  })
-
-  it('marks the four built-in roles in the list', async () => {
-    mockApi(rolesServer().routes)
-    await openPage()
-
-    expect(within(roleList()).getAllByText('Built-in')).toHaveLength(4)
   })
 })
 

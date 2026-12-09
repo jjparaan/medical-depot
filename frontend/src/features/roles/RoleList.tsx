@@ -45,8 +45,6 @@ export function RoleList({ data, selected, granted, roleChanged, onSelect }: Rol
               >
                 <span className="roles-item__head">
                   <span className="roles-role-name">{role.name}</span>
-                  {role.locked && <span className="roles-badge roles-badge--locked">Locked</span>}
-                  {role.builtIn && <span className="roles-badge roles-badge--builtin">Built-in</span>}
                   {roleChanged(role) && (
                     <span className="roles-dot" title="Unsaved changes">
                       <span className="sr-only">Unsaved changes</span>

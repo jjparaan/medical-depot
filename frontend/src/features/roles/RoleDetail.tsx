@@ -60,12 +60,12 @@ interface RoleDetailProps extends Pick<RoleActionsProps, 'canChange' | 'onRename
 const TITLE_ID = 'roles-detail-title'
 
 function describe(role: RoleAccess, changed: boolean) {
-  const kind = role.locked ? 'Locked: SuperAdmin always has full access' : role.builtIn ? 'Built-in role' : `${usersLabel(role.userCount)} · custom role`
-  return changed ? `${kind} · unsaved changes` : kind
+  const users = usersLabel(role.userCount)
+  return changed ? `${users} · unsaved changes` : users
 }
 
 /**
- * The right card for the selected role. The header (name, a note, Rename and Delete) stays put; only the module checklist
+ * The right card for the selected role. The header (name, the user count, Rename and Delete) stays put; only the module checklist
  * scrolls (.roles-detail__body). That region is given tabindex="0" only when it holds no enabled checkbox (the locked SuperAdmin
  * role), because then nothing inside it can take focus and a keyboard user could not otherwise scroll it.
  */
