@@ -1,6 +1,7 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { useAuth } from '@/features/auth'
 import { signedIn } from '@/shared/test/auth'
 import { jsonResponse, mockApi } from '@/shared/test/mockApi'
 import { renderRoute } from '@/shared/test/render'
@@ -14,6 +15,12 @@ vi.mock('./csv', async (importOriginal) => ({
 }))
 
 beforeEach(() => vi.mocked(downloadCsv).mockClear())
+
+/** Shows the signed-in user's name once /auth/me has resolved, so a test can tell "not loaded yet" from "loaded without the permission". */
+function AuthProbe() {
+  const { user } = useAuth()
+  return <p>{user ? `Signed in as ${user.fullName}` : null}</p>
+}
 
 describe('TopInquiredReport', () => {
   it('ranks the products with their inquiries, units and the change from the previous period', async () => {
@@ -55,8 +62,15 @@ describe('TopInquiredReport', () => {
     first.unmount()
 
     mockApi({ ...signedIn('Investor'), [ROUTES.top]: () => topRows() })
-    renderRoute(<TopInquiredReport range={30} />)
+    renderRoute(
+      <>
+        <AuthProbe />
+        <TopInquiredReport range={30} />
+      </>,
+    )
 
+    // Wait until the user is known: only then does "no link" mean the permission is missing, not that sign-in is still loading.
+    expect(await screen.findByText('Signed in as Test Investor')).toBeInTheDocument()
     expect(await screen.findByText('Paracetamol 500mg')).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Paracetamol 500mg' })).not.toBeInTheDocument()
   })

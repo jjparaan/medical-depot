@@ -1,6 +1,7 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { useAuth } from '@/features/auth'
 import { signedIn } from '@/shared/test/auth'
 import { mockApi } from '@/shared/test/mockApi'
 import { renderRoute } from '@/shared/test/render'
@@ -14,6 +15,12 @@ vi.mock('./csv', async (importOriginal) => ({
 }))
 
 beforeEach(() => vi.mocked(downloadCsv).mockClear())
+
+/** Shows the signed-in user's name once /auth/me has resolved, so a test can tell "not loaded yet" from "loaded without the permission". */
+function AuthProbe() {
+  const { user } = useAuth()
+  return <p>{user ? `Signed in as ${user.fullName}` : null}</p>
+}
 
 const stat = (label: string) => within(screen.getByRole('region', { name: label }))
 
@@ -39,7 +46,7 @@ describe('OpenInquiriesReport', () => {
     const list = await screen.findByRole('list', { name: 'Oldest open inquiries' })
     const items = within(list).getAllByRole('listitem')
     expect(items).toHaveLength(2)
-    expect(within(items[0]).getByRole('link', { name: 'Ana Reyes' })).toHaveAttribute('href', '/admin/inquiries')
+    expect(await within(items[0]).findByRole('link', { name: 'Ana Reyes' })).toHaveAttribute('href', '/admin/inquiries')
     expect(within(items[0]).getByText('Contacted')).toBeInTheDocument()
     expect(within(items[0]).getByText(/20 days/)).toBeInTheDocument()
     expect(within(items[0]).getByText(/2 items/)).toBeInTheDocument()
@@ -50,8 +57,15 @@ describe('OpenInquiriesReport', () => {
   it('shows names without links to a user who cannot open the inbox', async () => {
     mockApi({ ...signedIn('Investor'), [ROUTES.open]: () => openReport() })
 
-    renderRoute(<OpenInquiriesReport />)
+    renderRoute(
+      <>
+        <AuthProbe />
+        <OpenInquiriesReport />
+      </>,
+    )
 
+    // Wait until the user is known: only then does "no link" mean the permission is missing, not that sign-in is still loading.
+    expect(await screen.findByText('Signed in as Test Investor')).toBeInTheDocument()
     expect(await screen.findByText('Ana Reyes')).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Ana Reyes' })).not.toBeInTheDocument()
   })
