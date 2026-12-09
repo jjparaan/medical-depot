@@ -38,6 +38,9 @@ Use **http://localhost:5173** for everything. Test on a **desktop window and a p
 
 ### Demo data on a fresh database
 
+Demo seeding is **off** in `appsettings.Development.json`. To get the data below, start the API once against an empty
+database with `Seed__DemoData=true` (the seeder does nothing if any product exists).
+
 12 products, 5 categories (Pain Relief, Vitamins & Supplements, First Aid, Diagnostic Devices, Mobility Aids).
 
 | SKU (internal) | Product | Price ₱ | Cost ₱ | Stock | Reorder | Rx | Published |

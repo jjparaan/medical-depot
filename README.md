@@ -14,7 +14,8 @@ Mobile-first web app for a pharmacy and medical-equipment business: a public cat
 ## Run it locally
 
 ```powershell
-# 1. API (creates and migrates the medical_depot database, seeds roles, the owner, the superadmin and demo data)
+# 1. API (creates and migrates the medical_depot database, seeds roles, the owner and the superadmin; demo products are
+#    off by default: set Seed__DemoData=true on an empty database to get the sample catalogue used by the manual test plan)
 dotnet run --project backend/src/MedicalDepot.Api        # http://localhost:5080
 
 # 2. Web app (proxies /api to the API)
