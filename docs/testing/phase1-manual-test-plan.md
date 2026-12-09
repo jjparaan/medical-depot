@@ -236,7 +236,7 @@ Signed in as **SuperAdmin** unless a case says otherwise. Cases that need two ro
 
 ### 2.6d Custom roles (SuperAdmin, then Owner) — S11
 
-Signed in as **SuperAdmin** unless a case says otherwise. Run these in order: each case builds on the one before. Put everything back to the defaults when you finish (no custom roles left; Staff: Products and Inquiries).
+Signed in as **SuperAdmin** unless a case says otherwise. Run these in order: each case builds on the one before. Put everything back to the defaults when you finish (CR9 removes the last custom roles; Staff: Products and Inquiries).
 
 | ID | Steps | Expect | Result |
 |---|---|---|---|
@@ -244,10 +244,11 @@ Signed in as **SuperAdmin** unless a case says otherwise. Run these in order: ea
 | CR2 | Tick **Products** and **Inquiries** for Cashier and **Save**. As Owner open Users, **Add user** and open the role dropdown; create `cashier1` with role Cashier. Sign in as `cashier1` | The Users dropdown offers Staff, Investor and Cashier. `cashier1` is created. Signed in as `cashier1` the menu shows only Products and Inquiries | |
 | CR3 | In the add-role dialog try each name in turn: blank, `A` (1 character), `Cash_ier`, `owner`, and `cashier` in lower case | Each is refused with its message under the field (length, characters, or "A role with this name already exists."); no role is created | |
 | CR4 | With `cashier1` signed in elsewhere, **Rename** Cashier to `Teller` | The dialog warns that everyone on this role is signed out. After renaming, `cashier1` is signed out (once), signs in again and has the same two modules (Products and Inquiries) | |
-| CR5 | Click **Delete** on Teller while `cashier1` still has it | The dialog is refused with "1 account still has this role. Move it first."; the **Delete** button in the dialog is disabled | |
+| CR5 | Click **Delete** on Teller while `cashier1` still has it | The dialog shows "1 account still has this role. Move it first." and the **Delete role** button is disabled | |
 | CR6 | As Owner or SuperAdmin move `cashier1` to Staff (Users, Edit). Then **Delete** Teller | Teller disappears from the Roles page and from the Users role dropdown | |
 | CR7 | Look at the SuperAdmin, Owner, Staff and Investor columns (and cards below 720 px) | Each shows a **Built-in** badge and has no **Rename** or **Delete** button | |
-| CR8 | **Escalation limit.** Give Staff the **Users** module (Roles page, Save). Create custom roles `Boss` (Products, Reports) and `Helper` (Products), and one account on each. Sign in as a Staff account and open Users. Then put Staff back to Products and Inquiries | The Users dropdown offers Staff, Investor and Helper but not Boss. The account on Boss is listed without an **Edit** button (and cannot be reset); a direct change is refused with "That account has more access than you." | |
+| CR8 | **Escalation limit.** Give Staff the **Users** module (Roles page, Save). Create custom roles `Boss` (Products, Reports) and `Helper` (Products). As an Owner or SuperAdmin create one account on each (Users, **Add user**). Sign in as a Staff account and open Users. Then put Staff back to Products and Inquiries | The Users dropdown offers Staff, Investor and Helper but not Boss. The account on Boss is listed without an **Edit** button (and cannot be reset); a direct change is refused with "That account has more access than you." | |
+| CR9 | **Clean up.** As Owner or SuperAdmin move the Boss and Helper accounts to Staff (a deactivated account still holds its role, so deactivating it does not free the role), and `cashier1` too if it is still on a custom role. Then **Delete** the Boss and Helper roles | Both roles disappear from Roles and from the Users role dropdown; no custom role is left, and Staff holds Products and Inquiries again | |
 
 ### 2.7 Products (Staff or Owner) — S5
 
