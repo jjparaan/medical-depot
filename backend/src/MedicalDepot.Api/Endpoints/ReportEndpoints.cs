@@ -13,6 +13,7 @@ public static class ReportEndpoints
         group.MapGet("/top-inquired", TopInquired);
         group.MapGet("/demand-vs-stock", DemandVsStock);
         group.MapGet("/inquiry-volume", InquiryVolumeReport);
+        group.MapGet("/open-inquiries", OpenInquiriesReport);
         return app;
     }
 
@@ -26,4 +27,7 @@ public static class ReportEndpoints
 
     private static async Task<IResult> InquiryVolumeReport(GetInquiryVolume getInquiryVolume, string? range) =>
         (await getInquiryVolume.ExecuteAsync(range)).ToOk();
+
+    private static async Task<IResult> OpenInquiriesReport(GetOpenInquiries getOpenInquiries) =>
+        (await getOpenInquiries.ExecuteAsync()).ToOk();
 }
