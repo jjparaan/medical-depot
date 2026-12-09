@@ -161,6 +161,9 @@ public class RbacMatrixTests(ApiFactory factory) : IClassFixture<ApiFactory>
         "PUT /api/admin/settings => system_config",
         "GET /api/admin/roles => roles",
         "PUT /api/admin/roles => roles",
+        "POST /api/admin/roles => roles",
+        "PUT /api/admin/roles/{name} => roles",
+        "DELETE /api/admin/roles/{name} => roles",
     ];
 
     [Fact]

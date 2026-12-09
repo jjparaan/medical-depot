@@ -67,18 +67,6 @@ public class RolesTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal(HttpStatusCode.Forbidden, (await RolesApi.PutAsync(client, RolesApi.Item("Staff", "products"))).StatusCode);
     }
 
-    [Fact]
-    public async Task There_are_no_create_or_delete_routes()
-    {
-        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
-
-        var post = await superAdmin.PostJsonAsync(RolesApi.Url, new { name = "Auditor" });
-        var delete = await superAdmin.DeleteAsync($"{RolesApi.Url}/Staff");
-
-        Assert.Contains(post.StatusCode, new[] { HttpStatusCode.NotFound, HttpStatusCode.MethodNotAllowed });
-        Assert.Contains(delete.StatusCode, new[] { HttpStatusCode.NotFound, HttpStatusCode.MethodNotAllowed });
-    }
-
     // ---- list ----
 
     [Fact]

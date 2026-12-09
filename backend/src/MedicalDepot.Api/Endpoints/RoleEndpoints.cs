@@ -7,14 +7,25 @@ namespace MedicalDepot.Api.Endpoints;
 
 public static class RoleEndpoints
 {
-    // There are deliberately no create/delete routes: the four roles are fixed, only their grants change.
     public static IEndpointRouteBuilder MapRoles(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/admin/roles").RequirePermission(Permissions.Roles);
         group.MapGet("/", List);
         group.MapPut("/", Update);
+        group.MapPost("/", Create);
+        group.MapPut("/{name}", Rename);
+        group.MapDelete("/{name}", Delete);
         return app;
     }
+
+    private static async Task<IResult> Create(CreateRoleRequest request, CreateRole createRole) =>
+        (await createRole.ExecuteAsync(request)).ToOk();
+
+    private static async Task<IResult> Rename(string name, RenameRoleRequest request, RenameRole renameRole) =>
+        (await renameRole.ExecuteAsync(name, request)).ToOk();
+
+    private static async Task<IResult> Delete(string name, DeleteRole deleteRole) =>
+        (await deleteRole.ExecuteAsync(name)).ToOk();
 
     private static async Task<IResult> List(GetRoleMatrix getRoleMatrix) =>
         (await getRoleMatrix.ExecuteAsync()).ToOk();
