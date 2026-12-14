@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useLocation, useParams } from 'react-router-dom'
 import { catalogApi } from './api'
+import { savedListSearch } from './backToResults'
 import { ApiError } from '@/shared/api/client'
 import { useInquiryCart } from '@/features/inquiry-cart'
 import { formatMoney } from '@/shared/lib/format'
@@ -9,6 +10,7 @@ import { ProductImage } from './ProductImage'
 
 export function ProductDetailPage() {
   const { slug = '' } = useParams()
+  const listSearch = savedListSearch(useLocation().state)
   const cart = useInquiryCart()
   const [quantity, setQuantity] = useState('1')
   const [added, setAdded] = useState(false)
@@ -22,8 +24,8 @@ export function ProductDetailPage() {
         <div className="stack">
           <h1>Product not found</h1>
           <p>It may have been removed or is no longer available.</p>
-          <Link to="/" className="btn btn-primary">
-            Back to products
+          <Link to={{ pathname: '/', search: listSearch ?? '' }} className="btn btn-primary">
+            {listSearch ? 'Back to results' : 'Back to products'}
           </Link>
         </div>
       )
@@ -44,9 +46,16 @@ export function ProductDetailPage() {
 
   return (
     <div className="stack">
-      <Link to="/" className="tap-link">
-        ← All products
-      </Link>
+      <nav aria-label="Back" className="row">
+        {listSearch && (
+          <Link to={{ pathname: '/', search: listSearch }} className="tap-link">
+            ← Back to results
+          </Link>
+        )}
+        <Link to="/" className="tap-link">
+          {listSearch ? 'All products' : '← All products'}
+        </Link>
+      </nav>
       <div className="product-detail">
         <div className="product-detail__media">
           <ProductImage
