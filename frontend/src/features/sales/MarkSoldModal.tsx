@@ -33,7 +33,7 @@ const lineTotal = (quantity: number, unitPrice: number): number => Math.round(qu
 
 /** The "Mark as sold" dialog: confirm or adjust each inquiry line's quantity and price, then record the sale. Shows no cost prices. */
 export function MarkSoldModal({ inquiryId, customerName, onClose, returnFocusTo }: MarkSoldModalProps) {
-  const draft = useQuery({ queryKey: ['admin', 'sales', 'draft', inquiryId], queryFn: () => salesApi.draft(inquiryId) })
+  const draft = useQuery({ queryKey: ['admin', 'sales', 'draft', inquiryId], queryFn: () => salesApi.draft(inquiryId), staleTime: 0, gcTime: 0 })
 
   return (
     <Modal labelledBy={TITLE_ID} onClose={onClose} returnFocusTo={returnFocusTo}>
@@ -92,7 +92,7 @@ function SaleForm({ inquiryId, draft, onClose }: { inquiryId: string; draft: Sal
         return
       }
       // Row keys are rendered next to their inputs; anything else (notably the form-level `lines` key) becomes the alert.
-      const keys = draft.items.flatMap((_, i) => [`lines[${i}].quantity`, `lines[${i}].unitPrice`, `lines[${i}].inquiryItemId`])
+      const keys = draft.items.flatMap((_, i) => [`lines[${i}].quantity`, `lines[${i}].unitPrice`])
       const split = splitErrors(error, keys, FALLBACK_MESSAGE)
       setServerErrors(split.fieldErrors)
       setFormMessage(split.formMessage)
