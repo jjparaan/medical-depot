@@ -1,0 +1,30 @@
+using MedicalDepot.Application.Abstractions;
+using MedicalDepot.Domain.Inventory;
+using Microsoft.EntityFrameworkCore;
+
+namespace MedicalDepot.Application.Inventory;
+
+/// <summary>The stock ledger's rules, shared by every use case that writes movements (manual movements, sales, voids).</summary>
+internal static class StockLedger
+{
+    /// <summary>A message when the quantity's sign does not suit the reason (null when it does).</summary>
+    public static string? SignError(StockReason reason, int quantityChange) =>
+        reason is StockReason.Received or StockReason.Returned && quantityChange < 0 ? $"{reason} must be a positive quantity."
+        : reason is StockReason.Sold or StockReason.Damaged or StockReason.Expired && quantityChange > 0 ? $"{reason} must be a negative quantity."
+        : null;
+
+    /// <summary>Stock on hand: the sum of every movement. Call it after locking the product row inside a transaction.</summary>
+    public static async Task<int> OnHandAsync(IAppDbContext db, Guid productId) =>
+        await db.StockMovements.Where(m => m.ProductId == productId).SumAsync(m => (int?)m.QuantityChange) ?? 0;
+
+    public static StockMovement Entry(
+        Guid productId, int quantityChange, StockReason reason, string? note, string createdBy, DateTimeOffset at) => new()
+    {
+        ProductId = productId,
+        QuantityChange = quantityChange,
+        Reason = reason,
+        Note = string.IsNullOrWhiteSpace(note) ? null : note.Trim(),
+        CreatedBy = createdBy,
+        CreatedAt = at,
+    };
+}

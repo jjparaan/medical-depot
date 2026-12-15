@@ -1,5 +1,7 @@
+using System.Security.Claims;
 using MedicalDepot.Api.Common;
 using MedicalDepot.Application.Inquiries;
+using MedicalDepot.Application.Sales;
 using MedicalDepot.Domain.Auth;
 using MedicalDepot.Domain.Inquiries;
 
@@ -16,6 +18,8 @@ public static class InquiryEndpoints
         admin.MapGet("/customers", ListCustomers);
         admin.MapPut("/status", UpdateManyStatus);
         admin.MapPut("/{id:guid}/status", UpdateStatus);
+        admin.MapGet("/{id:guid}/sale-draft", SaleDraft);
+        admin.MapPost("/{id:guid}/sale", RecordSaleHandler);
         return app;
     }
 
@@ -38,4 +42,12 @@ public static class InquiryEndpoints
 
     private static async Task<IResult> UpdateStatus(Guid id, UpdateInquiryStatusRequest request, UpdateInquiryStatus updateInquiryStatus) =>
         (await updateInquiryStatus.ExecuteAsync(id, request)).ToOk();
+
+    private static async Task<IResult> SaleDraft(Guid id, GetSaleDraft getSaleDraft) =>
+        (await getSaleDraft.ExecuteAsync(id)).ToOk();
+
+    // 201 without a Location header: there is no route to read a single sale back (the inquiry carries it).
+    private static async Task<IResult> RecordSaleHandler(Guid id, RecordSaleRequest request, ClaimsPrincipal user, RecordSale recordSale) =>
+        (await recordSale.ExecuteAsync(id, request, user.ToCurrentUser()))
+            .ToHttp(sale => Results.Json(sale, statusCode: StatusCodes.Status201Created));
 }

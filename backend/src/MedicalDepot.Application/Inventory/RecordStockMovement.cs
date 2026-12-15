@@ -23,21 +23,12 @@ public sealed class RecordStockMovement(IAppDbContext db, TimeProvider clock)
         await using var transaction = await db.BeginTransactionAsync();
         await db.LockProductAsync(productId);
 
-        var onHand = await db.StockMovements
-            .Where(m => m.ProductId == productId)
-            .SumAsync(m => (int?)m.QuantityChange) ?? 0;
+        var onHand = await StockLedger.OnHandAsync(db, productId);
         if (onHand + request.QuantityChange < 0)
             return errors.Add("quantityChange", $"Not enough stock. On hand: {onHand}."); // disposing the transaction rolls back
 
-        var movement = new StockMovement
-        {
-            ProductId = productId,
-            QuantityChange = request.QuantityChange,
-            Reason = request.Reason,
-            Note = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim(),
-            CreatedBy = user.Name ?? user.Username ?? "unknown",
-            CreatedAt = clock.GetUtcNow(),
-        };
+        var movement = StockLedger.Entry(
+            productId, request.QuantityChange, request.Reason, request.Note, user.Name ?? user.Username ?? "unknown", clock.GetUtcNow());
         db.StockMovements.Add(movement);
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
@@ -54,10 +45,8 @@ public sealed class RecordStockMovement(IAppDbContext db, TimeProvider clock)
 
         if (request.QuantityChange == 0)
             errors.Add("quantityChange", "Quantity change cannot be zero.");
-        else if (request.Reason is StockReason.Received or StockReason.Returned && request.QuantityChange < 0)
-            errors.Add("quantityChange", $"{request.Reason} must be a positive quantity.");
-        else if (request.Reason is StockReason.Sold or StockReason.Damaged or StockReason.Expired && request.QuantityChange > 0)
-            errors.Add("quantityChange", $"{request.Reason} must be a negative quantity.");
+        else if (StockLedger.SignError(request.Reason, request.QuantityChange) is { } signError)
+            errors.Add("quantityChange", signError);
 
         if (request.Note?.Length > 500)
             errors.Add("note", "Note must be 500 characters or fewer.");

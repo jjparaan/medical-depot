@@ -1,0 +1,91 @@
+using MedicalDepot.Application.Abstractions;
+using MedicalDepot.Application.Common;
+using MedicalDepot.Application.Inventory;
+using MedicalDepot.Domain.Inquiries;
+using MedicalDepot.Domain.Inventory;
+using MedicalDepot.Domain.Sales;
+using Microsoft.EntityFrameworkCore;
+
+namespace MedicalDepot.Application.Sales;
+
+public record SaleLineRequest(Guid InquiryItemId, int Quantity, decimal UnitPrice);
+
+public record RecordSaleRequest(List<SaleLineRequest>? Lines);
+
+/// <summary>
+/// Records that an inquiry became a sale: one Sold movement per line, the sale itself and the inquiry closed, all in one
+/// transaction. Not enough stock for any line fails the whole sale.
+/// </summary>
+public sealed class RecordSale(IAppDbContext db, TimeProvider clock)
+{
+    public const int MaxQuantity = 999;
+    public const decimal MaxUnitPrice = 9_999_999.99m;
+    private const string AlreadySold = "This inquiry is already sold.";
+
+    public async Task<Result<SaleDto>> ExecuteAsync(Guid inquiryId, RecordSaleRequest request, CurrentUser user)
+    {
+        var inquiry = await db.Inquiries.Include(i => i.Items).FirstOrDefaultAsync(i => i.Id == inquiryId);
+        if (inquiry is null) return Result<SaleDto>.NotFound();
+
+        var errors = new ValidationErrors();
+        var requested = request.Lines ?? [];
+        var seen = new HashSet<Guid>();
+        var chosen = new List<(InquiryItem Item, int Quantity, decimal UnitPrice)>();
+        for (var i = 0; i < requested.Count; i++)
+        {
+            var line = requested[i];
+            var item = inquiry.Items.FirstOrDefault(x => x.Id == line.InquiryItemId);
+            if (item is null) { errors.Add($"lines[{i}].inquiryItemId", "This item is not on the inquiry."); continue; }
+            if (!seen.Add(item.Id)) { errors.Add($"lines[{i}].inquiryItemId", "This item is listed twice."); continue; }
+            if (line.Quantity is < 0 or > MaxQuantity)
+                errors.Add($"lines[{i}].quantity", $"Quantity must be a whole number from 0 to {MaxQuantity}.");
+            if (line.UnitPrice < 0 || line.UnitPrice > MaxUnitPrice || decimal.Round(line.UnitPrice, 2) != line.UnitPrice)
+                errors.Add($"lines[{i}].unitPrice", "Unit price must be 0 or more, with at most two decimals.");
+            if (line.Quantity > 0) chosen.Add((item, line.Quantity, line.UnitPrice));
+        }
+        if (!errors.Any && chosen.Count == 0) errors.Add("lines", "Select at least one item that was sold.");
+        if (errors.Any) return errors;
+
+        await using var transaction = await db.BeginTransactionAsync();
+
+        // Lock every product first, in a fixed order so two sales can never wait on each other.
+        var productIds = chosen.Select(c => c.Item.ProductId).Distinct().Order().ToList();
+        foreach (var productId in productIds) await db.LockProductAsync(productId);
+
+        // Checked after the locks: a concurrent sale of this inquiry has committed (or not started) by now.
+        if (await db.Sales.AnyAsync(s => s.InquiryId == inquiryId && s.Status == SaleStatus.Completed))
+            return Result<SaleDto>.Conflict(AlreadySold);
+
+        var products = await db.Products.Where(p => productIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id);
+        foreach (var group in chosen.GroupBy(c => c.Item.ProductId))
+        {
+            var onHand = await StockLedger.OnHandAsync(db, group.Key);
+            if (onHand < group.Sum(c => c.Quantity))
+                return Result<SaleDto>.Conflict($"Not enough stock for {products[group.Key].Name}. On hand: {onHand}.");
+        }
+
+        var now = clock.GetUtcNow();
+        var by = user.Name ?? user.Username ?? "unknown";
+        var sale = new Sale { InquiryId = inquiry.Id, Status = SaleStatus.Completed, SoldAt = now, SoldBy = by };
+        foreach (var (item, quantity, unitPrice) in chosen)
+        {
+            sale.Lines.Add(new SaleLine
+            {
+                ProductId = item.ProductId,
+                ProductName = item.ProductName,
+                Quantity = quantity,
+                UnitPrice = unitPrice,
+                UnitCost = products[item.ProductId].CostPrice,
+            });
+            db.StockMovements.Add(StockLedger.Entry(item.ProductId, -quantity, StockReason.Sold, SaleNotes.Sold(inquiry.Id), by, now));
+        }
+        db.Sales.Add(sale);
+        inquiry.Status = InquiryStatus.Closed;
+
+        try { await db.SaveChangesAsync(); }
+        catch (DbUpdateException ex) when (DbErrors.IsUniqueViolation(ex)) { return Result<SaleDto>.Conflict(AlreadySold); }
+        await transaction.CommitAsync();
+
+        return SaleDto.From(sale);
+    }
+}

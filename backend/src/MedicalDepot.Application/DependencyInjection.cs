@@ -5,6 +5,7 @@ using MedicalDepot.Application.Inquiries;
 using MedicalDepot.Application.Inventory;
 using MedicalDepot.Application.Rbac;
 using MedicalDepot.Application.Reports;
+using MedicalDepot.Application.Sales;
 using MedicalDepot.Application.Settings;
 using MedicalDepot.Application.Users;
 using Microsoft.Extensions.DependencyInjection;
@@ -43,6 +44,10 @@ public static class DependencyInjection
         services.AddScoped<UpdateInquiryStatus>();
         services.AddScoped<UpdateInquiriesStatus>();
         services.AddScoped<ListInquiryCustomers>();
+
+        // Sales
+        services.AddScoped<GetSaleDraft>();
+        services.AddScoped<RecordSale>();
 
         // Dashboard
         services.AddScoped<GetDashboardSummary>();
