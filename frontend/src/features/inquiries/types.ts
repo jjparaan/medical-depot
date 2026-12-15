@@ -1,3 +1,5 @@
+import type { Sale } from '@/features/sales'
+
 export type InquiryStatus = 'New' | 'Contacted' | 'Closed'
 export interface InquiryLine {
   productId: string
@@ -14,6 +16,8 @@ export interface Inquiry {
   status: InquiryStatus
   createdAt: string
   items: InquiryLine[]
+  /** The sale made from this inquiry, or null when it has none (a voided sale is not returned). */
+  sale: Sale | null
 }
 
 /** One customer as the staff inbox sees them: inquiries grouped server-side by matching phone number or email. */

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import type { Inquiry, InquiryCustomer } from './types'
 import { signedIn } from '@/shared/test/auth'
-import { paged } from '@/shared/test/fixtures'
+import { paged, sale, saleDraft } from '@/shared/test/fixtures'
 import { jsonResponse, mockApi } from '@/shared/test/mockApi'
 import { renderApp } from '@/shared/test/render'
 
@@ -23,6 +23,7 @@ const inquiry = (overrides: Partial<Inquiry> = {}): Inquiry => ({
     { productId: '00000000-0000-4000-8000-0000000000b1', productName: 'Digital BP Monitor', quantity: 1, isPrescriptionOnly: false },
     { productId: '00000000-0000-4000-8000-0000000000b2', productName: 'Amoxicillin 500mg', quantity: 2, isPrescriptionOnly: true },
   ],
+  sale: null,
   ...overrides,
 })
 
@@ -409,5 +410,108 @@ describe('InquiriesPage search', () => {
     await user.type(screen.getByRole('searchbox', { name: 'Search inquiries' }), '0917')
 
     await waitFor(() => expect(lastParams(api, INQUIRIES).get('search')).toBe('0917'))
+  })
+})
+
+describe('InquiriesPage sales', () => {
+  const DRAFT = 'GET /api/admin/inquiries/i1/sale-draft'
+  const RECORD = 'POST /api/admin/inquiries/i1/sale'
+  const soldInquiry = () => inquiry({ status: 'Closed', sale: sale() })
+
+  const routes = (items: Inquiry[], role: 'Staff' | 'Owner' = 'Staff') => ({
+    ...signedIn(role),
+    [CUSTOMERS]: () => paged([customer(items)]),
+    [INQUIRIES]: () => paged(items, { pageSize: 20 }),
+  })
+
+  const views = [
+    ['grouped', async () => {}],
+    [
+      'flat',
+      async (user: ReturnType<typeof userEvent.setup>) => {
+        await screen.findByRole('list', { name: 'Customers' })
+        await user.click(screen.getByRole('checkbox', { name: 'Group by customer' }))
+        await screen.findByRole('list', { name: 'Inquiries' })
+      },
+    ],
+  ] as const
+
+  describe.each(views)('in the %s view', (_name, switchView) => {
+    it('offers Mark as sold with Reopen on a closed inquiry and beside Close on a new one', async () => {
+      const user = userEvent.setup()
+      const items = [inquiry({ status: 'Closed' }), inquiry({ id: 'i2', customerName: 'Juan Dela Cruz' })]
+      mockApi({
+        ...routes(items),
+        [CUSTOMERS]: () => paged(items.map((item) => customer([item]))),
+      })
+      renderApp('/admin/inquiries')
+      await switchView(user)
+
+      expect(await screen.findByRole('button', { name: 'Mark as sold for Maria Santos' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Reopen for Maria Santos' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Mark as sold for Juan Dela Cruz' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Close for Juan Dela Cruz' })).toBeInTheDocument()
+    })
+
+    it('shows a Sold badge and the sale details, with no Reopen and no Mark as sold', async () => {
+      const user = userEvent.setup()
+      mockApi(routes([soldInquiry()]))
+      renderApp('/admin/inquiries')
+      await switchView(user)
+
+      expect(await screen.findByText('Sold')).toHaveClass('badge')
+      const details = screen.getByLabelText('Sale details')
+      expect(within(details).getByText('1 × Digital BP Monitor')).toBeInTheDocument()
+      expect(within(details).getByText(/Sold by Test Staff on /)).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /Reopen/ })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /Mark as sold/ })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /^Close for/ })).not.toBeInTheDocument()
+    })
+
+    it('opens the Mark as sold dialog and refetches the list after recording', async () => {
+      const user = userEvent.setup()
+      let recorded = false
+      const base = routes([inquiry({ status: 'Closed' })])
+      const api = mockApi({
+        ...base,
+        [CUSTOMERS]: () => paged([customer([recorded ? soldInquiry() : inquiry({ status: 'Closed' })])]),
+        [INQUIRIES]: () => paged([recorded ? soldInquiry() : inquiry({ status: 'Closed' })]),
+        [DRAFT]: () => saleDraft(),
+        [RECORD]: () => {
+          recorded = true
+          return sale()
+        },
+      })
+      renderApp('/admin/inquiries')
+      await switchView(user)
+
+      await user.click(await screen.findByRole('button', { name: 'Mark as sold for Maria Santos' }))
+      expect(await screen.findByRole('dialog', { name: 'Mark as sold: Maria Santos' })).toBeInTheDocument()
+      await user.click(await screen.findByRole('button', { name: 'Record sale' }))
+
+      expect(await screen.findByText('Sold')).toBeInTheDocument()
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(api.callsTo(RECORD)).toHaveLength(1)
+    })
+
+    it('shows Void sale on a sold inquiry to an owner only', async () => {
+      const user = userEvent.setup()
+      mockApi(routes([soldInquiry()], 'Owner'))
+      renderApp('/admin/inquiries')
+      await switchView(user)
+
+      expect(await screen.findByRole('button', { name: 'Void sale' })).toBeInTheDocument()
+    })
+
+    it('does not show Void sale on a sold inquiry to staff', async () => {
+      const user = userEvent.setup()
+      const api = mockApi(routes([soldInquiry()]))
+      renderApp('/admin/inquiries')
+      await switchView(user)
+
+      await screen.findByLabelText('Sale details')
+      await waitFor(() => expect(api.callsTo('GET /api/auth/me').length).toBeGreaterThan(0))
+      expect(screen.queryByRole('button', { name: 'Void sale' })).not.toBeInTheDocument()
+    })
   })
 })

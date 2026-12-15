@@ -1,5 +1,7 @@
+import { useRef, useState } from 'react'
 import { ContactLinks } from './contacts'
 import type { Inquiry, InquiryStatus } from './types'
+import { MarkSoldModal, SaleDetails } from '@/features/sales'
 import { formatDateTime } from '@/shared/lib/format'
 
 const actions: Record<InquiryStatus, { label: string; to: InquiryStatus }[]> = {
@@ -30,6 +32,9 @@ interface Props {
 
 /** Compact inquiry row shared by the grouped and the flat view. */
 export function InquiryRow({ inquiry, showCustomer = false, disabled, onChangeStatus }: Props) {
+  const [markSoldOpen, setMarkSoldOpen] = useState(false)
+  const markSoldButton = useRef<HTMLButtonElement>(null)
+  const sale = inquiry.sale
   return (
     <li className="inquiry-row">
       {showCustomer && <strong>{inquiry.customerName}</strong>}
@@ -37,6 +42,7 @@ export function InquiryRow({ inquiry, showCustomer = false, disabled, onChangeSt
       <div className="row">
         <span className="muted">{formatDateTime(inquiry.createdAt)}</span>
         <span className={badgeClass[inquiry.status]}>{inquiry.status}</span>
+        {sale && <span className="badge badge--good">Sold</span>}
       </div>
       <ul className="inquiry-row__items" aria-label={`Items for ${inquiry.customerName}`}>
         {inquiry.items.map((line) => (
@@ -49,20 +55,41 @@ export function InquiryRow({ inquiry, showCustomer = false, disabled, onChangeSt
         ))}
       </ul>
       {inquiry.message && <p className="muted inquiry-row__message">{inquiry.message}</p>}
-      <div className="row">
-        {actions[inquiry.status].map((action) => (
+      {sale ? (
+        <SaleDetails sale={sale} />
+      ) : (
+        <div className="row">
+          {actions[inquiry.status].map((action) => (
+            <button
+              key={action.label}
+              type="button"
+              className="btn"
+              aria-label={`${action.label} for ${inquiry.customerName}`}
+              disabled={disabled}
+              onClick={() => onChangeStatus(inquiry.id, action.to)}
+            >
+              {action.label}
+            </button>
+          ))}
           <button
-            key={action.label}
+            ref={markSoldButton}
             type="button"
             className="btn"
-            aria-label={`${action.label} for ${inquiry.customerName}`}
-            disabled={disabled}
-            onClick={() => onChangeStatus(inquiry.id, action.to)}
+            aria-label={`Mark as sold for ${inquiry.customerName}`}
+            onClick={() => setMarkSoldOpen(true)}
           >
-            {action.label}
+            Mark as sold
           </button>
-        ))}
-      </div>
+        </div>
+      )}
+      {markSoldOpen && (
+        <MarkSoldModal
+          inquiryId={inquiry.id}
+          customerName={inquiry.customerName}
+          onClose={() => setMarkSoldOpen(false)}
+          returnFocusTo={markSoldButton}
+        />
+      )}
     </li>
   )
 }
