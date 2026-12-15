@@ -1,4 +1,5 @@
 using System.Net;
+using MedicalDepot.Application.Catalog;
 using MedicalDepot.Application.Inquiries;
 using MedicalDepot.Application.Inventory;
 using MedicalDepot.Application.Sales;
@@ -66,6 +67,8 @@ public class SaleRecordTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var edit = await staff.PutJsonAsync($"/api/admin/products/{line.Product.Id}",
             TestData.Product(line.Product.CategoryId, line.Product.Sku) with { Price = 99m, CostPrice = 50m });
         Assert.Equal(HttpStatusCode.OK, edit.StatusCode);
+        var reread = await (await staff.GetAsync($"/api/admin/products/{line.Product.Id}")).ReadAsAsync<AdminProductDto>();
+        Assert.Equal(99m, reread.Price);
 
         var stored = await factory.WithDbAsync(db => db.SaleLines.SingleAsync(l => l.SaleId == sale.Id));
         Assert.Equal(5.50m, stored.UnitPrice);
@@ -159,6 +162,7 @@ public class SaleRecordTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
         var body = await response.Content.ReadAsStringAsync();
         Assert.Contains(lines[1].Product.Name, body);
+        Assert.DoesNotContain(lines[0].Product.Name, body);
         Assert.Contains("On hand: 2", body);
         Assert.Equal(5, await SalesSupport.OnHandAsync(staff, lines[0].Product.Id));
         Assert.Equal(2, await SalesSupport.OnHandAsync(staff, lines[1].Product.Id));

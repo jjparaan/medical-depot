@@ -18,10 +18,18 @@ internal static class SalesSupport
         var staff = await factory.ClientAsync(Roles.Staff);
         var category = await TestData.CreateCategoryAsync(staff);
         var products = new List<AdminProductDto>();
-        foreach (var spec in specs)
+        for (var i = 0; i < specs.Length; i++)
         {
+            var spec = specs[i];
+            // A unique name per product, so a test can tell which product a message is about (names also feed the unique slug).
             var product = await TestData.CreateProductAsync(
-                staff, TestData.Product(category.Id) with { Price = spec.Price, CostPrice = spec.Cost });
+                staff,
+                TestData.Product(category.Id) with
+                {
+                    Name = $"Test product {i} {Guid.NewGuid():N}"[..40],
+                    Price = spec.Price,
+                    CostPrice = spec.Cost,
+                });
             if (spec.Stock > 0) await TestData.AddStockAsync(factory, product.Id, spec.Stock);
             products.Add(product);
         }
