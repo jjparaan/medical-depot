@@ -1,6 +1,8 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { useQuery } from '@tanstack/react-query'
 import { describe, expect, it } from 'vitest'
+import { useAuth } from '@/features/auth'
 import { signedIn } from '@/shared/test/auth'
 import { sale } from '@/shared/test/fixtures'
 import { jsonResponse, mockApi } from '@/shared/test/mockApi'
@@ -11,9 +13,29 @@ import { SaleDetails } from './SaleDetails'
 
 const VOID = 'POST /api/admin/sales/s1/void'
 
+const PROBE = 'GET /api/admin/probe'
+
+/** Shows the signed-in name once /auth/me has loaded, so a test can wait for the permissions deterministically. */
+function AuthProbe() {
+  const { user } = useAuth()
+  return <span>{user?.fullName}</span>
+}
+
+/** An `['admin', ...]` query, standing in for any cached admin data (the Inquiries list) that a 409 should refresh. */
+function AdminProbe() {
+  useQuery({ queryKey: ['admin', 'probe'], queryFn: () => fetch('/api/admin/probe').then((response) => response.json()) })
+  return null
+}
+
 function setup(role: 'Owner' | 'Staff', post: (request: MockRequest) => unknown = () => sale({ status: 'Voided' })) {
-  const api = mockApi({ ...signedIn(role), [VOID]: post })
-  renderRoute(<SaleDetails sale={sale()} />)
+  const api = mockApi({ ...signedIn(role), [VOID]: post, [PROBE]: () => ({}) })
+  renderRoute(
+    <>
+      <AuthProbe />
+      <AdminProbe />
+      <SaleDetails sale={sale()} />
+    </>,
+  )
   return api
 }
 
@@ -44,10 +66,9 @@ describe('SaleDetails', () => {
   })
 
   it('does not offer Void sale to staff', async () => {
-    const api = setup('Staff')
-    // The permissions load asynchronously; wait for them before asserting the absence.
-    await waitFor(() => expect(api.callsTo('GET /api/auth/me')).toHaveLength(1))
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    setup('Staff')
+    // The permissions load asynchronously; wait until the signed-in user is known before asserting the absence.
+    await screen.findByText('Test Staff')
     expect(screen.queryByRole('button', { name: 'Void sale' })).not.toBeInTheDocument()
   })
 
@@ -95,6 +116,33 @@ describe('SaleDetails', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('This sale is already voided.')
     expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
+
+  it('refetches admin data after a 409 so a stale Void sale button can refresh', async () => {
+    const user = userEvent.setup()
+    const api = setup('Owner', () => jsonResponse(409, { title: 'This sale is already voided.' }))
+    await openDialog(user)
+    await waitFor(() => expect(api.callsTo(PROBE)).toHaveLength(1))
+
+    await user.type(reason(), 'Oops')
+    await user.click(confirm())
+
+    await screen.findByRole('alert')
+    await waitFor(() => expect(api.callsTo(PROBE)).toHaveLength(2))
+  })
+
+  it('clears the form-level alert once the reason is edited', async () => {
+    const user = userEvent.setup()
+    setup('Owner', () => jsonResponse(409, { title: 'This sale is already voided.' }))
+    await openDialog(user)
+
+    await user.type(reason(), 'Oops')
+    await user.click(confirm())
+    await screen.findByRole('alert')
+
+    await user.type(reason(), '!')
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
   it('shows a network error as a form-level alert', async () => {

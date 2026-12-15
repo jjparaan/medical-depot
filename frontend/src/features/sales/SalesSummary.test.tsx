@@ -1,8 +1,9 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import type { SalesSummary } from './types'
 import { SalesSummarySection } from './SalesSummary'
+import { useAuth } from '@/features/auth'
 import { signedIn } from '@/shared/test/auth'
 import { jsonResponse, mockApi } from '@/shared/test/mockApi'
 import type { MockRequest } from '@/shared/test/mockApi'
@@ -20,6 +21,12 @@ const summary = (overrides: Partial<SalesSummary> = {}): SalesSummary => ({
   salesCount: 7,
   ...overrides,
 })
+
+/** Shows the signed-in name once /auth/me has loaded, so a test can wait for the permissions deterministically. */
+function AuthProbe() {
+  const { user } = useAuth()
+  return <span>{user?.fullName}</span>
+}
 
 const card = (label: string) => within(screen.getByRole('region', { name: label }))
 
@@ -91,15 +98,19 @@ describe('SalesSummarySection', () => {
 
   it('renders nothing and never calls the summary without the sales permission', async () => {
     const api = mockApi({ ...signedIn('Investor'), [SUMMARY]: () => summary() })
-    const { container } = renderRoute(<SalesSummarySection />)
+    const { container } = renderRoute(
+      <>
+        <AuthProbe />
+        <SalesSummarySection />
+      </>,
+    )
 
-    // The permissions load asynchronously; wait for them before asserting the absence.
-    await waitFor(() => expect(api.callsTo('GET /api/auth/me')).toHaveLength(1))
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    // The permissions load asynchronously; wait until the signed-in user is known before asserting the absence.
+    await screen.findByText('Test Investor')
 
     expect(screen.queryByRole('region', { name: 'Revenue' })).not.toBeInTheDocument()
     expect(screen.queryByRole('group', { name: 'Sales period' })).not.toBeInTheDocument()
-    expect(container).toBeEmptyDOMElement()
+    expect(container).toHaveTextContent(/^Test Investor$/)
     expect(api.callsTo(SUMMARY)).toHaveLength(0)
   })
 

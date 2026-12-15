@@ -33,6 +33,8 @@ export function VoidSaleModal({ sale, onClose, returnFocusTo }: VoidSaleModalPro
     onError: (error) => {
       // A 409 (already voided) carries its sentence as the error message.
       if (error instanceof ApiError && error.status === 409) {
+        // The sale changed under us: refresh anything cached so a stale Void sale button goes away.
+        void queryClient.invalidateQueries({ queryKey: ['admin'] })
         setFieldErrors({})
         setFormMessage(error.message || FALLBACK_MESSAGE)
         return
@@ -64,6 +66,7 @@ export function VoidSaleModal({ sale, onClose, returnFocusTo }: VoidSaleModalPro
             onChange={(event) => {
               setReason(event.target.value)
               setFieldErrors({})
+              setFormMessage(null)
             }}
           />
         </Field>

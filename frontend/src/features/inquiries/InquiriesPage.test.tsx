@@ -490,7 +490,7 @@ describe('InquiriesPage sales', () => {
       await user.click(await screen.findByRole('button', { name: 'Record sale' }))
 
       expect(await screen.findByText('Sold')).toBeInTheDocument()
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
       expect(api.callsTo(RECORD)).toHaveLength(1)
     })
 

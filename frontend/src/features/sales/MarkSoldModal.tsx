@@ -87,6 +87,8 @@ function SaleForm({ inquiryId, draft, onClose }: { inquiryId: string; draft: Sal
     onError: (error) => {
       // A 409 (not enough stock, already sold) carries its sentence as the error message.
       if (error instanceof ApiError && error.status === 409) {
+        // Stock or the inquiry's state changed under us: refresh anything cached (a stale Sold row, the draft).
+        void queryClient.invalidateQueries({ queryKey: ['admin'] })
         setServerErrors({})
         setFormMessage(error.message || FALLBACK_MESSAGE)
         return
@@ -101,7 +103,8 @@ function SaleForm({ inquiryId, draft, onClose }: { inquiryId: string; draft: Sal
 
   function set(index: number, field: keyof Row, value: string) {
     setRows((current) => current.map((row, i) => (i === index ? { ...row, [field]: value } : row)))
-    // The server's message was about the old value: stop showing it once that field is edited.
+    // The server's messages were about the old values: stop showing them once a field is edited.
+    setFormMessage(null)
     setServerErrors((current) => {
       const next = { ...current }
       delete next[`lines[${index}].${field}`]

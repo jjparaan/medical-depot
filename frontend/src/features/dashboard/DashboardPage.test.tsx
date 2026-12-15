@@ -86,6 +86,18 @@ describe('DashboardPage', () => {
     expect(api.callsTo(SALES)).toHaveLength(1)
   })
 
+  it('keeps the other figures and shows an alert in the sales section when the sales summary fails', async () => {
+    mockApi({ ...signedIn('Owner'), [SUMMARY]: () => summary(), [SALES]: () => jsonResponse(500, {}) })
+
+    renderApp('/admin/dashboard')
+
+    expect(await screen.findByRole('region', { name: 'Units on hand' })).toBeInTheDocument()
+    expect(stat('Units on hand').getByText('15')).toBeInTheDocument()
+    expect(stat('Open inquiries').getByText('4')).toBeInTheDocument()
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load sales figures.')
+    expect(screen.getByRole('group', { name: 'Sales period' })).toBeInTheDocument()
+  })
+
   it('does not show the sales cards to an investor', async () => {
     const api = mockApi({ ...signedIn('Investor'), [SUMMARY]: () => summary() })
 

@@ -185,6 +185,30 @@ describe('MarkSoldModal', () => {
     expect(recordButton()).toBeEnabled()
   })
 
+  it('refetches admin data after a 409 so a stale row can refresh', async () => {
+    const user = userEvent.setup()
+    const { api } = setup(() => jsonResponse(409, { title: 'This inquiry has already been sold.' }))
+    await open()
+    expect(api.callsTo(DRAFT)).toHaveLength(1)
+
+    await user.click(recordButton())
+
+    await screen.findByRole('alert')
+    await waitFor(() => expect(api.callsTo(DRAFT)).toHaveLength(2))
+  })
+
+  it('clears the form-level alert once an input is edited', async () => {
+    const user = userEvent.setup()
+    setup(() => jsonResponse(409, { title: 'Not enough stock for Amoxicillin 500mg. On hand: 1.' }))
+    await open()
+    await user.click(recordButton())
+    await screen.findByRole('alert')
+
+    await enter(user, price('Digital BP Monitor'), '1100')
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
   it('shows an alert when the draft cannot be loaded, and Cancel closes', async () => {
     const user = userEvent.setup()
     const onClose = vi.fn()
