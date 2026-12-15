@@ -48,6 +48,7 @@ public static class DependencyInjection
         // Sales
         services.AddScoped<GetSaleDraft>();
         services.AddScoped<RecordSale>();
+        services.AddScoped<VoidSale>();
 
         // Dashboard
         services.AddScoped<GetDashboardSummary>();

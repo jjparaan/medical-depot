@@ -1,0 +1,49 @@
+using MedicalDepot.Application.Abstractions;
+using MedicalDepot.Application.Common;
+using MedicalDepot.Application.Inventory;
+using MedicalDepot.Domain.Inventory;
+using MedicalDepot.Domain.Sales;
+using Microsoft.EntityFrameworkCore;
+
+namespace MedicalDepot.Application.Sales;
+
+public record VoidSaleRequest(string? Reason);
+
+/// <summary>Cancels a sale recorded by mistake: the stock goes back (Returned movements) and the sale drops out of every total.</summary>
+public sealed class VoidSale(IAppDbContext db, TimeProvider clock)
+{
+    public const int MaxReasonLength = 500;
+
+    public async Task<Result<SaleDto>> ExecuteAsync(Guid saleId, VoidSaleRequest request, CurrentUser user)
+    {
+        var reason = request.Reason?.Trim() ?? "";
+        var errors = new ValidationErrors();
+        if (reason.Length == 0) errors.Add("reason", "Give a reason for voiding this sale.");
+        else if (reason.Length > MaxReasonLength) errors.Add("reason", $"Reason must be {MaxReasonLength} characters or fewer.");
+        if (errors.Any) return errors;
+
+        var productIds = await db.SaleLines.Where(l => l.SaleId == saleId).Select(l => l.ProductId).Distinct().ToListAsync();
+        if (productIds.Count == 0) return Result<SaleDto>.NotFound();
+
+        await using var transaction = await db.BeginTransactionAsync();
+        foreach (var productId in productIds.Order()) await db.LockProductAsync(productId);
+
+        // Read the sale only after the locks, so a concurrent void has already committed and is seen as such.
+        var sale = await db.Sales.Include(s => s.Lines).FirstOrDefaultAsync(s => s.Id == saleId);
+        if (sale is null) return Result<SaleDto>.NotFound();
+        if (sale.Status == SaleStatus.Voided) return Result<SaleDto>.Conflict("This sale is already voided.");
+
+        var now = clock.GetUtcNow();
+        var by = user.Name ?? user.Username ?? "unknown";
+        foreach (var line in sale.Lines)
+            db.StockMovements.Add(StockLedger.Entry(line.ProductId, line.Quantity, StockReason.Returned, SaleNotes.Void(sale.InquiryId), by, now));
+        sale.Status = SaleStatus.Voided;
+        sale.VoidedAt = now;
+        sale.VoidedBy = by;
+        sale.VoidReason = reason;
+        await db.SaveChangesAsync();
+        await transaction.CommitAsync();
+
+        return SaleDto.From(sale);
+    }
+}
