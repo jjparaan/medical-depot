@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { dashboardApi } from './api'
 import { useAuth } from '@/features/auth'
+import { SalesSummarySection } from '@/features/sales'
 import { formatMoney } from '@/shared/lib/format'
 
 function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
@@ -44,6 +45,8 @@ export function DashboardPage() {
         <Stat label="Out of stock" value={String(data.outOfStockCount)} />
         <Stat label="Open inquiries" value={String(data.openInquiries)} />
       </div>
+
+      <SalesSummarySection />
 
       <h2>Low stock items</h2>
       {data.lowStock.length === 0 ? (

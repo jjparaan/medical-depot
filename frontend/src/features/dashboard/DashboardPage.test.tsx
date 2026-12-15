@@ -1,11 +1,23 @@
 import { screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import type { DashboardSummary } from './types'
+import type { SalesSummary } from '@/features/sales'
 import { signedIn } from '@/shared/test/auth'
 import { jsonResponse, mockApi } from '@/shared/test/mockApi'
 import { renderApp } from '@/shared/test/render'
 
 const SUMMARY = 'GET /api/admin/dashboard/summary'
+const SALES = 'GET /api/admin/sales/summary'
+
+const salesSummary = (): SalesSummary => ({
+  period: 'month',
+  from: null,
+  revenue: 5000,
+  cost: 3000,
+  profit: 2000,
+  margin: 0.4,
+  salesCount: 7,
+})
 
 const summary = (overrides: Partial<DashboardSummary> = {}): DashboardSummary => ({
   totalProducts: 12,
@@ -27,7 +39,7 @@ const stat = (label: string) => within(screen.getByRole('region', { name: label 
 
 describe('DashboardPage', () => {
   it('shows the key figures', async () => {
-    mockApi({ ...signedIn('Owner'), [SUMMARY]: () => summary() })
+    mockApi({ ...signedIn('Owner'), [SUMMARY]: () => summary(), [SALES]: salesSummary })
 
     renderApp('/admin/dashboard')
 
@@ -43,7 +55,7 @@ describe('DashboardPage', () => {
   })
 
   it('lists low stock items and links them to the product page for the owner', async () => {
-    mockApi({ ...signedIn('Owner'), [SUMMARY]: () => summary() })
+    mockApi({ ...signedIn('Owner'), [SUMMARY]: () => summary(), [SALES]: salesSummary })
 
     renderApp('/admin/dashboard')
 
@@ -63,8 +75,30 @@ describe('DashboardPage', () => {
     expect(within(list).queryByRole('link')).not.toBeInTheDocument()
   })
 
+  it('shows the sales cards to the owner', async () => {
+    const api = mockApi({ ...signedIn('Owner'), [SUMMARY]: () => summary(), [SALES]: salesSummary })
+
+    renderApp('/admin/dashboard')
+
+    expect(await screen.findByRole('region', { name: 'Revenue' })).toBeInTheDocument()
+    expect(stat('Profit').getByText('40% margin')).toBeInTheDocument()
+    expect(stat('Sales').getByText('7')).toBeInTheDocument()
+    expect(api.callsTo(SALES)).toHaveLength(1)
+  })
+
+  it('does not show the sales cards to an investor', async () => {
+    const api = mockApi({ ...signedIn('Investor'), [SUMMARY]: () => summary() })
+
+    renderApp('/admin/dashboard')
+
+    expect(await screen.findByRole('region', { name: 'Open inquiries' })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Revenue' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Sales period' })).not.toBeInTheDocument()
+    expect(api.callsTo(SALES)).toHaveLength(0)
+  })
+
   it('says when nothing needs restocking', async () => {
-    mockApi({ ...signedIn('Owner'), [SUMMARY]: () => summary({ lowStockCount: 0, lowStock: [] }) })
+    mockApi({ ...signedIn('Owner'), [SUMMARY]: () => summary({ lowStockCount: 0, lowStock: [] }), [SALES]: salesSummary })
 
     renderApp('/admin/dashboard')
 
@@ -72,7 +106,7 @@ describe('DashboardPage', () => {
   })
 
   it('shows an error when the summary cannot be loaded', async () => {
-    mockApi({ ...signedIn('Owner'), [SUMMARY]: () => jsonResponse(500, {}) })
+    mockApi({ ...signedIn('Owner'), [SUMMARY]: () => jsonResponse(500, {}), [SALES]: salesSummary })
 
     renderApp('/admin/dashboard')
 
