@@ -1,6 +1,6 @@
 # Medical Depot
 
-Mobile-first web app for a pharmacy and medical-equipment business: a public catalogue with inquiries for consumers, and permission-based tools (products, stock, inquiries, dashboard, reports, users, system settings, roles) for staff, the owner, investors and a superadmin.
+Mobile-first web app for a pharmacy and medical-equipment business: a public catalogue with inquiries for consumers, and permission-based tools (products, stock, inquiries, sales, dashboard, reports, users, system settings, roles) for staff, the owner, investors and a superadmin.
 
 - Design: `docs/superpowers/specs/2026-12-04-medical-depot-design.md`
 - Phase 1 plan: `docs/superpowers/plans/2026-12-04-phase1-foundation-catalog-inventory.md`
@@ -59,7 +59,7 @@ Notes:
 - **Client IPs and rate limiting.** The inquiry and login limiters are per client IP. Behind a proxy every request otherwise appears to come from the proxy, so all visitors would share one bucket. Set `ForwardedHeaders__Enabled=true` so the real address is read from `X-Forwarded-For`. This clears the trusted-proxy lists, so enable it **only** when the API is reachable exclusively through your proxy (otherwise a client could spoof its own address). Only the last address in `X-Forwarded-For` (the one your proxy added) is used.
 - **Login lockout.** An account locks after 3 wrong passwords in a row (a correct password starts the count again) and stays locked until a SuperAdmin unlocks it on **Admin > Users**. SuperAdmin accounts, which nobody else can unlock, lock for 15 minutes instead. The login limiter slows repeated guessing from one address; it cannot stop a distributed attacker, and anyone who can reach the login page can lock a known username, so use non-obvious usernames for privileged accounts.
 - **Product links.** A product's public URL slug is generated from its name only (`paracetamol-500mg`, then `paracetamol-500mg-2` for a duplicate name) and never changes, so the SKU, which is internal, never appears publicly. Image URLs must be `https`.
-- **Inquiry statuses** can be moved freely (New, Contacted, Closed, and back), so a closed inquiry can be reopened.
+- **Inquiry statuses** can be moved freely (New, Contacted, Closed, and back), so a closed inquiry can be reopened, except an inquiry with a completed sale, which stays closed until the sale is voided (see [Sales](#sales)).
 - **Inquiries by customer.** Visitors have no accounts, so the admin inbox groups inquiries into one customer when they share a phone number (compared by digits, so spaces, dashes and a `+63` prefix do not matter) or an email (case-insensitive); a chain of shared details links all of them. `GET /api/admin/inquiries/customers` returns one page of customers (most recently active first) with their whole-history counts and the inquiries matching the `status`/`search` filter; `PUT /api/admin/inquiries/status` moves several inquiries at once (up to 200). `GET /api/admin/inquiries` also takes `search` (name, phone or email). Grouping is a heuristic: someone who always uses different details appears as separate customers.
 - **After first boot** remove `Seed__OwnerPassword` and `Seed__SuperAdminPassword` from the environment: they are only used to create the first accounts. (This phase has no screen for changing a password or disabling a user.)
 - Never enable `Seed__DemoData` in production.
@@ -96,13 +96,14 @@ Notes:
 
 ## Roles & access (RBAC)
 
-Access is granted by **permissions**, and a permission is a **module**: it opens the module's screens and its API (read and write). Roles hold permissions; a user holds the permissions of all their roles. **System Config and Roles are reserved for SuperAdmin**: no other role can hold them, so the editable modules are dashboard, products, inquiries, reports and users only.
+Access is granted by **permissions**, and a permission is a **module**: it opens the module's screens and its API (read and write). Roles hold permissions; a user holds the permissions of all their roles. **System Config and Roles are reserved for SuperAdmin**: no other role can hold them, so the editable modules are dashboard, products, inquiries, sales, reports and users only.
 
 | Permission | Module | Covers |
 |---|---|---|
 | `dashboard` | Dashboard | `/admin/dashboard`, `GET /api/admin/dashboard/summary` |
 | `products` | Products | Products, categories and stock movements (`/api/admin/products`, `/api/admin/categories`, stock movements) |
-| `inquiries` | Inquiries | `/api/admin/inquiries` |
+| `inquiries` | Inquiries | `/api/admin/inquiries`, including the Mark-as-sold routes (`sale-draft`, `sale`) |
+| `sales` | Sales | No page of its own: `POST /api/admin/sales/{id}/void`, `GET /api/admin/sales/summary` and the dashboard's Revenue, Profit and Sales cards |
 | `reports` | Reports | `/admin/reports`, `GET /api/admin/reports/*` |
 | `users` | Users | `/api/admin/users` |
 | `system_config` | System Config | `/api/admin/settings` |
@@ -110,12 +111,12 @@ Access is granted by **permissions**, and a permission is a **module**: it opens
 
 **Default grants** (what the migration installs):
 
-| Role | dashboard | products | inquiries | reports | users | system_config | roles |
-|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
-| SuperAdmin | yes | yes | yes | yes | yes | yes | yes |
-| Owner | yes | yes | yes | yes | yes | | |
-| Staff | | yes | yes | | | | |
-| Investor | yes | | | yes | | | |
+| Role | dashboard | products | inquiries | sales | reports | users | system_config | roles |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| SuperAdmin | yes | yes | yes | yes | yes | yes | yes | yes |
+| Owner | yes | yes | yes | yes | yes | yes | | |
+| Staff | | yes | yes | | | | | |
+| Investor | yes | | | | yes | | | |
 
 - **SuperAdmin is computed and locked.** It is granted every registered permission in code and has no stored rows, so a permission added in a future release reaches it automatically and nobody can lock the superadmin out. It cannot be edited on the Roles page or through `PUT /api/admin/roles`.
 - **The Roles page** (`/admin/roles`, needs `roles`, so only the superadmin) shows the roles in a list on the left (name, user count, "K of M modules" and a dot for unsaved changes) and the selected role on the right: a header with its name and user count, then a checklist with one row per module (checkbox, label and description). The System Config and Roles rows carry a "SuperAdmin only" pill and are disabled and unticked for every other role. Both cards have a maximum height and scroll inside themselves when there are many roles or modules, so the page does not grow; on a narrow screen (720 px or less) the list stacks above the detail. Selecting another role never loses edits: tick modules on as many roles as you like, then use the **one Save** for all of them (only changed roles are sent, atomically; **Discard** drops every edit). A role can be emptied: it then has no access and its users see "Your role has no access to any module yet."
@@ -141,7 +142,7 @@ Anyone with the **Users** module (the Owner by default) can, from **Admin > User
 
 ## Reports
 
-Owner, Investor and SuperAdmin hold the **Reports** module by default (Staff does not); the Roles page can change that. Everything is read-only and computed from the existing inquiries, products and stock, so there are no new tables. An inquiry is interest, not a sale: every figure is **demand, not revenue**.
+Owner, Investor and SuperAdmin hold the **Reports** module by default (Staff does not); the Roles page can change that. Everything is read-only and computed from the existing inquiries, products and stock, so there are no new tables. An inquiry is interest, not a sale: every figure is **demand, not revenue** (revenue and profit come from recorded sales, see [Sales](#sales)).
 
 A period selector at the top (the day ranges in the `report_range_days` setting, plus All time) applies to the first three reports. Dates and weeks (Monday start) are **Philippine time (UTC+08:00)**.
 
@@ -158,8 +159,40 @@ The API takes any `range` from `1` to `3650` days or `all` (not only the configu
 
 **Upgrading:** one migration (`AddReportsPermission`) gives Owner and Investor the new permission, once; the `report_range_days` setting is created at startup. Run the API as usual (migrations apply on startup in development), or `dotnet ef database update` for another database.
 
+## Sales
+
+Staff record that an inquiry turned into a sale that was **paid for outside the app** (there is no payment gateway and no receipt handling in this version). Recording a sale lowers the stock, closes the inquiry and feeds the dashboard's Revenue and Profit; a mistaken sale is voided, which puts the stock back. An inquiry is interest; a sale is a separate, deliberate record made from it. There are no walk-in sales: every sale comes from an inquiry.
+
+- **Mark as sold.** Every inquiry without a completed sale has a **Mark as sold** action on the Inquiries page, whatever its status (a closed inquiry whose customer pays later can still be recorded). The dialog lists the inquiry's lines with the quantity and the product's current price filled in. Edit them: quantity `0` drops a line (the customer did not buy it) and at least one line must remain; a lower unit price is the discount; a quantity above the stock on hand shows a warning. **Record sale** then writes, in one transaction, one `Sold` stock movement per line (note `Sale of inquiry` plus the first 8 characters of the inquiry id), the sale itself, and sets the inquiry to Closed. If any line lacks stock the whole sale is refused with `409` ("Not enough stock for {product}. On hand: {n}.") and nothing is written. The row then shows a **Sold** badge with the lines, the total, who sold it and when, and no Close, Reopen or Mark as sold actions.
+- **Prices are frozen.** Each sale line keeps the unit price entered and the product's unit cost at the moment of sale, so later price edits never rewrite history. Cost is never sent to or shown on the Inquiries page: cost and profit appear only in the sales summary, which needs the Sales module.
+- **Void.** **Void sale** (on the sold row) asks for a reason (required, up to 500 characters). One `Returned` stock movement per line puts the stock back (note `Void of sale of inquiry` plus the 8 characters), the sale becomes Voided and drops out of every total, and the record stays. The inquiry stays **Closed**; it can then be reopened or sold again. Voiding twice is a `409`.
+- **Reopen is refused while a completed sale exists**: `PUT /api/admin/inquiries/{id}/status` and the bulk `PUT /api/admin/inquiries/status` answer `409` ("Void the sale before reopening this inquiry."; for several, "N of the selected inquiries are sold. Void their sales before reopening." and nothing in the batch changes). Closing an inquiry without a sale still means "closed, not sold".
+
+| Action | Needs the module |
+|---|---|
+| Mark as sold (the dialog and recording the sale) | `inquiries` |
+| Void a sale | `sales` |
+| Revenue, Profit and Sales cards on the dashboard | `sales` (and `dashboard`, the page they sit on) |
+
+By default **Owner and SuperAdmin** hold the Sales module; Staff and Investor do not, and the Roles page can grant it to any role (it is not SuperAdmin-only). So Staff can record sales without ever seeing a cost price, a **Void sale** button or the sales cards. Sales has no page of its own, so it adds no menu item; it appears on the Roles page as one more module (after Inquiries).
+
+**Dashboard.** Below the stock figures, a Sales section shows **Revenue**, **Profit** (with the margin as a hint) and **Sales** (the number of completed sales) for a period: **Today**, **7 days**, **This month** (the default) or **All time**. Days and months are **Philippine time (UTC+08:00)**: Today is the current Philippine day, 7 days is that day and the six before it, This month is the Philippine calendar month so far. Only completed sales count, and everything is computed from the sales when asked (nothing is stored as a running total, and there is no new System Config setting). **Inventory value (cost / retail)** keeps meaning stock on hand: a sold item leaves it and appears under Revenue, so the two never double-count.
+
+| Route | Needs | What it does |
+|---|---|---|
+| `GET /api/admin/inquiries/{id}/sale-draft` | `inquiries` | The inquiry's lines with the product's current price and stock on hand (no cost): `{ items: [{ inquiryItemId, productId, productName, quantity, unitPrice, onHand }] }`. 404 for an unknown inquiry |
+| `POST /api/admin/inquiries/{id}/sale` | `inquiries` | `{ lines: [{ inquiryItemId, quantity, unitPrice }] }` records the sale and answers `201` with it. Quantity is a whole number 0 to 999, unit price 0 to 9,999,999.99 with at most two decimals; errors are keyed `lines`, `lines[i].quantity`, `lines[i].unitPrice` and `lines[i].inquiryItemId`. `409` when the inquiry is already sold or stock is short |
+| `POST /api/admin/sales/{id}/void` | `sales` | `{ reason }` voids the sale and answers with it. 400 for a blank or over-long reason, 404 for an unknown sale, 409 when already voided |
+| `GET /api/admin/sales/summary?period=today\|7d\|month\|all` | `sales` | `{ period, from, revenue, cost, profit, margin, salesCount }` over completed sales; `period` defaults to `month` and a bad value is a 400 keyed `period`. `margin` is `profit / revenue` as a fraction rounded to 4 decimals (`0.3333` is 33.3%), `null` when revenue is 0. `from` is the start of the period as a UTC instant (Philippine midnight), `null` for `all` |
+
+`GET /api/admin/inquiries` and the customers listing also return each inquiry's completed `sale` (`{ id, status, total, soldAt, soldBy, lines[] }`, no cost) or `null`.
+
+**Concurrency.** Recording or voiding locks the affected products' rows in ascending id order (so two sales can never wait on each other) and checks stock on hand after the locks. A partial unique index allows only one **completed** sale per inquiry: a second concurrent sale of the same inquiry gets the `409`, and after a void a new sale is allowed again. Two parallel sales of the last unit leave exactly one winner.
+
+**Upgrading:** one migration (`AddSales`) creates the `Sales` and `SaleLines` tables and the partial unique index, and gives **Owner** the new `sales` permission, once (the seeder never re-adds a grant, so a role the SuperAdmin empties stays empty; SuperAdmin has every permission in code). Staff, Investor and custom roles do not get it: grant it on the Roles page. Existing databases get it from `dotnet ef database update`, or from API start-up in development (migrations apply on startup there).
+
 ## Layout
 
 Back end (Clean Architecture, `backend/src`): `MedicalDepot.Domain` (entities, registries, no dependencies) ← `MedicalDepot.Application` (use cases per feature + ports) ← `MedicalDepot.Infrastructure` (EF Core/PostgreSQL, Identity, JWT, caches, seeders, migrations) and `MedicalDepot.Api` (thin minimal-API endpoints + composition root). Tests in `backend/tests`: `Api.Tests` (integration), `Application.Tests` (unit), `Architecture.Tests` (dependency rules). See [docs/architecture/backend.md](docs/architecture/backend.md).
 
-Front end (vertical slices, `frontend/src`): `app/` (routes, providers, layouts), `features/<slice>` (auth, catalog, inquiry-cart, inquiries, products, dashboard, reports, users, settings, roles), `shared/` (api client, components, lib, test helpers, styles). See [docs/architecture/frontend.md](docs/architecture/frontend.md).
+Front end (vertical slices, `frontend/src`): `app/` (routes, providers, layouts), `features/<slice>` (auth, catalog, inquiry-cart, inquiries, sales, products, dashboard, reports, users, settings, roles), `shared/` (api client, components, lib, test helpers, styles). See [docs/architecture/frontend.md](docs/architecture/frontend.md).

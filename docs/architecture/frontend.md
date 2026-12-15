@@ -19,9 +19,10 @@ frontend/src/
                             LoginPage, NoAccessPage, ForbiddenPage, api.ts, types.ts (Me, Role, PermissionKey...)
     catalog/                public browse: CatalogPage, ProductDetailPage, ProductCard, api, types
     inquiry-cart/           public cart + submit: InquiryCartContext, InquiryPage, api, types
-    inquiries/              staff inbox: InquiriesPage, api, types
+    inquiries/              staff inbox: InquiriesPage, InquiryRow (Mark as sold, Sold badge and sale details), api, types
+    sales/                  MarkSoldModal, SaleDetails, VoidSaleModal, SalesSummarySection (the dashboard cards), api, types
     products/               staff products: ProductsPage, ProductFormPage, StockPanel, api, types (+ categories, stock)
-    dashboard/              DashboardPage, api, types
+    dashboard/              DashboardPage (renders the sales cards), api, types
     reports/                ReportsPage, RangeSelector, one component per report (TopInquiredReport, DemandVsStockReport,
                             InquiryVolumeReport, OpenInquiriesReport), csv.ts (Export CSV), api, types
     users/                  UsersPage, api, types
@@ -59,11 +60,23 @@ Why:
 - **No hidden coupling.** A slice's `index.ts` is the contract. Anything not exported there can be refactored freely; anything
   exported is a deliberate dependency. Deep imports would turn every file into public API.
 - **No cycles.** `SLICES` is an explicit allow-list of slice-to-slice dependencies (today: `catalog` -> `inquiry-cart`;
-  `dashboard`, `reports`, `roles`, `users` -> `auth`). A new edge is a visible one-line change in review, and a cycle cannot appear
+  `reports`, `roles`, `sales`, `users` -> `auth`; `dashboard` -> `auth`, `sales`; `inquiries` -> `sales`; see the table below). A new edge is a visible one-line change in review, and a cycle cannot appear
   by accident. When two slices would need each other, move the tiny shared piece to `shared/` or give one slice its own
   structural type (the cart declares `CartProduct` instead of importing the catalog's `CatalogProduct`, which would have made
   `catalog` <-> `inquiry-cart` a cycle).
 - **`shared` stays at the bottom**, so it can be reused (and tested) without dragging features along.
+
+The allowed slice-to-slice dependencies (`SLICES` in `eslint.config.js`; a slice not listed here depends on no other slice):
+
+| Slice | May import (through `index.ts`) |
+| --- | --- |
+| `catalog` | `inquiry-cart` |
+| `dashboard` | `auth`, `sales` |
+| `inquiries` | `sales` |
+| `reports`, `roles`, `users` | `auth` |
+| `sales` | `auth` |
+
+`sales` owns everything about recording, voiding and totalling sales and exports its parts through `index.ts` (`MarkSoldModal`, `SaleDetails`, `SalesSummarySection` and the `Sale` types). It reads `useAuth().can('sales')` from `auth` to decide what to show (`SaleDetails` shows **Void sale**, `SalesSummarySection` renders nothing without the permission). The `inquiries` page renders `MarkSoldModal` and `SaleDetails` on a row, and the dashboard renders `SalesSummarySection`, so neither needs to know how sales work; `sales` imports neither of them, so there is no cycle. Sales is a module without a page of its own: it has the `sales` key in `PermissionKey` (and a row on the Roles page) but no entry in `modulePaths`, so it adds no menu item and no route.
 
 Imports use the alias `@/` = `src/` (`tsconfig.app.json` `paths` + `vite.config.ts` `resolve.alias`; Vitest reads the Vite
 config). Inside one slice use relative imports (`./api`); everything else uses `@/`.

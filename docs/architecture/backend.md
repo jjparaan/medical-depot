@@ -37,6 +37,7 @@ Plain C# with no package or project references.
 - `Catalog/`: `Category`, `Product`, `ProductType`
 - `Inventory/`: `StockMovement`, `StockReason` (the stock ledger; stock on hand is the sum of the movements)
 - `Inquiries/`: `Inquiry`, `InquiryItem`, `InquiryStatus`
+- `Sales/`: `Sale`, `SaleLine`, `SaleStatus` (a sale recorded from an inquiry; the lines freeze unit price and unit cost)
 - `Settings/`: `SystemSetting`, and `SettingDefinitions` (the built-in settings registry: name, default, type, range, remarks, plus `SettingDefinition.TryNormalize`, which checks a value against its definition; `SettingKind` is `Integer`, `Decimal` or `IntegerList`, the last a comma-separated list of whole numbers such as `report_range_days`, normalised to sorted, distinct values)
 - `Auth/`: `Roles` (`BuiltIn`, the four built-in role names, and `IsBuiltIn`), `Permissions` (the module registry: key, label, description, `SuperAdminOnly`), `RolePermission` (one stored grant)
 - `Common/`: `Slugger`
@@ -53,8 +54,9 @@ sees `IResult`, `HttpContext` or any other ASP.NET Core type.
 | --- | --- |
 | `Auth/` | `Login`, `GetMe` |
 | `Catalog/` | public: `ListPublicCategories`, `ListPublicProducts`, `GetPublicProduct`; admin: `ListCategories`, `CreateCategory`, `ListProducts`, `GetProduct`, `CreateProduct`, `UpdateProduct` (shared rules in `ProductRules`) |
-| `Inventory/` | `ListStockMovements`, `RecordStockMovement` |
-| `Inquiries/` | `SubmitInquiry`, `ListInquiries`, `UpdateInquiryStatus` |
+| `Inventory/` | `ListStockMovements`, `RecordStockMovement` (shared ledger rules in `StockLedger`) |
+| `Inquiries/` | `SubmitInquiry`, `ListInquiries`, `ListInquiryCustomers`, `UpdateInquiryStatus`, `UpdateInquiriesStatus` |
+| `Sales/` | `GetSaleDraft`, `RecordSale`, `VoidSale`, `GetSalesSummary` (helpers: `SalesPeriodRules`, the dashboard periods, and `SaleNotes`, the ledger notes) |
 | `Dashboard/` | `GetDashboardSummary` |
 | `Users/` | `ListUsers`, `CreateUser`, `UpdateUser`, `ResetUserPassword`, `UnlockUser`, `GetAssignableRoles` (shared rules in `UserPolicy`) |
 | `Settings/` | `ListSettings`, `CreateSetting`, `UpdateSettings` (shared rules in `SettingRules`) |
@@ -74,6 +76,17 @@ The `Reports/` use cases are read-only: they read inquiries, products and the st
 aggregate in memory, like `GetDashboardSummary`, so they add no tables. Every date is a Philippine date (`PhilippineTime`).
 The API accepts any `range` from 1 to 3650 days or `all` (`ReportRange`), not only the values in the `report_range_days`
 setting, so editing that setting never breaks a page that is already open.
+
+The `Sales/` use cases record, void and total sales. They add two tables (`Sales`, `SaleLines`) and no stored totals:
+
+- **Domain.** `Sale` (`InquiryId`, `Status`, `SoldAt`, `SoldBy`, `VoidedAt?`, `VoidedBy?`, `VoidReason?`, its `Lines`), `SaleLine` (`ProductId`, `ProductName`, `Quantity`, `UnitPrice`, `UnitCost`) and `SaleStatus` (`Completed`, `Voided`, stored as a string like the other enums). A line freezes the name, unit price and unit cost at the moment of sale, so later product edits never rewrite history. `Inquiry` gains a `Sales` collection; the inquiry's status is not changed to anything new: a sold inquiry is a `Closed` inquiry that has a completed sale.
+- **One completed sale per inquiry.** `Sales` has a **partial unique index** on `InquiryId` where `Status = 'Completed'`. A voided sale stays on record, so the same inquiry can be sold again; two concurrent sales of one inquiry cannot both commit (the loser gets a unique violation, which `RecordSale` recognises with `DbErrors.IsUniqueViolation` and reports as `409 This inquiry is already sold.`). The `AddSales` migration creates the tables and the index and inserts the `("Owner", "sales")` grant once.
+- **`StockLedger` is the shared ledger rule.** `Inventory/StockLedger` (internal to Application) holds what every writer of stock movements shares: the sign rule for a reason (`SignError`: Received and Returned positive, Sold, Damaged and Expired negative), `OnHandAsync` (stock is the sum of the movements) and `Entry` (builds a movement). `RecordStockMovement`, `RecordSale` and `VoidSale` all use it, so a sale writes exactly the movements a manual `Sold` movement would.
+- **Lock order.** `RecordSale` and `VoidSale` open a transaction and lock every product row with `LockProductAsync` **in ascending id order** before reading anything, so two sales (or a sale and a manual movement) that share products can never wait on each other in a cycle. Only after the locks does `RecordSale` re-check "already sold" and the stock on hand (a shortage is `409 Not enough stock for {product}. On hand: {n}.` and the transaction rolls back, leaving no movement, no sale and the inquiry unchanged), and `VoidSale` re-read the sale (so a concurrent void already committed is seen as `409 This sale is already voided.`). Lines for the same product are summed before the stock check.
+- **What a sale writes.** In one transaction: one `Sold` movement per line (note `Sale of inquiry {first 8 characters of the id}`), the `Sale` with its frozen lines, and the inquiry set to `Closed`. `VoidSale` writes one `Returned` movement per line (note `Void of sale of inquiry …`), then sets `Voided`, `VoidedAt`, `VoidedBy` and `VoidReason` (1 to 500 characters after trimming). The notes come from `SaleNotes`, so a movement can be traced to its inquiry.
+- **Inquiry rules.** `InquiryDto` carries `Sale` (`SaleDto`: no cost anywhere) for the completed sale only, loaded by `InquiryQueries.WithItemsAndSale`. `UpdateInquiryStatus` and `UpdateInquiriesStatus` refuse a move to New or Contacted (Reopen) with `409` while a completed sale exists; the bulk use case refuses the whole batch and changes nothing.
+- **The summary is everything computed.** `GetSalesSummary` reads the completed sales in the period and sums `Quantity * UnitPrice` (revenue) and `Quantity * UnitCost` (cost) in the database; `profit = revenue - cost` and `margin = profit / revenue` as a fraction rounded to 4 decimals (`null` when revenue is 0). Nothing is stored as a running total, so a void changes every figure at once. `SalesPeriodRules` maps `today`, `7d`, `month` (the default) and `all` to the start of the period: Philippine midnight (via `PhilippineTime`) returned as a UTC instant (`from`), because Npgsql only writes UTC instants. The existing dashboard summary is untouched; "Inventory value" there stays stock on hand.
+- **Access.** The `sales` permission is registered after `inquiries` in `Permissions.All` (the menu and Roles order). `SalesEndpoints` maps `/api/admin/sales` (`GET summary`, `POST {id}/void`) in a group that requires `sales`; the sale-draft and record-sale routes sit in `InquiryEndpoints`, under `inquiries`, so staff can record sales without the Sales module.
 
 `Common/` holds what every use case shares:
 
@@ -131,7 +144,8 @@ read from the token by the API) when they need to know who is calling.
 - `Endpoints/<Feature>Endpoints.cs`: thin. Each handler binds the request, calls one use case and maps the `Result` to an
   HTTP response. Route, verb, status codes and JSON are exactly what they were before the refactor. `ReportEndpoints`
   maps `/api/admin/reports/*` (`options`, `top-inquired`, `demand-vs-stock`, `inquiry-volume`, `open-inquiries`) in a group
-  that requires the `reports` permission.
+  that requires the `reports` permission, and `SalesEndpoints` maps `/api/admin/sales/*` (`summary`, `{id}/void`) in a group that
+  requires `sales`.
 - `Common/`: API-only helpers: `ResultHttp` (the single `Result` to `IResult` mapping: 400 validation problem, 404, 409 and
   401 problems; `ToOk`, `ToCreated`), `ClaimsPrincipalExtensions.ToCurrentUser`, `PermissionAuthorization` (one policy per
   permission, decided live by `PermissionHandler` through `IPermissionStore`; `RequirePermission`),
