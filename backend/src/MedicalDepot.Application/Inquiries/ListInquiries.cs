@@ -24,7 +24,7 @@ public sealed class ListInquiries(IAppDbContext db, ITextSearch search)
         var rows = await query
             .OrderByDescending(i => i.CreatedAt).ThenByDescending(i => i.Id)
             .Skip((page - 1) * pageSize).Take(pageSize)
-            .Include(i => i.Items)
+            .WithItemsAndSale()
             .ToListAsync();
         return new PagedResult<InquiryDto>(rows.Select(InquiryDto.From).ToList(), total, page, pageSize);
     }

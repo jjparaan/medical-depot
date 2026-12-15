@@ -1,6 +1,7 @@
 using MedicalDepot.Application.Abstractions;
 using MedicalDepot.Application.Common;
 using MedicalDepot.Domain.Inquiries;
+using MedicalDepot.Domain.Sales;
 using Microsoft.EntityFrameworkCore;
 
 namespace MedicalDepot.Application.Inquiries;
@@ -15,8 +16,11 @@ public sealed class UpdateInquiryStatus(IAppDbContext db)
         if (!Enum.IsDefined(request.Status))
             return new ValidationErrors().Add("status", "Status is invalid.");
 
-        var inquiry = await db.Inquiries.Include(i => i.Items).FirstOrDefaultAsync(i => i.Id == id);
+        var inquiry = await db.Inquiries.WithItemsAndSale().FirstOrDefaultAsync(i => i.Id == id);
         if (inquiry is null) return Result<InquiryDto>.NotFound();
+
+        if (request.Status != InquiryStatus.Closed && inquiry.Sales.Any(s => s.Status == SaleStatus.Completed))
+            return Result<InquiryDto>.Conflict("Void the sale before reopening this inquiry.");
 
         inquiry.Status = request.Status;
         await db.SaveChangesAsync();

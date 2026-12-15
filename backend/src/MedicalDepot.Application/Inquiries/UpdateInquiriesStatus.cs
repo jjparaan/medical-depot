@@ -1,6 +1,7 @@
 using MedicalDepot.Application.Abstractions;
 using MedicalDepot.Application.Common;
 using MedicalDepot.Domain.Inquiries;
+using MedicalDepot.Domain.Sales;
 using Microsoft.EntityFrameworkCore;
 
 namespace MedicalDepot.Application.Inquiries;
@@ -24,6 +25,15 @@ public sealed class UpdateInquiriesStatus(IAppDbContext db)
         if (errors.Any) return errors;
 
         var inquiries = await db.Inquiries.Where(i => ids.Contains(i.Id)).ToListAsync();
+        if (request.Status != InquiryStatus.Closed)
+        {
+            var sold = await db.Sales
+                .Where(s => ids.Contains(s.InquiryId) && s.Status == SaleStatus.Completed)
+                .Select(s => s.InquiryId).Distinct().CountAsync();
+            if (sold > 0)
+                return Result<UpdateInquiriesStatusResult>.Conflict($"{sold} of the selected inquiries are sold. Void their sales before reopening.");
+        }
+
         foreach (var inquiry in inquiries) inquiry.Status = request.Status;
         await db.SaveChangesAsync();
         return new UpdateInquiriesStatusResult(inquiries.Count);

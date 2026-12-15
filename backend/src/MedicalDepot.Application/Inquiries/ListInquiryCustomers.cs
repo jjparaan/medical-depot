@@ -48,7 +48,7 @@ public sealed class ListInquiryCustomers(IAppDbContext db, ITextSearch search)
 
         var pageGroups = groups.Skip((page - 1) * pageSize).Take(pageSize).ToList();
         var pageIds = pageGroups.SelectMany(g => g.Rows).Where(r => matchingIds.Contains(r.Id)).Select(r => r.Id).ToList();
-        var loaded = (await db.Inquiries.AsNoTracking().Include(i => i.Items)
+        var loaded = (await db.Inquiries.AsNoTracking().WithItemsAndSale()
                 .Where(i => pageIds.Contains(i.Id)).ToListAsync())
             .ToDictionary(i => i.Id);
 
