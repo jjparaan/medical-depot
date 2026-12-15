@@ -286,7 +286,7 @@ Open **Test Glucometer** (stock starts at 0). Use the Stock panel.
 
 ### 2.8b Sales (Owner, Staff, Investor) — S12
 
-A sale records that an inquiry was paid for **outside the app**. It lowers stock, closes the inquiry, and feeds Revenue and Profit on the Dashboard. Mark as sold needs the **Inquiries** module; **Void sale** and the dashboard cards need the **Sales** module (default: Owner and SuperAdmin). Money is in ₱. (Numbered 2.8b so the existing section numbers stay stable; case ids are SL1 to SL19 because S1 to S12 already name the scenarios in section 1.)
+A sale records that an inquiry was paid for **outside the app**. It lowers stock, closes the inquiry, and feeds Revenue and Profit on the Dashboard. Mark as sold needs the **Inquiries** module; **Void sale** needs the **Sales** module and, because the button is on the Inquiries page, the Inquiries module too; the dashboard cards need the **Sales** and **Dashboard** modules (Sales default: Owner and SuperAdmin). Money is in ₱. (Numbered 2.8b so the existing section numbers stay stable; case ids are SL1 to SL19 because S1 to S12 already name the scenarios in section 1.)
 
 **Setup.** Start from the fresh database with the demo data (run section 2.8 afterwards if you want, but note the dashboard values before SL1). Sign in as **Owner**. In the shop (signed out) send five inquiries, one product list each, so you have rows to sell:
 

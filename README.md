@@ -171,10 +171,10 @@ Staff record that an inquiry turned into a sale that was **paid for outside the 
 | Action | Needs the module |
 |---|---|
 | Mark as sold (the dialog and recording the sale) | `inquiries` |
-| Void a sale | `sales` |
+| Void a sale | `sales` for the API; the **Void sale** button sits on the Inquiries page, so using it also needs `inquiries` |
 | Revenue, Profit and Sales cards on the dashboard | `sales` (and `dashboard`, the page they sit on) |
 
-By default **Owner and SuperAdmin** hold the Sales module; Staff and Investor do not, and the Roles page can grant it to any role (it is not SuperAdmin-only). So Staff can record sales without ever seeing a cost price, a **Void sale** button or the sales cards. Sales has no page of its own, so it adds no menu item; it appears on the Roles page as one more module (after Inquiries).
+By default **Owner and SuperAdmin** hold the Sales module; Staff and Investor do not, and the Roles page can grant it to any role (it is not SuperAdmin-only). So Staff can record sales without ever seeing a cost price, a **Void sale** button or the sales cards. Sales has no page of its own, so it adds no menu item; it appears on the Roles page as one more module (after Inquiries). (A role holding only Sales has no screen of its own: the Sales cards need the Dashboard module and the Void button needs the Inquiries module, so the grant adds nothing visible without them.)
 
 **Dashboard.** Below the stock figures, a Sales section shows **Revenue**, **Profit** (with the margin as a hint) and **Sales** (the number of completed sales) for a period: **Today**, **7 days**, **This month** (the default) or **All time**. Days and months are **Philippine time (UTC+08:00)**: Today is the current Philippine day, 7 days is that day and the six before it, This month is the Philippine calendar month so far. Only completed sales count, and everything is computed from the sales when asked (nothing is stored as a running total, and there is no new System Config setting). **Inventory value (cost / retail)** keeps meaning stock on hand: a sold item leaves it and appears under Revenue, so the two never double-count.
 
@@ -187,7 +187,7 @@ By default **Owner and SuperAdmin** hold the Sales module; Staff and Investor do
 
 `GET /api/admin/inquiries` and the customers listing also return each inquiry's completed `sale` (`{ id, status, total, soldAt, soldBy, lines[] }`, no cost) or `null`.
 
-**Concurrency.** Recording or voiding locks the affected products' rows in ascending id order (so two sales can never wait on each other) and checks stock on hand after the locks. A partial unique index allows only one **completed** sale per inquiry: a second concurrent sale of the same inquiry gets the `409`, and after a void a new sale is allowed again. Two parallel sales of the last unit leave exactly one winner.
+**Concurrency.** Sales are serialised per product: recording or voiding locks the affected products' rows (`FOR NO KEY UPDATE`, so a customer's inquiry that merely references the products is never blocked or deadlocked) in a fixed order, and checks stock on hand after the locks. The lock order everywhere is the inquiry row(s) first, then the product rows in ascending id order, so two sales cannot deadlock; the inquiry row lock also stops a status change (such as a reopen) from racing a sale and leaving a sold inquiry open. A partial unique index allows only one **completed** sale per inquiry: a second concurrent sale of the same inquiry gets the `409`, and after a void a new sale is allowed again. Two parallel sales of the last unit leave exactly one winner.
 
 **Upgrading:** one migration (`AddSales`) creates the `Sales` and `SaleLines` tables and the partial unique index, and gives **Owner** the new `sales` permission, once (the seeder never re-adds a grant, so a role the SuperAdmin empties stays empty; SuperAdmin has every permission in code). Staff, Investor and custom roles do not get it: grant it on the Roles page. Existing databases get it from `dotnet ef database update`, or from API start-up in development (migrations apply on startup there).
 
