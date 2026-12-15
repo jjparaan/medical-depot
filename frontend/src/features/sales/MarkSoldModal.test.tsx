@@ -1,0 +1,212 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it, vi } from 'vitest'
+import { signedIn } from '@/shared/test/auth'
+import { sale, saleDraft } from '@/shared/test/fixtures'
+import { jsonResponse, mockApi } from '@/shared/test/mockApi'
+import type { MockRequest } from '@/shared/test/mockApi'
+import { renderRoute } from '@/shared/test/render'
+import { MarkSoldModal } from './MarkSoldModal'
+
+const DRAFT = 'GET /api/admin/inquiries/i1/sale-draft'
+const RECORD = 'POST /api/admin/inquiries/i1/sale'
+
+type User = ReturnType<typeof userEvent.setup>
+
+function setup(post: (request: MockRequest) => unknown = () => sale()) {
+  const onClose = vi.fn()
+  const api = mockApi({ ...signedIn('Staff'), [DRAFT]: () => saleDraft(), [RECORD]: post })
+  renderRoute(<MarkSoldModal inquiryId="i1" customerName="Maria Santos" onClose={onClose} />)
+  return { onClose, api }
+}
+
+const row = (product: string) => screen.getByRole('group', { name: product })
+const quantity = (product: string) => screen.getByLabelText(`Quantity for ${product}`)
+const price = (product: string) => screen.getByLabelText(`Unit price for ${product}`)
+const recordButton = () => screen.getByRole('button', { name: 'Record sale' })
+
+async function open() {
+  await screen.findByRole('group', { name: 'Digital BP Monitor' })
+}
+
+async function enter(user: User, input: HTMLElement, text: string) {
+  await user.clear(input)
+  if (text) await user.type(input, text)
+}
+
+describe('MarkSoldModal', () => {
+  it('prefills each row with the asked quantity and the current price and shows the totals, never a cost', async () => {
+    setup()
+    await open()
+
+    expect(screen.getByRole('dialog', { name: 'Mark as sold: Maria Santos' })).toBeInTheDocument()
+    expect(quantity('Digital BP Monitor')).toHaveValue('1')
+    expect(price('Digital BP Monitor')).toHaveValue('1200.00')
+    expect(quantity('Amoxicillin 500mg')).toHaveValue('2')
+    expect(price('Amoxicillin 500mg')).toHaveValue('12.50')
+    expect(within(row('Digital BP Monitor')).getByText('₱1,200.00')).toBeInTheDocument()
+    expect(within(row('Amoxicillin 500mg')).getByText('₱25.00')).toBeInTheDocument()
+    expect(screen.getByText('Total ₱1,225.00')).toBeInTheDocument()
+    expect(screen.queryByText(/cost/i)).not.toBeInTheDocument()
+  })
+
+  it('updates a row total and the overall total when a quantity and a price change', async () => {
+    const user = userEvent.setup()
+    setup()
+    await open()
+
+    await enter(user, quantity('Digital BP Monitor'), '2')
+    await enter(user, price('Amoxicillin 500mg'), '10')
+
+    expect(within(row('Digital BP Monitor')).getByText('₱2,400.00')).toBeInTheDocument()
+    expect(within(row('Amoxicillin 500mg')).getByText('₱20.00')).toBeInTheDocument()
+    expect(screen.getByText('Total ₱2,420.00')).toBeInTheDocument()
+  })
+
+  it('warns per row when the quantity is above the stock on hand, without blocking the sale', async () => {
+    const user = userEvent.setup()
+    setup()
+    await open()
+
+    // The draft asks for 2 of a product with 1 on hand.
+    expect(within(row('Amoxicillin 500mg')).getByText('Only 1 on hand.')).toBeInTheDocument()
+    expect(within(row('Digital BP Monitor')).queryByText(/on hand/)).not.toBeInTheDocument()
+    expect(recordButton()).toBeEnabled()
+
+    await enter(user, quantity('Digital BP Monitor'), '6')
+    expect(within(row('Digital BP Monitor')).getByText('Only 5 on hand.')).toBeInTheDocument()
+    expect(recordButton()).toBeEnabled()
+
+    await enter(user, quantity('Digital BP Monitor'), '5')
+    expect(within(row('Digital BP Monitor')).queryByText(/on hand/)).not.toBeInTheDocument()
+  })
+
+  it('disables Record sale when every quantity is 0', async () => {
+    const user = userEvent.setup()
+    setup()
+    await open()
+
+    await enter(user, quantity('Digital BP Monitor'), '0')
+    expect(recordButton()).toBeEnabled()
+    await enter(user, quantity('Amoxicillin 500mg'), '0')
+
+    expect(recordButton()).toBeDisabled()
+    expect(screen.getByText('Total ₱0.00')).toBeInTheDocument()
+  })
+
+  it.each([
+    ['a negative quantity', 'quantity', '-1', 'Enter a whole number from 0 to 999.'],
+    ['a decimal quantity', 'quantity', '1.5', 'Enter a whole number from 0 to 999.'],
+    ['a quantity above the limit', 'quantity', '1000', 'Enter a whole number from 0 to 999.'],
+    ['a negative price', 'price', '-5', 'Enter a price of 0 or more with at most 2 decimals.'],
+    ['a three-decimal price', 'price', '1.234', 'Enter a price of 0 or more with at most 2 decimals.'],
+  ])('shows an inline message and disables Record sale for %s', async (_name, which, text, message) => {
+    const user = userEvent.setup()
+    setup()
+    await open()
+
+    const input = which === 'quantity' ? quantity('Digital BP Monitor') : price('Digital BP Monitor')
+    await enter(user, input, text)
+
+    expect(within(row('Digital BP Monitor')).getByText(message)).toBeInTheDocument()
+    expect(input).toHaveAttribute('aria-invalid', 'true')
+    expect(recordButton()).toBeDisabled()
+
+    await enter(user, input, which === 'quantity' ? '1' : '10')
+    expect(within(row('Digital BP Monitor')).queryByText(message)).not.toBeInTheDocument()
+    expect(recordButton()).toBeEnabled()
+  })
+
+  it('posts every row, zero quantities included, as numbers, then closes', async () => {
+    const user = userEvent.setup()
+    const { onClose, api } = setup()
+    await open()
+
+    await enter(user, quantity('Amoxicillin 500mg'), '0')
+    await enter(user, price('Digital BP Monitor'), '1150.5')
+    await user.click(recordButton())
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+    const posts = api.callsTo(RECORD)
+    expect(posts).toHaveLength(1)
+    expect(posts[0].body).toEqual({
+      lines: [
+        { inquiryItemId: 'ii1', quantity: 1, unitPrice: 1150.5 },
+        { inquiryItemId: 'ii2', quantity: 0, unitPrice: 12.5 },
+      ],
+    })
+  })
+
+  it('shows 400 field errors on their own rows', async () => {
+    const user = userEvent.setup()
+    const { onClose } = setup(() =>
+      jsonResponse(400, {
+        title: 'Validation failed',
+        errors: { 'lines[1].quantity': ['Quantity cannot be negative.'], 'lines[0].unitPrice': ['Price is too high.'] },
+      }),
+    )
+    await open()
+
+    await user.click(recordButton())
+
+    expect(await within(row('Amoxicillin 500mg')).findByText('Quantity cannot be negative.')).toBeInTheDocument()
+    expect(within(row('Digital BP Monitor')).getByText('Price is too high.')).toBeInTheDocument()
+    expect(within(row('Digital BP Monitor')).queryByText('Quantity cannot be negative.')).not.toBeInTheDocument()
+    expect(quantity('Amoxicillin 500mg')).toHaveAttribute('aria-invalid', 'true')
+    expect(price('Digital BP Monitor')).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('shows a 400 on the lines as a form-level alert', async () => {
+    const user = userEvent.setup()
+    setup(() => jsonResponse(400, { title: 'Validation failed', errors: { lines: ['At least one line must be sold.'] } }))
+    await open()
+
+    await user.click(recordButton())
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('At least one line must be sold.')
+  })
+
+  it('shows a 409 sentence in a form-level alert and keeps the dialog open with the inputs unchanged', async () => {
+    const user = userEvent.setup()
+    const { onClose } = setup(() => jsonResponse(409, { title: 'Not enough stock for Amoxicillin 500mg. On hand: 1.' }))
+    await open()
+
+    await enter(user, quantity('Digital BP Monitor'), '3')
+    await user.click(recordButton())
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Not enough stock for Amoxicillin 500mg. On hand: 1.')
+    expect(onClose).not.toHaveBeenCalled()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(quantity('Digital BP Monitor')).toHaveValue('3')
+    expect(quantity('Amoxicillin 500mg')).toHaveValue('2')
+    expect(price('Amoxicillin 500mg')).toHaveValue('12.50')
+    expect(recordButton()).toBeEnabled()
+  })
+
+  it('shows an alert when the draft cannot be loaded, and Cancel closes', async () => {
+    const user = userEvent.setup()
+    const onClose = vi.fn()
+    mockApi({ ...signedIn('Staff'), [DRAFT]: () => jsonResponse(500, { title: 'Boom' }) })
+    renderRoute(<MarkSoldModal inquiryId="i1" customerName="Maria Santos" onClose={onClose} />)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load the sale details.')
+    expect(screen.queryByRole('button', { name: 'Record sale' })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('closes on Escape and on Cancel', async () => {
+    const user = userEvent.setup()
+    const { onClose } = setup()
+    await open()
+
+    await user.keyboard('{Escape}')
+    expect(onClose).toHaveBeenCalledTimes(1)
+
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(onClose).toHaveBeenCalledTimes(2)
+  })
+})

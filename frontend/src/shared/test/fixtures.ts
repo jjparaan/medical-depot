@@ -1,6 +1,7 @@
 import type { AdminProduct, Category } from '@/features/products'
 import type { RolesMatrix } from '@/features/roles'
 import type { SystemSetting } from '@/features/settings'
+import type { Sale, SaleDraft } from '@/features/sales'
 import type { CatalogCategory, CatalogProduct } from '@/features/catalog'
 import type { Paged } from '@/shared/api/types'
 
@@ -104,4 +105,31 @@ export function rolesMatrix(): RolesMatrix {
 /** A custom role as the API lists it: no modules ticked unless given. */
 export function customRole(name: string, overrides: Partial<RolesMatrix['roles'][number]> = {}): RolesMatrix['roles'][number] {
   return { name, locked: false, builtIn: false, permissions: [], userCount: 0, ...overrides }
+}
+
+export function sale(overrides: Partial<Sale> = {}): Sale {
+  return {
+    id: 's1',
+    inquiryId: 'i1',
+    status: 'Completed',
+    total: 1200,
+    soldAt: '2026-03-02T09:00:00Z',
+    soldBy: 'Test Staff',
+    voidedAt: null,
+    voidedBy: null,
+    voidReason: null,
+    lines: [{ productId: 'p1', productName: 'Digital BP Monitor', quantity: 1, unitPrice: 1200, lineTotal: 1200 }],
+    ...overrides,
+  }
+}
+
+/** A draft with two lines: one in stock, one asked for more than is on hand. */
+export function saleDraft(overrides: Partial<SaleDraft> = {}): SaleDraft {
+  return {
+    items: [
+      { inquiryItemId: 'ii1', productId: 'p1', productName: 'Digital BP Monitor', quantity: 1, unitPrice: 1200, onHand: 5 },
+      { inquiryItemId: 'ii2', productId: 'p2', productName: 'Amoxicillin 500mg', quantity: 2, unitPrice: 12.5, onHand: 1 },
+    ],
+    ...overrides,
+  }
 }

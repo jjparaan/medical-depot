@@ -18,12 +18,13 @@ import tseslint from 'typescript-eslint'
 const SLICES = {
   auth: [],
   catalog: ['inquiry-cart'],
-  dashboard: ['auth'],
-  inquiries: [],
+  dashboard: ['auth', 'sales'],
+  inquiries: ['sales'],
   'inquiry-cart': [],
   products: [],
   reports: ['auth'],
   roles: ['auth'],
+  sales: ['auth'],
   settings: [],
   users: ['auth'],
 }
