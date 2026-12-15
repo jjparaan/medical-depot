@@ -70,6 +70,31 @@ public class SaleInquiryRulesTests(ApiFactory factory) : IClassFixture<ApiFactor
         Assert.Equal(HttpStatusCode.OK, closed.StatusCode);
     }
 
+    // Fires a sale and a reopen of the same inquiry together. The requests may not overlap on every run (then it passes
+    // trivially); when they do overlap, the inquiry row lock must keep a completed sale from ever sitting on an open inquiry.
+    [Fact]
+    public async Task A_sale_racing_a_reopen_never_leaves_a_sold_inquiry_open()
+    {
+        var staff = await factory.ClientAsync(Roles.Staff);
+
+        for (var round = 0; round < 5; round++)
+        {
+            var (inquiryId, lines) = await SalesSupport.ArrangeAsync(factory, new SaleLineSpec(Asked: 1, Stock: 5));
+
+            var responses = await Task.WhenAll(
+                staff.PostJsonAsync(SaleUrl(inquiryId), new RecordSaleRequest([new SaleLineRequest(lines[0].ItemId, 1, 6.00m)])),
+                staff.PutJsonAsync(StatusUrl(inquiryId), new UpdateInquiryStatusRequest(InquiryStatus.New)));
+
+            Assert.Equal(HttpStatusCode.Created, responses[0].StatusCode);
+            Assert.Contains(responses[1].StatusCode, new[] { HttpStatusCode.OK, HttpStatusCode.Conflict });
+
+            var sold = await factory.WithDbAsync(db =>
+                db.Sales.AnyAsync(s => s.InquiryId == inquiryId && s.Status == SaleStatus.Completed));
+            Assert.True(sold);
+            Assert.Equal(InquiryStatus.Closed, await InquiryStatusAsync(inquiryId));
+        }
+    }
+
     [Fact]
     public async Task Bulk_refuses_the_whole_batch_when_any_inquiry_is_sold()
     {

@@ -48,7 +48,9 @@ public sealed class RecordSale(IAppDbContext db, TimeProvider clock)
 
         await using var transaction = await db.BeginTransactionAsync();
 
-        // Lock every product first, in a fixed order so two sales can never wait on each other.
+        // Lock order everywhere: the inquiry row first (so a status change cannot interleave with the sale), then every
+        // product in ascending id order (so two sales can never wait on each other).
+        await db.LockInquiryAsync(inquiryId);
         var productIds = chosen.Select(c => c.Item.ProductId).Distinct().Order().ToList();
         foreach (var productId in productIds) await db.LockProductAsync(productId);
 
@@ -80,7 +82,10 @@ public sealed class RecordSale(IAppDbContext db, TimeProvider clock)
             db.StockMovements.Add(StockLedger.Entry(item.ProductId, -quantity, StockReason.Sold, SaleNotes.Sold(inquiry.Id), by, now));
         }
         db.Sales.Add(sale);
+        // The inquiry was read before the lock; a status change that committed in between must not leave it open, so the
+        // UPDATE is always written even when the tracked value already says Closed.
         inquiry.Status = InquiryStatus.Closed;
+        db.Entry(inquiry).Property(i => i.Status).IsModified = true;
 
         try { await db.SaveChangesAsync(); }
         catch (DbUpdateException ex) when (DbErrors.IsUniqueViolation(ex)) { return Result<SaleDto>.Conflict(AlreadySold); }

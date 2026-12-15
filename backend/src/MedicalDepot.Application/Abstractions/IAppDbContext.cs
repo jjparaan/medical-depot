@@ -35,8 +35,16 @@ public interface IAppDbContext
     Task<IDbContextTransaction> BeginTransactionAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Inside a transaction, takes a row lock on the product (held until commit or rollback) so concurrent stock movements
-    /// for the same product are serialised.
+    /// Inside a transaction, takes a row lock on the product (held until commit or rollback) so concurrent stock movements,
+    /// sales, voids and product updates for the same product are serialised. It is a "no key update" lock: it does not
+    /// block the key-share locks that foreign-key checks take, so inserts that merely reference the product never deadlock
+    /// with it. Lock order everywhere: inquiry rows first, then product rows in ascending id order.
     /// </summary>
     Task LockProductAsync(Guid productId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Inside a transaction, takes a row lock on the inquiry (held until commit or rollback) so a sale and a status change
+    /// of the same inquiry are serialised. Take inquiry locks before any product lock (several inquiries in ascending id order).
+    /// </summary>
+    Task LockInquiryAsync(Guid inquiryId, CancellationToken cancellationToken = default);
 }

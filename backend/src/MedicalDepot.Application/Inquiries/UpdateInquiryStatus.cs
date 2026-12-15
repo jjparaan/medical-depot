@@ -16,6 +16,11 @@ public sealed class UpdateInquiryStatus(IAppDbContext db)
         if (!Enum.IsDefined(request.Status))
             return new ValidationErrors().Add("status", "Status is invalid.");
 
+        // Lock the row first (lock order: inquiry rows, then product rows), then read: a sale of this inquiry is either
+        // committed and seen below, or waits for this change to commit and closes the inquiry afterwards.
+        await using var transaction = await db.BeginTransactionAsync();
+        await db.LockInquiryAsync(id);
+
         var inquiry = await db.Inquiries.WithItemsAndSale().FirstOrDefaultAsync(i => i.Id == id);
         if (inquiry is null) return Result<InquiryDto>.NotFound();
 
@@ -24,6 +29,7 @@ public sealed class UpdateInquiryStatus(IAppDbContext db)
 
         inquiry.Status = request.Status;
         await db.SaveChangesAsync();
+        await transaction.CommitAsync();
         return InquiryDto.From(inquiry);
     }
 }

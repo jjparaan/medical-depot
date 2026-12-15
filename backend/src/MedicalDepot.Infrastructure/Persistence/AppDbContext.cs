@@ -30,9 +30,15 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public Task<IDbContextTransaction> BeginTransactionAsync(CancellationToken cancellationToken = default) =>
         Database.BeginTransactionAsync(cancellationToken);
 
-    // PostgreSQL row lock, held until the surrounding transaction ends.
+    // PostgreSQL row locks, held until the surrounding transaction ends. FOR NO KEY UPDATE (not FOR UPDATE) still excludes
+    // other lockers and updaters of the row, but does not conflict with the FOR KEY SHARE lock a foreign-key check takes
+    // when a concurrent insert references the row (for example a public inquiry listing the product), so those inserts
+    // can never deadlock with a sale or a void that holds several locks.
     public Task LockProductAsync(Guid productId, CancellationToken cancellationToken = default) =>
-        Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM \"Products\" WHERE \"Id\" = {productId} FOR UPDATE", cancellationToken);
+        Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM \"Products\" WHERE \"Id\" = {productId} FOR NO KEY UPDATE", cancellationToken);
+
+    public Task LockInquiryAsync(Guid inquiryId, CancellationToken cancellationToken = default) =>
+        Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM \"Inquiries\" WHERE \"Id\" = {inquiryId} FOR NO KEY UPDATE", cancellationToken);
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

@@ -148,6 +148,7 @@ internal sealed class FakeAppDbContext : IAppDbContext
     public EntityEntry<TEntity> Entry<TEntity>(TEntity entity) where TEntity : class => throw new NotSupportedException();
     public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
     public Task LockProductAsync(Guid productId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    public Task LockInquiryAsync(Guid inquiryId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
     public Task<IDbContextTransaction> BeginTransactionAsync(CancellationToken cancellationToken = default)
     {

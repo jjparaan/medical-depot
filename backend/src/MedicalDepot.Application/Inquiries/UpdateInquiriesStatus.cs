@@ -24,6 +24,10 @@ public sealed class UpdateInquiriesStatus(IAppDbContext db)
         else if (ids.Count > MaxIds) errors.Add("ids", $"Select at most {MaxIds} inquiries at a time.");
         if (errors.Any) return errors;
 
+        // Lock every inquiry first, in ascending id order (inquiry rows before product rows, everywhere), then check and write.
+        await using var transaction = await db.BeginTransactionAsync();
+        foreach (var id in ids.Order()) await db.LockInquiryAsync(id);
+
         var inquiries = await db.Inquiries.Where(i => ids.Contains(i.Id)).ToListAsync();
         if (request.Status != InquiryStatus.Closed)
         {
@@ -36,6 +40,7 @@ public sealed class UpdateInquiriesStatus(IAppDbContext db)
 
         foreach (var inquiry in inquiries) inquiry.Status = request.Status;
         await db.SaveChangesAsync();
+        await transaction.CommitAsync();
         return new UpdateInquiriesStatusResult(inquiries.Count);
     }
 }
