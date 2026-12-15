@@ -4,6 +4,7 @@ import { adminInquiriesApi } from './api'
 import { CustomerCard } from './CustomerCard'
 import { InquiryRow } from './InquiryRow'
 import type { InquiryStatus } from './types'
+import { ApiError } from '@/shared/api/client'
 import { Pagination } from '@/shared/components/Pagination'
 
 const SEARCH_DEBOUNCE_MS = 300
@@ -52,15 +53,23 @@ export function InquiriesPage() {
   const current = grouped ? customers : flat
   const data = current.data
 
+  // After a failure the list may be stale (for example a row that was sold elsewhere), so refresh it either way.
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ['admin'] })
   const update = useMutation({
     mutationFn: ({ id, to }: { id: string; to: InquiryStatus }) => adminInquiriesApi.updateInquiryStatus(id, to),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['admin'] }),
+    onSuccess: refresh,
+    onError: refresh,
   })
   const bulk = useMutation({
     mutationFn: (ids: string[]) => adminInquiriesApi.updateInquiriesStatus(ids, 'Contacted'),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['admin'] }),
+    onSuccess: refresh,
+    onError: refresh,
   })
   const busy = update.isPending || bulk.isPending
+  const failure = update.isError ? update.error : bulk.isError ? bulk.error : null
+  // A conflict carries the server's own sentence (for example "Void the sale before reopening this inquiry.").
+  const failureMessage =
+    failure instanceof ApiError && failure.status === 409 ? failure.message : 'Could not update the inquiry. Please try again.'
   const changeStatus = (id: string, to: InquiryStatus) => update.mutate({ id, to })
 
   return (
@@ -107,7 +116,7 @@ export function InquiriesPage() {
 
       {(update.isError || bulk.isError) && (
         <div role="alert" className="alert alert--error">
-          Could not update the inquiry. Please try again.
+          {failureMessage}
         </div>
       )}
       {current.isPending && <p role="status">Loading inquiries…</p>}

@@ -56,7 +56,23 @@ export function InquiryRow({ inquiry, showCustomer = false, disabled, onChangeSt
       </ul>
       {inquiry.message && <p className="muted inquiry-row__message">{inquiry.message}</p>}
       {sale ? (
-        <SaleDetails sale={sale} />
+        <>
+          <SaleDetails sale={sale} />
+          {/* A sold inquiry is always Closed; if the list says otherwise, offer Close so the row can never stay stuck open. */}
+          {inquiry.status !== 'Closed' && (
+            <div className="row">
+              <button
+                type="button"
+                className="btn"
+                aria-label={`Close for ${inquiry.customerName}`}
+                disabled={disabled}
+                onClick={() => onChangeStatus(inquiry.id, 'Closed')}
+              >
+                Close
+              </button>
+            </div>
+          )}
+        </>
       ) : (
         <div className="row">
           {actions[inquiry.status].map((action) => (
@@ -76,6 +92,7 @@ export function InquiryRow({ inquiry, showCustomer = false, disabled, onChangeSt
             type="button"
             className="btn"
             aria-label={`Mark as sold for ${inquiry.customerName}`}
+            disabled={disabled}
             onClick={() => setMarkSoldOpen(true)}
           >
             Mark as sold

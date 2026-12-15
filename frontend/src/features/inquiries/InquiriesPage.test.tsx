@@ -494,6 +494,53 @@ describe('InquiriesPage sales', () => {
       expect(api.callsTo(RECORD)).toHaveLength(1)
     })
 
+    it('explains a 409 on a stale sold row with the server sentence and refetches the list', async () => {
+      const user = userEvent.setup()
+      let sold = false
+      const api = mockApi({
+        ...signedIn('Staff'),
+        [CUSTOMERS]: () => paged([customer([sold ? soldInquiry() : inquiry({ status: 'Contacted' })])]),
+        [INQUIRIES]: () => paged([sold ? soldInquiry() : inquiry({ status: 'Contacted' })]),
+        'PUT /api/admin/inquiries/i1/status': () => {
+          sold = true
+          return jsonResponse(409, { title: 'Void the sale before reopening this inquiry.' })
+        },
+      })
+      renderApp('/admin/inquiries')
+      await switchView(user)
+      const loadsBefore = api.callsTo(CUSTOMERS).length + api.callsTo(INQUIRIES).length
+
+      await user.click(await screen.findByRole('button', { name: 'Reopen for Maria Santos' }))
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Void the sale before reopening this inquiry.')
+      expect(screen.getByRole('alert')).not.toHaveTextContent('Could not update the inquiry')
+      expect(await screen.findByText('Sold')).toBeInTheDocument()
+      expect(api.callsTo(CUSTOMERS).length + api.callsTo(INQUIRIES).length).toBeGreaterThan(loadsBefore)
+    })
+
+    it('still offers Close on a sold inquiry that is not Closed, so the row is never stuck open', async () => {
+      const user = userEvent.setup()
+      let current = inquiry({ status: 'New', sale: sale() })
+      const api = mockApi({
+        ...signedIn('Staff'),
+        [CUSTOMERS]: () => paged([customer([current])]),
+        [INQUIRIES]: () => paged([current]),
+        'PUT /api/admin/inquiries/i1/status': () => {
+          current = { ...current, status: 'Closed' }
+          return current
+        },
+      })
+      renderApp('/admin/inquiries')
+      await switchView(user)
+
+      expect(await screen.findByLabelText('Sale details')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /Reopen|Mark as sold|Mark contacted/ })).not.toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Close for Maria Santos' }))
+
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'Close for Maria Santos' })).not.toBeInTheDocument())
+      expect(api.callsTo('PUT /api/admin/inquiries/i1/status')[0].body).toEqual({ status: 'Closed' })
+    })
+
     it('shows Void sale on a sold inquiry to an owner only', async () => {
       const user = userEvent.setup()
       mockApi(routes([soldInquiry()], 'Owner'))
