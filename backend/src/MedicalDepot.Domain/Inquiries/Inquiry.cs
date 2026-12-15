@@ -1,3 +1,5 @@
+using MedicalDepot.Domain.Sales;
+
 namespace MedicalDepot.Domain.Inquiries;
 
 public enum InquiryStatus
@@ -17,6 +19,7 @@ public class Inquiry
     public InquiryStatus Status { get; set; } = InquiryStatus.New;
     public DateTimeOffset CreatedAt { get; set; }
     public List<InquiryItem> Items { get; set; } = [];
+    public List<Sale> Sales { get; set; } = [];
 }
 
 /// <summary>A line on an inquiry. Name and prescription flag are snapshots so history survives product edits.</summary>

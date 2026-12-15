@@ -3,6 +3,7 @@ using MedicalDepot.Domain.Auth;
 using MedicalDepot.Domain.Catalog;
 using MedicalDepot.Domain.Inquiries;
 using MedicalDepot.Domain.Inventory;
+using MedicalDepot.Domain.Sales;
 using MedicalDepot.Domain.Settings;
 using MedicalDepot.Infrastructure.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
@@ -17,6 +18,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public DbSet<Product> Products => Set<Product>();
     public DbSet<StockMovement> StockMovements => Set<StockMovement>();
     public DbSet<Inquiry> Inquiries => Set<Inquiry>();
+    public DbSet<Sale> Sales => Set<Sale>();
+    public DbSet<SaleLine> SaleLines => Set<SaleLine>();
     public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();
     public DbSet<RolePermission> RolePermissions => Set<RolePermission>();
 
@@ -102,6 +105,27 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
         {
             e.Property(i => i.ProductName).HasMaxLength(200).IsRequired();
             e.HasOne<Product>().WithMany().HasForeignKey(i => i.ProductId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<Sale>(e =>
+        {
+            e.Property(s => s.Status).HasConversion<string>().HasMaxLength(20);
+            e.Property(s => s.SoldBy).HasMaxLength(200).IsRequired();
+            e.Property(s => s.VoidedBy).HasMaxLength(200);
+            e.Property(s => s.VoidReason).HasMaxLength(500);
+            // An inquiry has at most one completed sale at a time; it may be sold again after a void.
+            e.HasIndex(s => s.InquiryId).IsUnique().HasFilter("\"Status\" = 'Completed'");
+            e.HasOne<Inquiry>().WithMany(i => i.Sales).HasForeignKey(s => s.InquiryId).OnDelete(DeleteBehavior.Restrict);
+            e.HasMany(s => s.Lines).WithOne().HasForeignKey(l => l.SaleId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<SaleLine>(e =>
+        {
+            e.Property(l => l.ProductName).HasMaxLength(200).IsRequired();
+            e.Property(l => l.UnitPrice).HasPrecision(12, 2);
+            e.Property(l => l.UnitCost).HasPrecision(12, 2);
+            e.HasIndex(l => l.SaleId);
+            e.HasOne<Product>().WithMany().HasForeignKey(l => l.ProductId).OnDelete(DeleteBehavior.Restrict);
         });
     }
 }

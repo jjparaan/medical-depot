@@ -2,6 +2,7 @@ using MedicalDepot.Domain.Auth;
 using MedicalDepot.Domain.Catalog;
 using MedicalDepot.Domain.Inquiries;
 using MedicalDepot.Domain.Inventory;
+using MedicalDepot.Domain.Sales;
 using MedicalDepot.Domain.Settings;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
@@ -19,6 +20,8 @@ public interface IAppDbContext
     DbSet<Product> Products { get; }
     DbSet<StockMovement> StockMovements { get; }
     DbSet<Inquiry> Inquiries { get; }
+    DbSet<Sale> Sales { get; }
+    DbSet<SaleLine> SaleLines { get; }
     DbSet<SystemSetting> SystemSettings { get; }
     DbSet<RolePermission> RolePermissions { get; }
 

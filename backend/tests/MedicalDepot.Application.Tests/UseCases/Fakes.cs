@@ -3,6 +3,7 @@ using MedicalDepot.Domain.Auth;
 using MedicalDepot.Domain.Catalog;
 using MedicalDepot.Domain.Inquiries;
 using MedicalDepot.Domain.Inventory;
+using MedicalDepot.Domain.Sales;
 using MedicalDepot.Domain.Settings;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
@@ -139,6 +140,8 @@ internal sealed class FakeAppDbContext : IAppDbContext
     public DbSet<Product> Products => throw new NotSupportedException();
     public DbSet<StockMovement> StockMovements => throw new NotSupportedException();
     public DbSet<Inquiry> Inquiries => throw new NotSupportedException();
+    public DbSet<Sale> Sales => throw new NotSupportedException();
+    public DbSet<SaleLine> SaleLines => throw new NotSupportedException();
     public DbSet<SystemSetting> SystemSettings => throw new NotSupportedException();
     public DbSet<RolePermission> RolePermissions => throw new NotSupportedException();
     public ChangeTracker ChangeTracker => throw new NotSupportedException();

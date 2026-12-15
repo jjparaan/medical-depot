@@ -14,6 +14,7 @@ public static class Permissions
     public const string Dashboard = "dashboard";
     public const string Products = "products";
     public const string Inquiries = "inquiries";
+    public const string Sales = "sales";
     public const string Reports = "reports";
     public const string Users = "users";
     public const string SystemConfig = "system_config";
@@ -24,6 +25,7 @@ public static class Permissions
         new(Dashboard, "Dashboard", "Stock and inquiry summary figures."),
         new(Products, "Products", "Products, categories and stock movements."),
         new(Inquiries, "Inquiries", "Customer inquiries and their status."),
+        new(Sales, "Sales", "Void sales and see revenue and profit."),
         new(Reports, "Reports", "Inquiry demand and stock reports."),
         new(Users, "Users", "Staff and investor accounts."),
         new(SystemConfig, "System Config", "System settings that tune the shop.", SuperAdminOnly: true),
