@@ -153,6 +153,7 @@ public class RbacMatrixTests(ApiFactory factory) : IClassFixture<ApiFactory>
         "PUT /api/admin/inquiries/{id:guid}/status => inquiries",
         "GET /api/admin/inquiries/{id:guid}/sale-draft => inquiries",
         "POST /api/admin/inquiries/{id:guid}/sale => inquiries",
+        "GET /api/admin/sales/summary => sales",
         "POST /api/admin/sales/{id:guid}/void => sales",
         "GET /api/admin/users => users",
         "GET /api/admin/users/roles => users",
