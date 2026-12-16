@@ -16,6 +16,7 @@ public static class InquiryEndpoints
         var admin = app.MapGroup("/api/admin/inquiries").RequirePermission(Permissions.Inquiries);
         admin.MapGet("/", List);
         admin.MapGet("/customers", ListCustomers);
+        admin.MapGet("/follow-up-count", FollowUpCount); // before the {id:guid} routes
         admin.MapPut("/status", UpdateManyStatus);
         admin.MapPut("/{id:guid}/status", UpdateStatus);
         admin.MapPost("/{id:guid}/notes", AddNote);
@@ -31,12 +32,18 @@ public static class InquiryEndpoints
             .ToHttp(created => Results.Json(created, statusCode: StatusCodes.Status201Created));
 
     private static async Task<IResult> List(
-        ListInquiries listInquiries, InquiryStatus? status, string? search, int page = 1, int pageSize = 20) =>
-        (await listInquiries.ExecuteAsync(new InquiryQuery(status, page, pageSize, search))).ToOk();
+        ListInquiries listInquiries, InquiryStatus? status, string? search, string? followUp, int page = 1, int pageSize = 20) =>
+        (await listInquiries.ExecuteAsync(new InquiryQuery(status, page, pageSize, search, IsDue(followUp)))).ToOk();
 
     private static async Task<IResult> ListCustomers(
-        ListInquiryCustomers listInquiryCustomers, InquiryStatus? status, string? search, int page = 1, int pageSize = 20) =>
-        (await listInquiryCustomers.ExecuteAsync(new InquiryCustomerQuery(status, search, page, pageSize))).ToOk();
+        ListInquiryCustomers listInquiryCustomers, InquiryStatus? status, string? search, string? followUp, int page = 1, int pageSize = 20) =>
+        (await listInquiryCustomers.ExecuteAsync(new InquiryCustomerQuery(status, search, page, pageSize, IsDue(followUp)))).ToOk();
+
+    /// <summary><c>followUp=due</c> (any case) asks for the inquiries due for a call; any other value is ignored.</summary>
+    private static bool IsDue(string? followUp) => string.Equals(followUp, "due", StringComparison.OrdinalIgnoreCase);
+
+    private static async Task<IResult> FollowUpCount(GetFollowUpCount getFollowUpCount) =>
+        (await getFollowUpCount.ExecuteAsync()).ToOk();
 
     private static async Task<IResult> UpdateManyStatus(
         UpdateInquiriesStatusRequest request, UpdateInquiriesStatus updateInquiriesStatus) =>

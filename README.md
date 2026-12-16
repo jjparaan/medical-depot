@@ -191,6 +191,27 @@ By default **Owner and SuperAdmin** hold the Sales module; Staff and Investor do
 
 **Upgrading:** one migration (`AddSales`) creates the `Sales` and `SaleLines` tables and the partial unique index, and gives **Owner** the new `sales` permission, once (the seeder never re-adds a grant, so a role the SuperAdmin empties stays empty; SuperAdmin has every permission in code). Staff, Investor and custom roles do not get it: grant it on the Roles page. Existing databases get it from `dotnet ef database update`, or from API start-up in development (migrations apply on startup there).
 
+## Inquiry follow-up
+
+An inquiry only has a status, so a lead can go quiet. Staff can now keep **notes** on an inquiry and set a **follow-up date**, and the Inquiries page shows the day's calls in one click. It all sits inside the existing **Inquiries** module and permission (Staff and Owner hold it by default): there is no new permission and no new setting.
+
+- **Notes.** Free text, 1 to 1000 characters after trimming, with the time and the author's name copied when it is written (like a sale's "sold by"). Append-only: no edit, no delete. Allowed on an inquiry in any status. They come back inside each inquiry, newest first.
+- **Follow-up date.** One optional calendar day on the inquiry (a Philippine date, no time of day). Setting it again replaces it; clearing it sends `null`. A valid date is today up to 365 days ahead; a past date, a date more than a year out or anything that is not a real `yyyy-MM-dd` is a `400` keyed `followUpOn`.
+- **Closed means no follow-up.** Closing an inquiry (one, several at once, or recording a sale) clears its date, setting one on a Closed inquiry is a `409` ("A closed inquiry has no follow-up."), and reopening does not bring the old date back. Marking an inquiry Contacted keeps it.
+- **Due** means the follow-up date is **today or earlier (Philippine time)** and the inquiry is not Closed. The filter, the count and the dashboard card all use this one definition.
+- **Where it shows.** The Inquiries page has a **Follow-up due (n)** filter chip next to All, New, Contacted and Closed (it lists due inquiries of any status, oldest follow-up date first), and the dashboard has a **Follow-ups due** card next to Open inquiries.
+
+| Method and path | Needs | What it does |
+|---|---|---|
+| `POST /api/admin/inquiries/{id}/notes` | `inquiries` | `{ text }` adds a note and answers `201` with `{ id, text, createdAt, authorName }`. 404 for an unknown inquiry; 400 keyed `text` ("Note text is required.", "Note must be 1000 characters or fewer.") |
+| `PUT /api/admin/inquiries/{id}/follow-up` | `inquiries` | `{ followUpOn: "yyyy-MM-dd" \| null }` sets, replaces or clears the date and answers with the inquiry. 404 unknown; 400 keyed `followUpOn` ("Pick today or a later date.", "Pick a date within a year.", "Date is invalid."; `null` or a missing property clears); 409 for a Closed inquiry (setting only) |
+| `GET /api/admin/inquiries/follow-up-count` | `inquiries` | `{ due }`: how many inquiries are due |
+| `GET /api/admin/inquiries` and `GET /api/admin/inquiries/customers` | `inquiries` | the new optional query `followUp=due` (any case) returns only due inquiries, oldest follow-up date first (the flat list orders by `followUpOn`, then newest created); in the grouped list only the due inquiries appear inside each customer, while the per-customer counts still cover the whole history. Any other value of `followUp` is ignored |
+
+Each inquiry in those lists now also carries `followUpOn` (`"yyyy-MM-dd"` or `null`) and `notes`, and `GET /api/admin/dashboard/summary` gains `followUpsDue` (same definition as the count).
+
+**Upgrading:** one migration (`AddInquiryFollowUp`) adds the `InquiryNotes` table and the `Inquiries.FollowUpOn` column. Nothing is seeded and no existing inquiry gets a date. Run the API as usual (migrations apply on startup in development), or `dotnet ef database update` for another database.
+
 ## Layout
 
 Back end (Clean Architecture, `backend/src`): `MedicalDepot.Domain` (entities, registries, no dependencies) ← `MedicalDepot.Application` (use cases per feature + ports) ← `MedicalDepot.Infrastructure` (EF Core/PostgreSQL, Identity, JWT, caches, seeders, migrations) and `MedicalDepot.Api` (thin minimal-API endpoints + composition root). Tests in `backend/tests`: `Api.Tests` (integration), `Application.Tests` (unit), `Architecture.Tests` (dependency rules). See [docs/architecture/backend.md](docs/architecture/backend.md).

@@ -14,4 +14,11 @@ internal static class InquiryQueries
         .Include(i => i.Items)
         .Include(i => i.Notes)
         .Include(i => i.Sales.Where(s => s.Status == SaleStatus.Completed)).ThenInclude(s => s.Lines);
+
+    /// <summary>
+    /// Inquiries to call back: a follow-up date on or before <paramref name="today"/> (Philippine time) and not Closed. Every due
+    /// query goes through here, so the definition lives once.
+    /// </summary>
+    public static IQueryable<Inquiry> DueOn(this IQueryable<Inquiry> query, DateOnly today) => query
+        .Where(i => i.FollowUpOn != null && i.FollowUpOn <= today && i.Status != InquiryStatus.Closed);
 }

@@ -36,7 +36,7 @@ Plain C# with no package or project references.
 
 - `Catalog/`: `Category`, `Product`, `ProductType`
 - `Inventory/`: `StockMovement`, `StockReason` (the stock ledger; stock on hand is the sum of the movements)
-- `Inquiries/`: `Inquiry`, `InquiryItem`, `InquiryStatus`
+- `Inquiries/`: `Inquiry` (with `FollowUpOn`, a `DateOnly?`, and its `Notes`), `InquiryItem`, `InquiryNote`, `InquiryStatus`
 - `Sales/`: `Sale`, `SaleLine`, `SaleStatus` (a sale recorded from an inquiry; the lines freeze unit price and unit cost)
 - `Settings/`: `SystemSetting`, and `SettingDefinitions` (the built-in settings registry: name, default, type, range, remarks, plus `SettingDefinition.TryNormalize`, which checks a value against its definition; `SettingKind` is `Integer`, `Decimal` or `IntegerList`, the last a comma-separated list of whole numbers such as `report_range_days`, normalised to sorted, distinct values)
 - `Auth/`: `Roles` (`BuiltIn`, the four built-in role names, and `IsBuiltIn`), `Permissions` (the module registry: key, label, description, `SuperAdminOnly`, `OwnerOrAbove`, and `IsGrantable(key, role)`, which says whether a stored grant counts: never for a SuperAdmin-only module, and for Users only to the Owner role), `RolePermission` (one stored grant)
@@ -55,7 +55,7 @@ sees `IResult`, `HttpContext` or any other ASP.NET Core type.
 | `Auth/` | `Login`, `GetMe` |
 | `Catalog/` | public: `ListPublicCategories`, `ListPublicProducts`, `GetPublicProduct`; admin: `ListCategories`, `CreateCategory`, `ListProducts`, `GetProduct`, `CreateProduct`, `UpdateProduct` (shared rules in `ProductRules`) |
 | `Inventory/` | `ListStockMovements`, `RecordStockMovement` (shared ledger rules in `StockLedger`) |
-| `Inquiries/` | `SubmitInquiry`, `ListInquiries`, `ListInquiryCustomers`, `UpdateInquiryStatus`, `UpdateInquiriesStatus` |
+| `Inquiries/` | `SubmitInquiry`, `ListInquiries`, `ListInquiryCustomers`, `UpdateInquiryStatus`, `UpdateInquiriesStatus`, `AddInquiryNote`, `SetInquiryFollowUp`, `GetFollowUpCount` (helper: `InquiryQueries`, with `WithItemsAndSale` and `DueOn`) |
 | `Sales/` | `GetSaleDraft`, `RecordSale`, `VoidSale`, `GetSalesSummary` (helpers: `SalesPeriodRules`, the dashboard periods, and `SaleNotes`, the ledger notes) |
 | `Dashboard/` | `GetDashboardSummary` |
 | `Users/` | `ListUsers`, `CreateUser`, `UpdateUser`, `ResetUserPassword`, `UnlockUser`, `GetAssignableRoles` (shared rules in `UserPolicy`) |
@@ -87,6 +87,13 @@ The `Sales/` use cases record, void and total sales. They add two tables (`Sales
 - **Inquiry rules.** `InquiryDto` carries `Sale` (`SaleDto`: no cost anywhere) for the completed sale only, loaded by `InquiryQueries.WithItemsAndSale`. `UpdateInquiryStatus` and `UpdateInquiriesStatus` refuse a move to New or Contacted (Reopen) with `409` while a completed sale exists; the bulk use case refuses the whole batch and changes nothing.
 - **The summary is everything computed.** `GetSalesSummary` reads the completed sales in the period and sums `Quantity * UnitPrice` (revenue) and `Quantity * UnitCost` (cost) in the database; `profit = revenue - cost` and `margin = profit / revenue` as a fraction rounded to 4 decimals (`null` when revenue is 0). Nothing is stored as a running total, so a void changes every figure at once. `SalesPeriodRules` maps `today`, `7d`, `month` (the default) and `all` to the start of the period: Philippine midnight (via `PhilippineTime`) returned as a UTC instant (`from`), because Npgsql only writes UTC instants. The existing dashboard summary is untouched; "Inventory value" there stays stock on hand.
 - **Access.** The `sales` permission is registered after `inquiries` in `Permissions.All` (the menu and Roles order). `SalesEndpoints` maps `/api/admin/sales` (`GET summary`, `POST {id}/void`) in a group that requires `sales`; the sale-draft and record-sale routes sit in `InquiryEndpoints`, under `inquiries`, so staff can record sales without the Sales module.
+
+The inquiry follow-up (notes and a call-back date) lives in `Inquiries/` and adds one table (`InquiryNotes`) and one column (`Inquiries.FollowUpOn`, `date`, indexed), through the `AddInquiryFollowUp` migration:
+
+- **Notes** are append-only (`AddInquiryNote`): trimmed text of 1 to 1000 characters, `CreatedAt` and the author's name copied at write time (`CurrentUser.Name`, then `Username`, then `"Unknown"`, as `Sale.SoldBy`). `InquiryDto` returns them newest first.
+- **The date** is a Philippine calendar day. `SetInquiryFollowUp` accepts `yyyy-MM-dd` from today up to 365 days ahead (today is `PhilippineTime.DateOf(clock.GetUtcNow())` with the injected `TimeProvider`), takes the inquiry row lock like a status change (`LockInquiryAsync` inside a transaction) and refuses to set a date on a Closed inquiry. Closing by any route (`UpdateInquiryStatus`, `UpdateInquiriesStatus`, `RecordSale`) clears it.
+- **Due is defined once**, in `InquiryQueries.DueOn(today)`: `FollowUpOn != null && FollowUpOn <= today && Status != Closed`. `ListInquiries` and `ListInquiryCustomers` (the `FollowUpDue` flag of their query, set by `followUp=due` in `InquiryEndpoints`), `GetFollowUpCount` and `GetDashboardSummary` (`FollowUpsDue`) all use it, so the chip, the count and the dashboard card cannot disagree. With the flag, the flat list orders by `FollowUpOn` then `CreatedAt` then `Id` (newest first for the last two); the grouped list keeps its customer order and the due predicate joins the status and search filters in the matching set, so only due inquiries appear inside a customer while the per-customer counts cover the whole history.
+- **Routing.** `GET /api/admin/inquiries/follow-up-count` is registered before the `{id:guid}` routes. Everything uses the existing `inquiries` permission.
 
 `Common/` holds what every use case shares:
 
