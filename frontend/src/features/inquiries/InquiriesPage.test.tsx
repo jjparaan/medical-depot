@@ -1,7 +1,8 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import type { Inquiry, InquiryCustomer } from './types'
+import { todayInManila } from '@/shared/lib/format'
 import { signedIn } from '@/shared/test/auth'
 import { paged, sale, saleDraft } from '@/shared/test/fixtures'
 import { jsonResponse, mockApi } from '@/shared/test/mockApi'
@@ -10,6 +11,10 @@ import { renderApp } from '@/shared/test/render'
 const INQUIRIES = 'GET /api/admin/inquiries'
 const CUSTOMERS = 'GET /api/admin/inquiries/customers'
 const BULK = 'PUT /api/admin/inquiries/status'
+const COUNT = 'GET /api/admin/inquiries/follow-up-count'
+
+// Every render of the page asks for the due count; tests that do not care about it get zero.
+const followUpCount = { [COUNT]: () => ({ due: 0 }) }
 
 const inquiry = (overrides: Partial<Inquiry> = {}): Inquiry => ({
   id: 'i1',
@@ -62,7 +67,7 @@ const juanInquiries = [
 describe('InquiriesPage grouped view', () => {
   it('groups by customer by default with counts, contact links and the single inquiry expanded', async () => {
     const api = mockApi({
-      ...signedIn('Staff'),
+      ...signedIn('Staff'), ...followUpCount,
       [CUSTOMERS]: () => paged([customer([inquiry()])], { pageSize: 20 }),
     })
 
@@ -87,7 +92,7 @@ describe('InquiriesPage grouped view', () => {
   it('shows whole-history counts and keeps a multi-inquiry customer collapsed until expanded', async () => {
     const user = userEvent.setup()
     mockApi({
-      ...signedIn('Staff'),
+      ...signedIn('Staff'), ...followUpCount,
       [CUSTOMERS]: () =>
         paged([
           customer(juanInquiries, {
@@ -129,7 +134,7 @@ describe('InquiriesPage grouped view', () => {
 
   it('expands a customer with one visible inquiry even if their history is longer', async () => {
     mockApi({
-      ...signedIn('Staff'),
+      ...signedIn('Staff'), ...followUpCount,
       [CUSTOMERS]: () => paged([customer([inquiry()], { totalInquiries: 7, newCount: 1, closedCount: 6 })]),
     })
 
@@ -143,7 +148,7 @@ describe('InquiriesPage grouped view', () => {
     const user = userEvent.setup()
     let contacted = false
     const api = mockApi({
-      ...signedIn('Staff'),
+      ...signedIn('Staff'), ...followUpCount,
       [CUSTOMERS]: () =>
         paged(contacted ? [] : [customer(juanInquiries, { totalInquiries: 10, newCount: 5, contactedCount: 1, closedCount: 4 })]),
       [BULK]: () => {
@@ -163,7 +168,7 @@ describe('InquiriesPage grouped view', () => {
 
   it('offers no bulk action when fewer than two new inquiries are visible', async () => {
     mockApi({
-      ...signedIn('Staff'),
+      ...signedIn('Staff'), ...followUpCount,
       [CUSTOMERS]: () => paged([customer([juanInquiries[0], juanInquiries[2]], { newCount: 4 })]),
     })
 
@@ -176,7 +181,7 @@ describe('InquiriesPage grouped view', () => {
   it('shows the update alert when the bulk request fails', async () => {
     const user = userEvent.setup()
     mockApi({
-      ...signedIn('Staff'),
+      ...signedIn('Staff'), ...followUpCount,
       [CUSTOMERS]: () => paged([customer(juanInquiries)]),
       [BULK]: () => jsonResponse(500, { title: 'boom' }),
     })
@@ -189,7 +194,7 @@ describe('InquiriesPage grouped view', () => {
 
   it('neutralises hostile email values in the mailto link', async () => {
     mockApi({
-      ...signedIn('Staff'),
+      ...signedIn('Staff'), ...followUpCount,
       [CUSTOMERS]: () => paged([customer([inquiry({ email: 'a@b.c?cc=evil@x.com&subject=Hi' })])]),
     })
 
@@ -202,7 +207,7 @@ describe('InquiriesPage grouped view', () => {
 
   it('keeps only digits and plus in the tel link but shows the original phone text', async () => {
     mockApi({
-      ...signedIn('Staff'),
+      ...signedIn('Staff'), ...followUpCount,
       [CUSTOMERS]: () => paged([customer([inquiry({ phone: '+63 (917);ext=1,2#' })])]),
     })
 
@@ -214,7 +219,7 @@ describe('InquiriesPage grouped view', () => {
 
   it('shows the phone as plain text when nothing dialable remains', async () => {
     mockApi({
-      ...signedIn('Staff'),
+      ...signedIn('Staff'), ...followUpCount,
       [CUSTOMERS]: () => paged([customer([inquiry({ phone: 'abc' })])]),
     })
 
@@ -227,7 +232,7 @@ describe('InquiriesPage grouped view', () => {
 
   it('filters by status', async () => {
     const user = userEvent.setup()
-    const api = mockApi({ ...signedIn('Staff'), [CUSTOMERS]: () => paged([customer([inquiry()])]) })
+    const api = mockApi({ ...signedIn('Staff'), ...followUpCount, [CUSTOMERS]: () => paged([customer([inquiry()])]) })
     renderApp('/admin/inquiries')
     await screen.findByRole('list', { name: 'Customers' })
 
@@ -243,7 +248,7 @@ describe('InquiriesPage grouped view', () => {
     const user = userEvent.setup()
     let current = inquiry()
     const api = mockApi({
-      ...signedIn('Staff'),
+      ...signedIn('Staff'), ...followUpCount,
       [CUSTOMERS]: () => paged(current.status === 'New' ? [customer([current])] : []),
       'PUT /api/admin/inquiries/i1/status': (request) => {
         current = { ...current, status: (request.body as { status: Inquiry['status'] }).status }
@@ -261,7 +266,7 @@ describe('InquiriesPage grouped view', () => {
   it('offers the right actions for each status', async () => {
     const user = userEvent.setup()
     mockApi({
-      ...signedIn('Staff'),
+      ...signedIn('Staff'), ...followUpCount,
       [CUSTOMERS]: () =>
         paged([
           customer([inquiry({ status: 'Contacted' })]),
@@ -279,7 +284,7 @@ describe('InquiriesPage grouped view', () => {
   })
 
   it('shows an empty state', async () => {
-    mockApi({ ...signedIn('Staff'), [CUSTOMERS]: () => paged([]) })
+    mockApi({ ...signedIn('Staff'), ...followUpCount, [CUSTOMERS]: () => paged([]) })
     renderApp('/admin/inquiries')
     expect(await screen.findByText('No inquiries in this view.')).toBeInTheDocument()
   })
@@ -293,7 +298,7 @@ describe('InquiriesPage grouped view', () => {
 
 describe('InquiriesPage flat view', () => {
   const flatRoutes = (items: Inquiry[]) => ({
-    ...signedIn('Staff'),
+    ...signedIn('Staff'), ...followUpCount,
     [CUSTOMERS]: () => paged([customer(items)]),
     [INQUIRIES]: () => paged(items, { pageSize: 20 }),
   })
@@ -341,7 +346,7 @@ describe('InquiriesPage flat view', () => {
     const user = userEvent.setup()
     let current = inquiry()
     const api = mockApi({
-      ...signedIn('Staff'),
+      ...signedIn('Staff'), ...followUpCount,
       [CUSTOMERS]: () => paged([customer([current])]),
       [INQUIRIES]: () => paged(current.status === 'New' ? [current] : []),
       'PUT /api/admin/inquiries/i1/status': (request) => {
@@ -361,7 +366,7 @@ describe('InquiriesPage flat view', () => {
 
   it('filters by status and shows an empty state', async () => {
     const user = userEvent.setup()
-    const api = mockApi({ ...signedIn('Staff'), [CUSTOMERS]: () => paged([customer([inquiry()])]), [INQUIRIES]: () => paged([]) })
+    const api = mockApi({ ...signedIn('Staff'), ...followUpCount, [CUSTOMERS]: () => paged([customer([inquiry()])]), [INQUIRIES]: () => paged([]) })
     renderApp('/admin/inquiries')
     await screen.findByRole('list', { name: 'Customers' })
     await user.click(screen.getByRole('checkbox', { name: 'Group by customer' }))
@@ -376,7 +381,7 @@ describe('InquiriesPage search', () => {
   it('sends the debounced search term and returns to page 1', async () => {
     const user = userEvent.setup()
     const api = mockApi({
-      ...signedIn('Staff'),
+      ...signedIn('Staff'), ...followUpCount,
       [CUSTOMERS]: () => paged([customer([inquiry()])], { total: 60, pageSize: 20 }),
     })
     renderApp('/admin/inquiries')
@@ -400,7 +405,7 @@ describe('InquiriesPage search', () => {
   it('sends the search term to the flat list too', async () => {
     const user = userEvent.setup()
     const api = mockApi({
-      ...signedIn('Staff'),
+      ...signedIn('Staff'), ...followUpCount,
       [CUSTOMERS]: () => paged([customer([inquiry()])]),
       [INQUIRIES]: () => paged([inquiry()]),
     })
@@ -421,7 +426,7 @@ describe('InquiriesPage sales', () => {
   const soldInquiry = () => inquiry({ status: 'Closed', sale: sale() })
 
   const routes = (items: Inquiry[], role: 'Staff' | 'Owner' = 'Staff') => ({
-    ...signedIn(role),
+    ...signedIn(role), ...followUpCount,
     [CUSTOMERS]: () => paged([customer(items)]),
     [INQUIRIES]: () => paged(items, { pageSize: 20 }),
   })
@@ -500,7 +505,7 @@ describe('InquiriesPage sales', () => {
       const user = userEvent.setup()
       let sold = false
       const api = mockApi({
-        ...signedIn('Staff'),
+        ...signedIn('Staff'), ...followUpCount,
         [CUSTOMERS]: () => paged([customer([sold ? soldInquiry() : inquiry({ status: 'Contacted' })])]),
         [INQUIRIES]: () => paged([sold ? soldInquiry() : inquiry({ status: 'Contacted' })]),
         'PUT /api/admin/inquiries/i1/status': () => {
@@ -524,7 +529,7 @@ describe('InquiriesPage sales', () => {
       const user = userEvent.setup()
       let current = inquiry({ status: 'New', sale: sale() })
       const api = mockApi({
-        ...signedIn('Staff'),
+        ...signedIn('Staff'), ...followUpCount,
         [CUSTOMERS]: () => paged([customer([current])]),
         [INQUIRIES]: () => paged([current]),
         'PUT /api/admin/inquiries/i1/status': () => {
@@ -567,7 +572,7 @@ describe('InquiriesPage sales', () => {
 
 describe('InquiriesPage follow-up and notes', () => {
   const routes = (items: Inquiry[]) => ({
-    ...signedIn('Staff'),
+    ...signedIn('Staff'), ...followUpCount,
     [CUSTOMERS]: () => paged([customer(items)]),
     [INQUIRIES]: () => paged(items, { pageSize: 20 }),
   })
@@ -593,5 +598,142 @@ describe('InquiriesPage follow-up and notes', () => {
     expect(within(list).getByText('No follow-up set')).toBeInTheDocument()
     expect(within(list).getByRole('button', { name: 'Set follow-up for Maria Santos' })).toBeInTheDocument()
     expect(within(list).getByRole('button', { name: 'Notes (0) for Maria Santos' })).toBeInTheDocument()
+  })
+})
+
+describe('InquiriesPage follow-up due filter', () => {
+  const FOLLOW_UP = 'PUT /api/admin/inquiries/i1/follow-up'
+
+  const routes = (items: Inquiry[], count: () => unknown = () => ({ due: 3 })) => ({
+    ...signedIn('Staff'),
+    [COUNT]: count,
+    [CUSTOMERS]: () => paged([customer(items)]),
+    [INQUIRIES]: () => paged(items, { pageSize: 20 }),
+  })
+
+  it('shows the due count on the chip, not pressed to begin with', async () => {
+    mockApi(routes([inquiry()]))
+    renderApp('/admin/inquiries')
+
+    const chip = await screen.findByRole('button', { name: 'Follow-up due (3)' })
+    expect(chip).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByRole('button', { name: 'New' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('refreshes the count after a follow-up is set', async () => {
+    const user = userEvent.setup()
+    let due = 3
+    mockApi({
+      ...routes([inquiry()], () => ({ due })),
+      [FOLLOW_UP]: () => {
+        due = 4
+        return inquiry({ followUpOn: todayInManila() })
+      },
+    })
+    renderApp('/admin/inquiries')
+    await screen.findByRole('button', { name: 'Follow-up due (3)' })
+
+    await user.click(await screen.findByRole('button', { name: 'Set follow-up for Maria Santos' }))
+    fireEvent.change(screen.getByLabelText('Follow-up date'), { target: { value: todayInManila() } })
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    expect(await screen.findByRole('button', { name: 'Follow-up due (4)' })).toBeInTheDocument()
+  })
+
+  it('refreshes the count after a follow-up is cleared', async () => {
+    const user = userEvent.setup()
+    let due = 3
+    mockApi({
+      ...routes([inquiry({ followUpOn: todayInManila() })], () => ({ due })),
+      [FOLLOW_UP]: () => {
+        due = 2
+        return inquiry()
+      },
+    })
+    renderApp('/admin/inquiries')
+    await screen.findByRole('button', { name: 'Follow-up due (3)' })
+
+    await user.click(await screen.findByRole('button', { name: 'Change follow-up for Maria Santos' }))
+    await user.click(screen.getByRole('button', { name: 'Clear' }))
+
+    expect(await screen.findByRole('button', { name: 'Follow-up due (2)' })).toBeInTheDocument()
+  })
+
+  describe.each([
+    ['grouped', CUSTOMERS, async () => {}],
+    [
+      'flat',
+      INQUIRIES,
+      async (user: ReturnType<typeof userEvent.setup>) => {
+        await screen.findByRole('list', { name: 'Customers' })
+        await user.click(screen.getByRole('checkbox', { name: 'Group by customer' }))
+        await screen.findByRole('list', { name: 'Inquiries' })
+      },
+    ],
+  ] as const)('in the %s view', (_name, route, switchView) => {
+    it('sends followUp=due without a status when the chip is chosen, and drops it when another chip is chosen', async () => {
+      const user = userEvent.setup()
+      const api = mockApi(routes([inquiry()]))
+      renderApp('/admin/inquiries')
+      await switchView(user)
+
+      await user.click(await screen.findByRole('button', { name: 'Follow-up due (3)' }))
+
+      await waitFor(() => expect(lastParams(api, route).get('followUp')).toBe('due'))
+      expect(lastParams(api, route).get('status')).toBeNull()
+      expect(screen.getByRole('button', { name: 'Follow-up due (3)' })).toHaveAttribute('aria-pressed', 'true')
+      expect(screen.getByRole('button', { name: 'New' })).toHaveAttribute('aria-pressed', 'false')
+      expect(screen.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'false')
+
+      // Contacted, not New: New is already cached from the first load, so it would not issue a request to inspect.
+      await user.click(screen.getByRole('button', { name: 'Contacted' }))
+
+      await waitFor(() => expect(lastParams(api, route).get('status')).toBe('Contacted'))
+      expect(lastParams(api, route).get('followUp')).toBeNull()
+      expect(screen.getByRole('button', { name: 'Follow-up due (3)' })).toHaveAttribute('aria-pressed', 'false')
+      expect(screen.getByRole('button', { name: 'Contacted' })).toHaveAttribute('aria-pressed', 'true')
+
+      await user.click(screen.getByRole('button', { name: 'New' }))
+
+      expect(screen.getByRole('button', { name: 'New' })).toHaveAttribute('aria-pressed', 'true')
+      expect(screen.getByRole('button', { name: 'Follow-up due (3)' })).toHaveAttribute('aria-pressed', 'false')
+    })
+  })
+
+  it('opens on the chip when the URL carries followUp=due', async () => {
+    const api = mockApi(routes([inquiry()]))
+    renderApp('/admin/inquiries?followUp=due')
+
+    expect(await screen.findByRole('button', { name: 'Follow-up due (3)' })).toHaveAttribute('aria-pressed', 'true')
+    await screen.findByRole('list', { name: 'Customers' })
+    expect(api.callsTo(CUSTOMERS)[0].url.searchParams.get('followUp')).toBe('due')
+    expect(api.callsTo(CUSTOMERS)[0].url.searchParams.get('status')).toBeNull()
+    expect(screen.getByRole('button', { name: 'New' })).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('ignores other followUp values in the URL', async () => {
+    const api = mockApi(routes([inquiry()]))
+    renderApp('/admin/inquiries?followUp=everything')
+
+    await screen.findByRole('list', { name: 'Customers' })
+    expect(api.callsTo(CUSTOMERS)[0].url.searchParams.get('followUp')).toBeNull()
+    expect(api.callsTo(CUSTOMERS)[0].url.searchParams.get('status')).toBe('New')
+  })
+
+  it('keeps the chip usable with no number when the count request fails', async () => {
+    const user = userEvent.setup()
+    const api = mockApi(routes([inquiry()], () => jsonResponse(500, { title: 'boom' })))
+    renderApp('/admin/inquiries')
+
+    const chip = await screen.findByRole('button', { name: 'Follow-up due' })
+    await screen.findByRole('list', { name: 'Customers' })
+    await waitFor(() => expect(api.callsTo(COUNT).length).toBeGreaterThan(0))
+    expect(screen.getByRole('button', { name: 'Follow-up due' })).toBe(chip)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+
+    await user.click(chip)
+
+    await waitFor(() => expect(lastParams(api, CUSTOMERS).get('followUp')).toBe('due'))
+    expect(screen.getByRole('button', { name: 'Follow-up due' })).toHaveAttribute('aria-pressed', 'true')
   })
 })

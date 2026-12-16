@@ -14,5 +14,6 @@ export interface DashboardSummary {
   lowStockCount: number
   outOfStockCount: number
   openInquiries: number
+  followUpsDue: number
   lowStock: LowStockItem[]
 }

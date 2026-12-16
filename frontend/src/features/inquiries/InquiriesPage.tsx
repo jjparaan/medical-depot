@@ -1,5 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { adminInquiriesApi } from './api'
 import { CustomerCard } from './CustomerCard'
 import { InquiryRow } from './InquiryRow'
@@ -18,7 +19,10 @@ const filters: { label: string; value: InquiryStatus | '' }[] = [
 
 export function InquiriesPage() {
   const queryClient = useQueryClient()
-  const [status, setStatus] = useState<InquiryStatus | ''>('New')
+  // The dashboard card links here with ?followUp=due. It only sets the starting state; nothing is written back to the URL.
+  const [searchParams] = useSearchParams()
+  const [dueOnly, setDueOnly] = useState(() => searchParams.get('followUp') === 'due')
+  const [status, setStatus] = useState<InquiryStatus | ''>(() => (searchParams.get('followUp') === 'due' ? '' : 'New'))
   const [searchInput, setSearchInput] = useState('')
   const [search, setSearch] = useState('')
   const [grouped, setGrouped] = useState(true)
@@ -36,16 +40,25 @@ export function InquiriesPage() {
     return () => clearTimeout(timer)
   }, [searchInput, search])
 
-  const params = { status: status || undefined, search: search || undefined, page }
+  const params = {
+    status: status || undefined,
+    followUp: dueOnly ? ('due' as const) : undefined,
+    search: search || undefined,
+    page,
+  }
+
+  // Under ['admin', ...] so every refresh after a follow-up, status or sale change updates the number too.
+  const dueCount = useQuery({ queryKey: ['admin', 'inquiries', 'follow-up-count'], queryFn: adminInquiriesApi.followUpCount })
+  const dueLabel = dueCount.data ? `Follow-up due (${dueCount.data.due})` : 'Follow-up due'
 
   const customers = useQuery({
-    queryKey: ['admin', 'inquiries', 'customers', status, search, grouped, page],
+    queryKey: ['admin', 'inquiries', 'customers', status, dueOnly, search, grouped, page],
     queryFn: () => adminInquiriesApi.customers(params),
     placeholderData: keepPreviousData,
     enabled: grouped,
   })
   const flat = useQuery({
-    queryKey: ['admin', 'inquiries', 'flat', status, search, grouped, page],
+    queryKey: ['admin', 'inquiries', 'flat', status, dueOnly, search, grouped, page],
     queryFn: () => adminInquiriesApi.inquiries(params),
     placeholderData: keepPreviousData,
     enabled: !grouped,
@@ -82,15 +95,28 @@ export function InquiriesPage() {
             key={filter.label}
             type="button"
             className="chip"
-            aria-pressed={status === filter.value}
+            aria-pressed={!dueOnly && status === filter.value}
             onClick={() => {
               setStatus(filter.value)
+              setDueOnly(false)
               setPage(1)
             }}
           >
             {filter.label}
           </button>
         ))}
+        <button
+          type="button"
+          className="chip"
+          aria-pressed={dueOnly}
+          onClick={() => {
+            setStatus('')
+            setDueOnly(true)
+            setPage(1)
+          }}
+        >
+          {dueLabel}
+        </button>
       </div>
 
       <div className="inquiries-toolbar">

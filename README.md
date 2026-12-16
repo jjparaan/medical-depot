@@ -210,6 +210,14 @@ An inquiry only has a status, so a lead can go quiet. Staff can now keep **notes
 
 Each inquiry in those lists now also carries `followUpOn` (`"yyyy-MM-dd"` or `null`) and `notes`, and `GET /api/admin/dashboard/summary` gains `followUpsDue` (same definition as the count).
 
+**Front-end behaviour.**
+
+- **On each open inquiry row** (grouped or flat view) there is a follow-up line: "No follow-up set" with **Set follow-up**, or "Follow up {date}" with **Change**, plus an **Overdue** badge (date before today) or a **Due today** badge. The form takes a date (the picker starts at today; "today" is the Philippine day, whatever the browser's time zone), **Save**, **Clear** (only when a date is set) and **Cancel**. A date the server refuses (a past date typed by hand, for instance) shows its message in a red alert and saves nothing. A Closed row shows no follow-up line, because closing clears the date.
+- **Notes.** A **Notes (n)** button on every row, in any status, opens the thread (newest first, each with the author and time) and a box with **Add note**. Notes cannot be edited or deleted.
+- **The chip.** **Follow-up due (n)** sits in the status group after Closed; n is the count of due inquiries (just "Follow-up due" while the count loads or if it fails, and the chip still works). Choosing it clears the status filter, so it lists due inquiries of any status, and it is shown pressed instead of All; choosing All, New, Contacted or Closed turns it off again. The count refreshes after every change made on the page (follow-up set or cleared, status change, sale), because it shares the page's `['admin', ...]` refresh.
+- **The URL.** `/admin/inquiries?followUp=due` opens the page already on the chip (any other value is ignored). It is read once when the page opens; picking chips afterwards does not change the address.
+- **The dashboard card.** **Follow-ups due** sits right after Open inquiries and shows the same count as the chip. Anyone who can open Inquiries also sees a **View** link in the card, while the number is above 0, that goes to `/admin/inquiries?followUp=due`. An Investor (Dashboard but no Inquiries) sees the number without the link.
+
 **Upgrading:** one migration (`AddInquiryFollowUp`) adds the `InquiryNotes` table and the `Inquiries.FollowUpOn` column. Nothing is seeded and no existing inquiry gets a date. Run the API as usual (migrations apply on startup in development), or `dotnet ef database update` for another database.
 
 ## Layout

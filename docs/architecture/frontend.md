@@ -19,10 +19,11 @@ frontend/src/
                             LoginPage, NoAccessPage, ForbiddenPage, api.ts, types.ts (Me, Role, PermissionKey...)
     catalog/                public browse: CatalogPage, ProductDetailPage, ProductCard, api, types
     inquiry-cart/           public cart + submit: InquiryCartContext, InquiryPage, api, types
-    inquiries/              staff inbox: InquiriesPage, InquiryRow (Mark as sold, Sold badge and sale details), api, types
+    inquiries/              staff inbox: InquiriesPage (status chips and the Follow-up due chip), InquiryRow (Mark as sold, Sold badge and
+                            sale details), FollowUpControl, InquiryNotes, api, types
     sales/                  MarkSoldModal, SaleDetails, VoidSaleModal, SalesSummarySection (the dashboard cards), api, types
     products/               staff products: ProductsPage, ProductFormPage, StockPanel, api, types (+ categories, stock)
-    dashboard/              DashboardPage (renders the sales cards), api, types
+    dashboard/              DashboardPage (renders the sales cards and the Follow-ups due card), api, types
     reports/                ReportsPage, RangeSelector, one component per report (TopInquiredReport, DemandVsStockReport,
                             InquiryVolumeReport, OpenInquiriesReport), csv.ts (Export CSV), api, types
     users/                  UsersPage, api, types
@@ -77,6 +78,8 @@ The allowed slice-to-slice dependencies (`SLICES` in `eslint.config.js`; a slice
 | `sales` | `auth` |
 
 `sales` owns everything about recording, voiding and totalling sales and exports its parts through `index.ts` (`MarkSoldModal`, `SaleDetails`, `SalesSummarySection` and the `Sale` types). It reads `useAuth().can('sales')` from `auth` to decide what to show (`SaleDetails` shows **Void sale**, `SalesSummarySection` renders nothing without the permission). The `inquiries` page renders `MarkSoldModal` and `SaleDetails` on a row, and the dashboard renders `SalesSummarySection`, so neither needs to know how sales work; `sales` imports neither of them, so there is no cycle. Sales is a module without a page of its own: it has the `sales` key in `PermissionKey` (and a row on the Roles page) but no entry in `modulePaths`, so it adds no menu item and no route.
+
+**Inquiry follow-up** lives entirely in `inquiries` (`FollowUpControl` and `InquiryNotes` on each row, the chip on the page) and adds no slice edge. `InquiriesPage` keeps the due filter as its own boolean next to the status (choosing the chip sets status to "all"; choosing any status chip clears the boolean), sends `followUp=due` on both list queries and includes it in their query keys so they refetch. It reads `?followUp=due` once through `useSearchParams` for the starting state and never writes the URL. The count (`adminInquiriesApi.followUpCount`) is a query under `['admin', 'inquiries', 'follow-up-count']`, so the page's existing `invalidateQueries({ queryKey: ['admin'] })` after a status change, sale, note or follow-up change refreshes it; a failed count only drops the number from the chip. The dashboard does not import `inquiries` (the `dashboard` -> `inquiries` edge would be new and is not needed): its **Follow-ups due** card links to the page by the route string `/admin/inquiries?followUp=due`, shown only when `useAuth().can('inquiries')` and the number is above 0. Dates are calendar days (`yyyy-MM-dd`) compared as strings; `shared/lib/format.ts` holds `todayInManila`, `formatDateOnly` and `followUpStatus`, so "today" is the Philippine day, as on the server.
 
 Imports use the alias `@/` = `src/` (`tsconfig.app.json` `paths` + `vite.config.ts` `resolve.alias`; Vitest reads the Vite
 config). Inside one slice use relative imports (`./api`); everything else uses `@/`.

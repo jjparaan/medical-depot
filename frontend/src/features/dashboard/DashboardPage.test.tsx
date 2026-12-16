@@ -28,6 +28,7 @@ const summary = (overrides: Partial<DashboardSummary> = {}): DashboardSummary =>
   lowStockCount: 2,
   outOfStockCount: 1,
   openInquiries: 4,
+  followUpsDue: 3,
   lowStock: [
     { productId: 'pc', sku: 'C', name: 'Product C', stockOnHand: 0, reorderLevel: 2 },
     { productId: 'pb', sku: 'B', name: 'Product B', stockOnHand: 5, reorderLevel: 5 },
@@ -52,6 +53,7 @@ describe('DashboardPage', () => {
     expect(stat('Low stock').getByText('2')).toBeInTheDocument()
     expect(stat('Out of stock').getByText('1')).toBeInTheDocument()
     expect(stat('Open inquiries').getByText('4')).toBeInTheDocument()
+    expect(stat('Follow-ups due').getByText('3')).toBeInTheDocument()
   })
 
   it('lists low stock items and links them to the product page for the owner', async () => {
@@ -107,6 +109,36 @@ describe('DashboardPage', () => {
     expect(screen.queryByRole('region', { name: 'Revenue' })).not.toBeInTheDocument()
     expect(screen.queryByRole('group', { name: 'Sales period' })).not.toBeInTheDocument()
     expect(api.callsTo(SALES)).toHaveLength(0)
+  })
+
+  it('links the follow-ups card to the due inquiries for someone who can open inquiries', async () => {
+    mockApi({ ...signedIn('Owner'), [SUMMARY]: () => summary(), [SALES]: salesSummary })
+
+    renderApp('/admin/dashboard')
+
+    const card = await screen.findByRole('region', { name: 'Follow-ups due' })
+    expect(within(card).getByRole('link', { name: 'View' })).toHaveAttribute('href', '/admin/inquiries?followUp=due')
+    expect(stat('Open inquiries').queryByRole('link')).not.toBeInTheDocument()
+  })
+
+  it('shows the follow-ups card without a link when nothing is due', async () => {
+    mockApi({ ...signedIn('Owner'), [SUMMARY]: () => summary({ followUpsDue: 0 }), [SALES]: salesSummary })
+
+    renderApp('/admin/dashboard')
+
+    expect(await screen.findByRole('region', { name: 'Follow-ups due' })).toBeInTheDocument()
+    expect(stat('Follow-ups due').getByText('0')).toBeInTheDocument()
+    expect(stat('Follow-ups due').queryByRole('link')).not.toBeInTheDocument()
+  })
+
+  it('shows an investor the follow-ups card without a link', async () => {
+    mockApi({ ...signedIn('Investor'), [SUMMARY]: () => summary() })
+
+    renderApp('/admin/dashboard')
+
+    expect(await screen.findByRole('region', { name: 'Follow-ups due' })).toBeInTheDocument()
+    expect(stat('Follow-ups due').getByText('3')).toBeInTheDocument()
+    expect(stat('Follow-ups due').queryByRole('link')).not.toBeInTheDocument()
   })
 
   it('says when nothing needs restocking', async () => {

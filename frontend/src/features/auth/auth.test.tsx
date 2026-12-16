@@ -22,6 +22,7 @@ const landingRoutes = {
     lowStockCount: 0,
     outOfStockCount: 0,
     openInquiries: 0,
+    followUpsDue: 0,
     lowStock: [],
   }),
 }
