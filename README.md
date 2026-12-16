@@ -199,7 +199,7 @@ An inquiry only has a status, so a lead can go quiet. Staff can now keep **notes
 - **Follow-up date.** One optional calendar day on the inquiry (a Philippine date, no time of day). Setting it again replaces it; clearing it sends `null`. A valid date is today up to 365 days ahead; a past date, a date more than a year out or anything that is not a real `yyyy-MM-dd` is a `400` keyed `followUpOn`.
 - **Closed means no follow-up.** Closing an inquiry (one, several at once, or recording a sale) clears its date, setting one on a Closed inquiry is a `409` ("A closed inquiry has no follow-up."), and reopening does not bring the old date back. Marking an inquiry Contacted keeps it.
 - **Due** means the follow-up date is **today or earlier (Philippine time)** and the inquiry is not Closed. The filter, the count and the dashboard card all use this one definition.
-- **Where it shows.** The Inquiries page has a **Follow-up due (n)** filter chip next to All, New, Contacted and Closed (it lists due inquiries of any status, oldest follow-up date first), and the dashboard has a **Follow-ups due** card next to Open inquiries.
+- **Where it shows.** The Inquiries page has a **Follow-up due (n)** filter chip next to All, New, Contacted and Closed (it lists due inquiries of any status; in the flat view, oldest follow-up date first, while in the grouped view, the default, customers keep their usual order and only the due inquiries are shown inside each), and the dashboard has a **Follow-ups due** card next to Open inquiries.
 
 | Method and path | Needs | What it does |
 |---|---|---|
