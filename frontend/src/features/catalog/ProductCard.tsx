@@ -1,11 +1,14 @@
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import type { CatalogProduct } from './types'
 import { formatMoney } from '@/shared/lib/format'
 import { ProductImage } from './ProductImage'
+import { backToResultsState } from './backToResults'
 
 export function ProductCard({ product }: { product: CatalogProduct }) {
+  const { search } = useLocation()
   return (
-    <Link to={`/products/${product.slug}`} className="card product-card">
+    // The product page reads the list's filters from here to offer "Back to results".
+    <Link to={`/products/${product.slug}`} state={backToResultsState(search)} className="card product-card">
       <ProductImage
         name={product.name}
         categoryName={product.categoryName}
