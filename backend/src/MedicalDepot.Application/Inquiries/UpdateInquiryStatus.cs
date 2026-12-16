@@ -31,6 +31,6 @@ public sealed class UpdateInquiryStatus(IAppDbContext db)
         if (request.Status == InquiryStatus.Closed) inquiry.FollowUpOn = null;
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
-        return InquiryDto.From(inquiry);
+        return InquiryDto.From(inquiry, (await InquiryQueries.NotesFor(db, [id]))[id]);
     }
 }

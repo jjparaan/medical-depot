@@ -53,6 +53,7 @@ public sealed class ListInquiryCustomers(IAppDbContext db, ITextSearch search, T
         var loaded = (await db.Inquiries.AsNoTracking().WithItemsAndSale()
                 .Where(i => pageIds.Contains(i.Id)).ToListAsync())
             .ToDictionary(i => i.Id);
+        var notes = await InquiryQueries.NotesFor(db, loaded.Keys.ToList());
 
         var items = pageGroups.Select(g =>
         {
@@ -70,7 +71,7 @@ public sealed class ListInquiryCustomers(IAppDbContext db, ITextSearch search, T
                 ContactedCount: ordered.Count(r => r.Status == InquiryStatus.Contacted),
                 ClosedCount: ordered.Count(r => r.Status == InquiryStatus.Closed),
                 LatestAt: g.Latest,
-                Inquiries: ordered.Where(r => loaded.ContainsKey(r.Id)).Select(r => InquiryDto.From(loaded[r.Id])).ToList());
+                Inquiries: ordered.Where(r => loaded.ContainsKey(r.Id)).Select(r => InquiryDto.From(loaded[r.Id], notes[r.Id])).ToList());
         }).ToList();
 
         return new PagedResult<InquiryCustomerDto>(items, groups.Count, page, pageSize);

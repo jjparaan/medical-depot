@@ -33,6 +33,7 @@ public sealed class ListInquiries(IAppDbContext db, ITextSearch search, TimeProv
             .Skip((page - 1) * pageSize).Take(pageSize)
             .WithItemsAndSale()
             .ToListAsync();
-        return new PagedResult<InquiryDto>(rows.Select(InquiryDto.From).ToList(), total, page, pageSize);
+        var notes = await InquiryQueries.NotesFor(db, rows.Select(i => i.Id).ToList());
+        return new PagedResult<InquiryDto>(rows.Select(i => InquiryDto.From(i, notes[i.Id])).ToList(), total, page, pageSize);
     }
 }

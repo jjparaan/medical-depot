@@ -72,6 +72,26 @@ public class InquiryNoteTests(ApiFactory factory) : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task An_inquiry_with_several_items_and_notes_lists_each_note_once_in_the_flat_and_grouped_lists()
+    {
+        var staff = await factory.ClientAsync(Roles.Staff);
+        var (inquiryId, lines) = await SalesSupport.ArrangeAsync(
+            factory, new SaleLineSpec(Asked: 1, Stock: 3), new SaleLineSpec(Asked: 2, Stock: 3), new SaleLineSpec(Asked: 1, Stock: 3));
+        foreach (var text in new[] { "one", "two", "three" })
+            (await staff.PostJsonAsync(NoteUrl(inquiryId), new AddInquiryNoteRequest(text))).EnsureSuccessStatusCode();
+
+        var flat = await FindInListAsync(staff, inquiryId);
+        var grouped = await (await staff.GetAsync("/api/admin/inquiries/customers?pageSize=100")).ReadAsAsync<PagedResult<InquiryCustomerDto>>();
+        var inGroup = Assert.Single(grouped.Items.SelectMany(c => c.Inquiries), i => i.Id == inquiryId);
+
+        foreach (var inquiry in new[] { flat, inGroup })
+        {
+            Assert.Equal(lines.Count, inquiry.Items.Count);
+            Assert.Equal(["three", "two", "one"], inquiry.Notes.Select(n => n.Text).ToArray());
+        }
+    }
+
+    [Fact]
     public async Task The_text_is_trimmed()
     {
         var staff = await factory.ClientAsync(Roles.Staff);

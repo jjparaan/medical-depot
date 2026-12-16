@@ -46,6 +46,6 @@ public sealed class SetInquiryFollowUp(IAppDbContext db, TimeProvider clock)
         inquiry.FollowUpOn = date;
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
-        return InquiryDto.From(inquiry);
+        return InquiryDto.From(inquiry, (await InquiryQueries.NotesFor(db, [id]))[id]);
     }
 }

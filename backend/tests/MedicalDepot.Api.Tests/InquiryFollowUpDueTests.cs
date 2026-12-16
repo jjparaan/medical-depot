@@ -161,7 +161,7 @@ public class InquiryFollowUpDueTests(ApiFactory factory) : IClassFixture<ApiFact
     }
 
     [Fact]
-    public async Task The_count_route_is_not_captured_by_an_id_route()
+    public async Task The_count_route_answers_with_a_due_count_and_an_id_route_still_resolves()
     {
         var staff = await factory.ClientAsync(Roles.Staff);
 

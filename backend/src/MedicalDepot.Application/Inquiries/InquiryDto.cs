@@ -16,10 +16,11 @@ public record InquiryDto(
     InquiryStatus Status, DateTimeOffset CreatedAt, List<InquiryLineDto> Items, SaleDto? Sale,
     DateOnly? FollowUpOn, List<InquiryNoteDto> Notes)
 {
-    public static InquiryDto From(Inquiry i) => new(
+    /// <param name="notes">The inquiry's notes (see <c>InquiryQueries.NotesFor</c>); listed newest first.</param>
+    public static InquiryDto From(Inquiry i, IEnumerable<InquiryNote> notes) => new(
         i.Id, i.CustomerName, i.Phone, i.Email, i.Message, i.Status, i.CreatedAt,
         i.Items.Select(x => new InquiryLineDto(x.ProductId, x.ProductName, x.Quantity, x.IsPrescriptionOnly)).ToList(),
         i.Sales.FirstOrDefault(s => s.Status == SaleStatus.Completed) is { } sale ? SaleDto.From(sale) : null,
         i.FollowUpOn,
-        i.Notes.OrderByDescending(n => n.CreatedAt).ThenByDescending(n => n.Id).Select(InquiryNoteDto.From).ToList());
+        notes.OrderByDescending(n => n.CreatedAt).ThenByDescending(n => n.Id).Select(InquiryNoteDto.From).ToList());
 }
