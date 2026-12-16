@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useQuery } from '@tanstack/react-query'
 import { describe, expect, it } from 'vitest'
@@ -47,7 +47,7 @@ describe('InquiryNotes', () => {
     expect(screen.queryByLabelText('Note for Maria Santos')).not.toBeInTheDocument()
   })
 
-  it('expands to list the notes newest first with author, time and text', async () => {
+  it('expands to list the notes in the order given with author, time and text', async () => {
     const user = userEvent.setup()
     setup({ notes: twoNotes })
     await user.click(toggle(2))
@@ -98,6 +98,37 @@ describe('InquiryNotes', () => {
     await waitFor(() => expect(noteBox()).toHaveValue(''))
     expect(toggle(0)).toHaveAttribute('aria-expanded', 'true')
     await waitFor(() => expect(api.callsTo(PROBE)).toHaveLength(2))
+  })
+
+  it('disables the box while the add is pending and keeps what was typed meanwhile', async () => {
+    const user = userEvent.setup()
+    let release: () => void = () => {}
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    setup({}, async () => {
+      await gate
+      return inquiryNote()
+    })
+    await user.click(toggle(0))
+    await user.type(noteBox(), 'First')
+    await user.click(addButton())
+
+    await waitFor(() => expect(noteBox()).toBeDisabled())
+    fireEvent.change(noteBox(), { target: { value: 'First and more' } })
+    release()
+
+    await waitFor(() => expect(noteBox()).toBeEnabled())
+    expect(noteBox()).toHaveValue('First and more')
+  })
+
+  it('moves focus back to the box once the add has finished', async () => {
+    const user = userEvent.setup()
+    setup()
+    await user.click(toggle(0))
+    await user.type(noteBox(), 'Hello')
+    await user.click(addButton())
+
+    await waitFor(() => expect(noteBox()).toHaveValue(''))
+    await waitFor(() => expect(noteBox()).toHaveFocus())
   })
 
   it('shows the server field error in an alert, keeps the text and refreshes', async () => {

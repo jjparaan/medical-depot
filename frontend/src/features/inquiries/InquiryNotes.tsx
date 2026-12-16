@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { adminInquiriesApi } from './api'
 import type { Inquiry } from './types'
 import { splitErrors } from '@/shared/lib/formErrors'
@@ -14,11 +14,15 @@ export function InquiryNotes({ inquiry }: { inquiry: Inquiry }) {
   const [open, setOpen] = useState(false)
   const [text, setText] = useState('')
   const [message, setMessage] = useState<string | null>(null)
+  const textArea = useRef<HTMLTextAreaElement>(null)
+  const refocus = useRef(false)
 
   const add = useMutation({
     mutationFn: (note: string) => adminInquiriesApi.addNote(inquiry.id, note),
-    onSuccess: async () => {
-      setText('')
+    onSuccess: async (_saved, sent) => {
+      // Clear the box only if it still holds what was sent; anything typed since stays.
+      setText((current) => (current.trim() === sent ? '' : current))
+      refocus.current = true
       await queryClient.invalidateQueries({ queryKey: ['admin'] })
     },
     onError: (error) => {
@@ -26,6 +30,14 @@ export function InquiryNotes({ inquiry }: { inquiry: Inquiry }) {
       setMessage(splitErrors(error, [], FALLBACK_MESSAGE).formMessage)
     },
   })
+
+  // The box is disabled while the add is pending, so focus can only go back once it is enabled again.
+  useEffect(() => {
+    if (!add.isPending && refocus.current) {
+      refocus.current = false
+      textArea.current?.focus()
+    }
+  }, [add.isPending])
 
   const customer = inquiry.customerName
   const count = inquiry.notes.length
@@ -75,7 +87,9 @@ export function InquiryNotes({ inquiry }: { inquiry: Inquiry }) {
               <label htmlFor={`${panelId}-text`}>{`Note for ${customer}`}</label>
               <textarea
                 id={`${panelId}-text`}
+                ref={textArea}
                 maxLength={1000}
+                disabled={add.isPending}
                 value={text}
                 onChange={(event) => {
                   setText(event.target.value)

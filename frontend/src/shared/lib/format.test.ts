@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { followUpStatus, formatDateOnly, formatDateTime, formatMoney, todayInManila } from './format'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { daysFromTodayInManila, followUpStatus, formatDateOnly, formatDateTime, formatMoney, todayInManila } from './format'
 
 describe('format', () => {
   it('formats money as Philippine pesos with two decimals', () => {
@@ -12,8 +12,28 @@ describe('format', () => {
     expect(formatDateOnly('2026-01-01')).toBe('Thu, Jan 1')
   })
 
-  it('gives today in Manila as yyyy-MM-dd', () => {
-    expect(todayInManila()).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+  describe('Manila calendar day', () => {
+    afterEach(() => vi.useRealTimers())
+
+    it('gives today in Manila as yyyy-MM-dd, ahead of UTC late in the day', () => {
+      expect(todayInManila()).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(new Date('2026-12-16T15:59:00Z')) // 23:59 in Manila
+      expect(todayInManila()).toBe('2026-12-16')
+      vi.setSystemTime(new Date('2026-12-16T16:00:00Z')) // midnight in Manila
+      expect(todayInManila()).toBe('2026-12-17')
+      vi.setSystemTime(new Date('2027-01-01T00:30:00Z'))
+      expect(todayInManila()).toBe('2027-01-01')
+    })
+
+    it('adds and subtracts days across month and year ends', () => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(new Date('2026-12-30T04:00:00Z'))
+      expect(daysFromTodayInManila(0)).toBe('2026-12-30')
+      expect(daysFromTodayInManila(3)).toBe('2027-01-02')
+      expect(daysFromTodayInManila(-30)).toBe('2026-11-30')
+      expect(daysFromTodayInManila(365)).toBe('2027-12-30')
+    })
   })
 
   it('classifies a follow-up date against today', () => {

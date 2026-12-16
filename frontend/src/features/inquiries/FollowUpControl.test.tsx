@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { describe, expect, it } from 'vitest'
 import { FollowUpControl } from './FollowUpControl'
 import type { Inquiry } from './types'
-import { formatDateOnly, todayInManila } from '@/shared/lib/format'
+import { daysFromTodayInManila as daysFromToday, formatDateOnly, todayInManila } from '@/shared/lib/format'
 import { signedIn } from '@/shared/test/auth'
 import { inquiry } from '@/shared/test/fixtures'
 import { jsonResponse, mockApi } from '@/shared/test/mockApi'
@@ -13,12 +13,6 @@ import { renderRoute } from '@/shared/test/render'
 
 const FOLLOW_UP = 'PUT /api/admin/inquiries/i1/follow-up'
 const PROBE = 'GET /api/admin/probe'
-
-/** A yyyy-MM-dd that is `days` from today in Manila, so no test depends on the clock. */
-function daysFromToday(days: number): string {
-  const [year, month, day] = todayInManila().split('-').map(Number)
-  return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10)
-}
 
 /** An `['admin', ...]` query, standing in for the lists and counts that must refresh after a change. */
 function AdminProbe() {
@@ -82,6 +76,7 @@ describe('FollowUpControl', () => {
 
     expect(dateInput()).toHaveAttribute('type', 'date')
     expect(dateInput()).toHaveAttribute('min', todayInManila())
+    expect(dateInput()).toHaveAttribute('max', daysFromToday(365))
     expect(dateInput()).toHaveValue('')
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
     expect(screen.queryByRole('button', { name: 'Clear' })).not.toBeInTheDocument()
@@ -115,6 +110,48 @@ describe('FollowUpControl', () => {
     await waitFor(() => expect(api.callsTo(FOLLOW_UP)).toHaveLength(1))
     expect(api.callsTo(FOLLOW_UP)[0].body).toEqual({ followUpOn: null })
     await waitFor(() => expect(screen.queryByLabelText('Follow-up date')).not.toBeInTheDocument())
+  })
+
+  it('prefills a date of today as it is', async () => {
+    const user = userEvent.setup()
+    const today = todayInManila()
+    setup({ followUpOn: today })
+    await user.click(screen.getByRole('button', { name: 'Change follow-up for Maria Santos' }))
+
+    expect(dateInput()).toHaveValue(today)
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
+  })
+
+  it('leaves an overdue date blank so Save needs a new pick', async () => {
+    const user = userEvent.setup()
+    setup({ followUpOn: daysFromToday(-2) })
+    await user.click(screen.getByRole('button', { name: 'Change follow-up for Maria Santos' }))
+    expect(dateInput()).toHaveValue('')
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Clear' })).toBeEnabled()
+    fireEvent.change(dateInput(), { target: { value: daysFromToday(2) } })
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
+  })
+
+  it('focuses the date input on open and returns focus to the Set button on Cancel', async () => {
+    const user = userEvent.setup()
+    setup()
+    await user.click(screen.getByRole('button', { name: 'Set follow-up for Maria Santos' }))
+    expect(dateInput()).toHaveFocus()
+
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Set follow-up for Maria Santos' })).toHaveFocus())
+  })
+
+  it('returns focus to the Set button after a successful save', async () => {
+    const user = userEvent.setup()
+    setup()
+    await user.click(screen.getByRole('button', { name: 'Set follow-up for Maria Santos' }))
+    fireEvent.change(dateInput(), { target: { value: daysFromToday(3) } })
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(screen.queryByLabelText('Follow-up date')).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Set follow-up for Maria Santos' })).toHaveFocus())
   })
 
   it('Cancel closes the form without calling the server', async () => {

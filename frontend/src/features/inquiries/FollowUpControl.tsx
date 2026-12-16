@@ -1,11 +1,13 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { adminInquiriesApi } from './api'
 import type { Inquiry } from './types'
 import { ApiError } from '@/shared/api/client'
 import { splitErrors } from '@/shared/lib/formErrors'
-import { followUpStatus, formatDateOnly, todayInManila } from '@/shared/lib/format'
+import { daysFromTodayInManila, followUpStatus, formatDateOnly, todayInManila } from '@/shared/lib/format'
 
+/** The server accepts a date up to a year ahead. */
+const MAX_DAYS_AHEAD = 365
 const FALLBACK_MESSAGE = 'Could not save the follow-up. Please try again.'
 
 /** The follow-up line of an inquiry row, with an inline form to set, change or clear the date. Closed inquiries have none. */
@@ -14,12 +16,29 @@ export function FollowUpControl({ inquiry }: { inquiry: Inquiry }) {
   const [editing, setEditing] = useState(false)
   const [value, setValue] = useState('')
   const [message, setMessage] = useState<string | null>(null)
+  const openButton = useRef<HTMLButtonElement>(null)
+  const dateField = useRef<HTMLInputElement>(null)
+  const returnFocus = useRef(false)
+
+  const close = () => {
+    returnFocus.current = true
+    setEditing(false)
+  }
+
+  // The form and the Set/Change button swap places: focus the date when the form opens, the button when it closes.
+  useEffect(() => {
+    if (editing) dateField.current?.focus()
+    else if (returnFocus.current) {
+      returnFocus.current = false
+      openButton.current?.focus()
+    }
+  }, [editing])
 
   const save = useMutation({
     mutationFn: (followUpOn: string | null) => adminInquiriesApi.setFollowUp(inquiry.id, followUpOn),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['admin'] })
-      setEditing(false)
+      close()
     },
     onError: (error) => {
       // The inquiry may have changed under us (closed by someone else): refresh so the row shows the truth.
@@ -40,7 +59,8 @@ export function FollowUpControl({ inquiry }: { inquiry: Inquiry }) {
   const customer = inquiry.customerName
 
   const open = () => {
-    setValue(current ?? '')
+    // An overdue date is not a valid pick (the server refuses the past), so it is left blank.
+    setValue(current && current >= todayInManila() ? current : '')
     setMessage(null)
     setEditing(true)
   }
@@ -57,6 +77,7 @@ export function FollowUpControl({ inquiry }: { inquiry: Inquiry }) {
         {status === 'today' && <span className="badge">Due today</span>}
         {!editing && (
           <button
+            ref={openButton}
             type="button"
             className="btn"
             aria-label={`${current ? 'Change' : 'Set'} follow-up for ${customer}`}
@@ -79,8 +100,10 @@ export function FollowUpControl({ inquiry }: { inquiry: Inquiry }) {
             <label htmlFor={`followup-${inquiry.id}`}>Follow-up date</label>
             <input
               id={`followup-${inquiry.id}`}
+              ref={dateField}
               type="date"
               min={todayInManila()}
+              max={daysFromTodayInManila(MAX_DAYS_AHEAD)}
               value={value}
               onChange={(event) => {
                 setValue(event.target.value)
@@ -102,7 +125,7 @@ export function FollowUpControl({ inquiry }: { inquiry: Inquiry }) {
                 Clear
               </button>
             )}
-            <button type="button" className="btn" disabled={save.isPending} onClick={() => setEditing(false)}>
+            <button type="button" className="btn" disabled={save.isPending} onClick={close}>
               Cancel
             </button>
           </div>

@@ -16,13 +16,23 @@ export const formatLocalDateTime = (iso: string): string => localDateTime.format
 
 // A calendar date with no time of day (yyyy-MM-dd). Read as UTC and formatted as UTC so it never shifts a day.
 const dateOnly = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })
-const manilaToday = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' })
+const manilaToday = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' })
 
 /** A yyyy-MM-dd calendar date as e.g. "Mon, Dec 21". */
 export const formatDateOnly = (isoDate: string): string => dateOnly.format(new Date(`${isoDate}T00:00:00Z`))
 
 /** Today's calendar day in the Philippines as yyyy-MM-dd, whatever the viewer's own time zone is. */
-export const todayInManila = (): string => manilaToday.format(new Date())
+export function todayInManila(): string {
+  const parts = manilaToday.formatToParts(new Date())
+  const part = (type: 'year' | 'month' | 'day') => parts.find((p) => p.type === type)?.value ?? ''
+  return `${part('year')}-${part('month')}-${part('day')}`
+}
+
+/** The calendar day `days` after today in the Philippines as yyyy-MM-dd (negative for days before). */
+export function daysFromTodayInManila(days: number): string {
+  const [year, month, day] = todayInManila().split('-').map(Number)
+  return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10)
+}
 
 /** Where a follow-up date stands against today (both yyyy-MM-dd, so plain string comparison orders them). */
 export function followUpStatus(followUpOn: string, today: string): 'overdue' | 'today' | 'later' {
