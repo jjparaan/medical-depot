@@ -18,6 +18,8 @@ public static class InquiryEndpoints
         admin.MapGet("/customers", ListCustomers);
         admin.MapPut("/status", UpdateManyStatus);
         admin.MapPut("/{id:guid}/status", UpdateStatus);
+        admin.MapPost("/{id:guid}/notes", AddNote);
+        admin.MapPut("/{id:guid}/follow-up", SetFollowUp);
         admin.MapGet("/{id:guid}/sale-draft", SaleDraft);
         admin.MapPost("/{id:guid}/sale", RecordSaleHandler);
         return app;
@@ -50,4 +52,12 @@ public static class InquiryEndpoints
     private static async Task<IResult> RecordSaleHandler(Guid id, RecordSaleRequest request, ClaimsPrincipal user, RecordSale recordSale) =>
         (await recordSale.ExecuteAsync(id, request, user.ToCurrentUser()))
             .ToHttp(sale => Results.Json(sale, statusCode: StatusCodes.Status201Created));
+
+    // 201 without a Location header: there is no route to read a single note back (the inquiry carries them).
+    private static async Task<IResult> AddNote(Guid id, AddInquiryNoteRequest request, ClaimsPrincipal user, AddInquiryNote addInquiryNote) =>
+        (await addInquiryNote.ExecuteAsync(id, request, user.ToCurrentUser()))
+            .ToHttp(note => Results.Json(note, statusCode: StatusCodes.Status201Created));
+
+    private static async Task<IResult> SetFollowUp(Guid id, SetInquiryFollowUpRequest request, SetInquiryFollowUp setInquiryFollowUp) =>
+        (await setInquiryFollowUp.ExecuteAsync(id, request)).ToOk();
 }

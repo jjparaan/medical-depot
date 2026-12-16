@@ -44,6 +44,8 @@ public static class DependencyInjection
         services.AddScoped<UpdateInquiryStatus>();
         services.AddScoped<UpdateInquiriesStatus>();
         services.AddScoped<ListInquiryCustomers>();
+        services.AddScoped<AddInquiryNote>();
+        services.AddScoped<SetInquiryFollowUp>();
 
         // Sales
         services.AddScoped<GetSaleDraft>();
