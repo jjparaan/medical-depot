@@ -18,6 +18,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public DbSet<Product> Products => Set<Product>();
     public DbSet<StockMovement> StockMovements => Set<StockMovement>();
     public DbSet<Inquiry> Inquiries => Set<Inquiry>();
+    public DbSet<InquiryNote> InquiryNotes => Set<InquiryNote>();
     public DbSet<Sale> Sales => Set<Sale>();
     public DbSet<SaleLine> SaleLines => Set<SaleLine>();
     public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();
@@ -88,7 +89,17 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             e.Property(i => i.Message).HasMaxLength(1000);
             e.Property(i => i.Status).HasConversion<string>().HasMaxLength(20);
             e.HasIndex(i => new { i.Status, i.CreatedAt });
+            e.Property(i => i.FollowUpOn).HasColumnType("date");
+            e.HasIndex(i => i.FollowUpOn);
             e.HasMany(i => i.Items).WithOne().HasForeignKey(i => i.InquiryId).OnDelete(DeleteBehavior.Cascade);
+            e.HasMany(i => i.Notes).WithOne().HasForeignKey(n => n.InquiryId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<InquiryNote>(e =>
+        {
+            e.Property(n => n.Text).HasMaxLength(1000).IsRequired();
+            e.Property(n => n.AuthorName).HasMaxLength(200).IsRequired();
+            e.HasIndex(n => new { n.InquiryId, n.CreatedAt });
         });
 
         builder.Entity<SystemSetting>(e =>

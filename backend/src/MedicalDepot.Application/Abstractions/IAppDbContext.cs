@@ -20,6 +20,7 @@ public interface IAppDbContext
     DbSet<Product> Products { get; }
     DbSet<StockMovement> StockMovements { get; }
     DbSet<Inquiry> Inquiries { get; }
+    DbSet<InquiryNote> InquiryNotes { get; }
     DbSet<Sale> Sales { get; }
     DbSet<SaleLine> SaleLines { get; }
     DbSet<SystemSetting> SystemSettings { get; }

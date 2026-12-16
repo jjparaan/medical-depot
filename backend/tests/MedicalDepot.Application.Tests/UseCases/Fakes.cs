@@ -140,6 +140,7 @@ internal sealed class FakeAppDbContext : IAppDbContext
     public DbSet<Product> Products => throw new NotSupportedException();
     public DbSet<StockMovement> StockMovements => throw new NotSupportedException();
     public DbSet<Inquiry> Inquiries => throw new NotSupportedException();
+    public DbSet<InquiryNote> InquiryNotes => throw new NotSupportedException();
     public DbSet<Sale> Sales => throw new NotSupportedException();
     public DbSet<SaleLine> SaleLines => throw new NotSupportedException();
     public DbSet<SystemSetting> SystemSettings => throw new NotSupportedException();

@@ -38,7 +38,11 @@ public sealed class UpdateInquiriesStatus(IAppDbContext db)
                 return Result<UpdateInquiriesStatusResult>.Conflict($"{sold} of the selected inquiries are sold. Void their sales before reopening.");
         }
 
-        foreach (var inquiry in inquiries) inquiry.Status = request.Status;
+        foreach (var inquiry in inquiries)
+        {
+            inquiry.Status = request.Status;
+            if (request.Status == InquiryStatus.Closed) inquiry.FollowUpOn = null;
+        }
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
         return new UpdateInquiriesStatusResult(inquiries.Count);

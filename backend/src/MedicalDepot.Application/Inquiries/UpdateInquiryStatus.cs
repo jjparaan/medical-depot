@@ -28,6 +28,7 @@ public sealed class UpdateInquiryStatus(IAppDbContext db)
             return Result<InquiryDto>.Conflict("Void the sale before reopening this inquiry.");
 
         inquiry.Status = request.Status;
+        if (request.Status == InquiryStatus.Closed) inquiry.FollowUpOn = null;
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
         return InquiryDto.From(inquiry);

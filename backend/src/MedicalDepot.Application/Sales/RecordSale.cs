@@ -86,6 +86,10 @@ public sealed class RecordSale(IAppDbContext db, TimeProvider clock)
         // UPDATE is always written even when the tracked value already says Closed.
         inquiry.Status = InquiryStatus.Closed;
         db.Entry(inquiry).Property(i => i.Status).IsModified = true;
+        // A closed inquiry has no follow-up. Same reasoning as above: written even if the value read before the lock was
+        // already null, because a follow-up set between the read and the lock must not survive the sale.
+        inquiry.FollowUpOn = null;
+        db.Entry(inquiry).Property(i => i.FollowUpOn).IsModified = true;
 
         try { await db.SaveChangesAsync(); }
         catch (DbUpdateException ex) when (DbErrors.IsUniqueViolation(ex)) { return Result<SaleDto>.Conflict(AlreadySold); }

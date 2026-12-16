@@ -163,6 +163,9 @@ namespace MedicalDepot.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<DateOnly?>("FollowUpOn")
+                        .HasColumnType("date");
+
                     b.Property<string>("Message")
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
@@ -178,6 +181,8 @@ namespace MedicalDepot.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(20)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("FollowUpOn");
 
                     b.HasIndex("Status", "CreatedAt");
 
@@ -214,6 +219,35 @@ namespace MedicalDepot.Infrastructure.Persistence.Migrations
                     b.HasIndex("ProductId");
 
                     b.ToTable("InquiryItem");
+                });
+
+            modelBuilder.Entity("MedicalDepot.Domain.Inquiries.InquiryNote", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AuthorName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("InquiryId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InquiryId", "CreatedAt");
+
+                    b.ToTable("InquiryNotes");
                 });
 
             modelBuilder.Entity("MedicalDepot.Domain.Inventory.StockMovement", b =>
@@ -597,6 +631,15 @@ namespace MedicalDepot.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("MedicalDepot.Domain.Inquiries.InquiryNote", b =>
+                {
+                    b.HasOne("MedicalDepot.Domain.Inquiries.Inquiry", null)
+                        .WithMany("Notes")
+                        .HasForeignKey("InquiryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("MedicalDepot.Domain.Inventory.StockMovement", b =>
                 {
                     b.HasOne("MedicalDepot.Domain.Catalog.Product", "Product")
@@ -686,6 +729,8 @@ namespace MedicalDepot.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("MedicalDepot.Domain.Inquiries.Inquiry", b =>
                 {
                     b.Navigation("Items");
+
+                    b.Navigation("Notes");
 
                     b.Navigation("Sales");
                 });
