@@ -24,6 +24,8 @@ const inquiry = (overrides: Partial<Inquiry> = {}): Inquiry => ({
     { productId: '00000000-0000-4000-8000-0000000000b2', productName: 'Amoxicillin 500mg', quantity: 2, isPrescriptionOnly: true },
   ],
   sale: null,
+  followUpOn: null,
+  notes: [],
   ...overrides,
 })
 
@@ -560,5 +562,36 @@ describe('InquiriesPage sales', () => {
       await waitFor(() => expect(api.callsTo('GET /api/auth/me').length).toBeGreaterThan(0))
       expect(screen.queryByRole('button', { name: 'Void sale' })).not.toBeInTheDocument()
     })
+  })
+})
+
+describe('InquiriesPage follow-up and notes', () => {
+  const routes = (items: Inquiry[]) => ({
+    ...signedIn('Staff'),
+    [CUSTOMERS]: () => paged([customer(items)]),
+    [INQUIRIES]: () => paged(items, { pageSize: 20 }),
+  })
+
+  it('shows the follow-up control and the notes toggle on a row in the grouped view', async () => {
+    mockApi(routes([inquiry()]))
+    renderApp('/admin/inquiries')
+
+    const list = await screen.findByRole('list', { name: 'Customers' })
+    expect(within(list).getByText('No follow-up set')).toBeInTheDocument()
+    expect(within(list).getByRole('button', { name: 'Set follow-up for Maria Santos' })).toBeInTheDocument()
+    expect(within(list).getByRole('button', { name: 'Notes (0) for Maria Santos' })).toBeInTheDocument()
+  })
+
+  it('shows the follow-up control and the notes toggle on a row in the flat view', async () => {
+    const user = userEvent.setup()
+    mockApi(routes([inquiry()]))
+    renderApp('/admin/inquiries')
+
+    await screen.findByRole('list', { name: 'Customers' })
+    await user.click(screen.getByRole('checkbox', { name: 'Group by customer' }))
+    const list = await screen.findByRole('list', { name: 'Inquiries' })
+    expect(within(list).getByText('No follow-up set')).toBeInTheDocument()
+    expect(within(list).getByRole('button', { name: 'Set follow-up for Maria Santos' })).toBeInTheDocument()
+    expect(within(list).getByRole('button', { name: 'Notes (0) for Maria Santos' })).toBeInTheDocument()
   })
 })

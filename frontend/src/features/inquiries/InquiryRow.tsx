@@ -1,5 +1,7 @@
 import { useRef, useState } from 'react'
 import { ContactLinks } from './contacts'
+import { FollowUpControl } from './FollowUpControl'
+import { InquiryNotes } from './InquiryNotes'
 import type { Inquiry, InquiryStatus } from './types'
 import { MarkSoldModal, SaleDetails } from '@/features/sales'
 import { formatDateTime } from '@/shared/lib/format'
@@ -55,6 +57,8 @@ export function InquiryRow({ inquiry, showCustomer = false, disabled, onChangeSt
         ))}
       </ul>
       {inquiry.message && <p className="muted inquiry-row__message">{inquiry.message}</p>}
+      <FollowUpControl inquiry={inquiry} />
+      <InquiryNotes inquiry={inquiry} />
       {sale ? (
         <>
           <SaleDetails sale={sale} />

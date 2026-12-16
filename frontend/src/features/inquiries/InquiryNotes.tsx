@@ -1,0 +1,106 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useId, useState } from 'react'
+import { adminInquiriesApi } from './api'
+import type { Inquiry } from './types'
+import { splitErrors } from '@/shared/lib/formErrors'
+import { formatDateTime } from '@/shared/lib/format'
+
+const FALLBACK_MESSAGE = 'Could not save the note. Please try again.'
+
+/** A collapsible, append-only notes thread for one inquiry (any status), newest first, with a box to add a note. */
+export function InquiryNotes({ inquiry }: { inquiry: Inquiry }) {
+  const queryClient = useQueryClient()
+  const panelId = useId()
+  const [open, setOpen] = useState(false)
+  const [text, setText] = useState('')
+  const [message, setMessage] = useState<string | null>(null)
+
+  const add = useMutation({
+    mutationFn: (note: string) => adminInquiriesApi.addNote(inquiry.id, note),
+    onSuccess: async () => {
+      setText('')
+      await queryClient.invalidateQueries({ queryKey: ['admin'] })
+    },
+    onError: (error) => {
+      void queryClient.invalidateQueries({ queryKey: ['admin'] })
+      setMessage(splitErrors(error, [], FALLBACK_MESSAGE).formMessage)
+    },
+  })
+
+  const customer = inquiry.customerName
+  const count = inquiry.notes.length
+  const trimmed = text.trim()
+
+  return (
+    <div className="inquiry-notes">
+      <div className="row">
+        <button
+          type="button"
+          className="btn"
+          aria-expanded={open}
+          aria-controls={panelId}
+          aria-label={`Notes (${count}) for ${customer}`}
+          onClick={() => setOpen((previous) => !previous)}
+        >
+          Notes ({count})
+        </button>
+      </div>
+      {open && (
+        <div id={panelId} className="inquiry-notes__panel stack">
+          {count === 0 ? (
+            <p className="muted">No notes yet.</p>
+          ) : (
+            <ul className="inquiry-notes__list" aria-label={`Notes for ${customer}`}>
+              {inquiry.notes.map((note) => (
+                <li key={note.id}>
+                  <span className="muted">
+                    {note.authorName} · {formatDateTime(note.createdAt)}
+                  </span>
+                  <p className="inquiry-notes__text">{note.text}</p>
+                </li>
+              ))}
+            </ul>
+          )}
+          <form
+            className="stack"
+            noValidate
+            onSubmit={(event) => {
+              event.preventDefault()
+              if (trimmed === '' || add.isPending) return
+              setMessage(null)
+              add.mutate(trimmed)
+            }}
+          >
+            <div className="field">
+              <label htmlFor={`${panelId}-text`}>{`Note for ${customer}`}</label>
+              <textarea
+                id={`${panelId}-text`}
+                maxLength={1000}
+                value={text}
+                onChange={(event) => {
+                  setText(event.target.value)
+                  setMessage(null)
+                }}
+              />
+            </div>
+            {message && (
+              <div role="alert" className="alert alert--error">
+                {message}
+              </div>
+            )}
+            <div className="row">
+              <button
+                type="submit"
+                className="btn btn-primary"
+                aria-label={`Add note for ${customer}`}
+                disabled={trimmed === '' || add.isPending}
+              >
+                Add note
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  )
+}

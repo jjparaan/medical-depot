@@ -1,3 +1,4 @@
+import type { Inquiry, InquiryNote } from '@/features/inquiries'
 import type { AdminProduct, Category } from '@/features/products'
 import type { RolesMatrix } from '@/features/roles'
 import type { SystemSetting } from '@/features/settings'
@@ -130,6 +131,28 @@ export function saleDraft(overrides: Partial<SaleDraft> = {}): SaleDraft {
       { inquiryItemId: 'ii1', productId: 'p1', productName: 'Digital BP Monitor', quantity: 1, unitPrice: 1200, onHand: 5 },
       { inquiryItemId: 'ii2', productId: 'p2', productName: 'Amoxicillin 500mg', quantity: 2, unitPrice: 12.5, onHand: 1 },
     ],
+    ...overrides,
+  }
+}
+
+export function inquiryNote(overrides: Partial<InquiryNote> = {}): InquiryNote {
+  return { id: 'n1', text: 'Called, will decide on Friday.', createdAt: '2026-03-02T09:00:00Z', authorName: 'Test Staff', ...overrides }
+}
+
+/** An inquiry as the staff API returns it: open, no sale, no follow-up and no notes unless given. */
+export function inquiry(overrides: Partial<Inquiry> = {}): Inquiry {
+  return {
+    id: 'i1',
+    customerName: 'Maria Santos',
+    phone: '0917 123 4567',
+    email: 'maria@example.com',
+    message: 'Is it available today?',
+    status: 'New',
+    createdAt: '2026-03-01T10:00:00Z',
+    items: [{ productId: 'p1', productName: 'Digital BP Monitor', quantity: 1, isPrescriptionOnly: false }],
+    sale: null,
+    followUpOn: null,
+    notes: [],
     ...overrides,
   }
 }
