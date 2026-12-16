@@ -85,13 +85,13 @@ export function systemSettings(): SystemSetting[] {
 export function rolesMatrix(): RolesMatrix {
   return {
     permissions: [
-      { key: 'dashboard', label: 'Dashboard', description: 'Stock and inquiry summary figures.', superAdminOnly: false },
-      { key: 'products', label: 'Products', description: 'Products, categories and stock movements.', superAdminOnly: false },
-      { key: 'inquiries', label: 'Inquiries', description: 'Customer inquiries and their status.', superAdminOnly: false },
-      { key: 'reports', label: 'Reports', description: 'Inquiry demand and stock reports.', superAdminOnly: false },
-      { key: 'users', label: 'Users', description: 'Staff and investor accounts.', superAdminOnly: false },
-      { key: 'system_config', label: 'System Config', description: 'System settings that tune the shop.', superAdminOnly: true },
-      { key: 'roles', label: 'Roles', description: 'Which modules each role can open.', superAdminOnly: true },
+      { key: 'dashboard', label: 'Dashboard', description: 'Stock and inquiry summary figures.', superAdminOnly: false, ownerOrAbove: false },
+      { key: 'products', label: 'Products', description: 'Products, categories and stock movements.', superAdminOnly: false, ownerOrAbove: false },
+      { key: 'inquiries', label: 'Inquiries', description: 'Customer inquiries and their status.', superAdminOnly: false, ownerOrAbove: false },
+      { key: 'reports', label: 'Reports', description: 'Inquiry demand and stock reports.', superAdminOnly: false, ownerOrAbove: false },
+      { key: 'users', label: 'Users', description: 'Staff and investor accounts.', superAdminOnly: false, ownerOrAbove: true },
+      { key: 'system_config', label: 'System Config', description: 'System settings that tune the shop.', superAdminOnly: true, ownerOrAbove: false },
+      { key: 'roles', label: 'Roles', description: 'Which modules each role can open.', superAdminOnly: true, ownerOrAbove: false },
     ],
     roles: [
       { name: 'SuperAdmin', locked: true, builtIn: true, permissions: ['dashboard', 'products', 'inquiries', 'reports', 'users', 'system_config', 'roles'], userCount: 1 },

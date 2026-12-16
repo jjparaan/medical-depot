@@ -100,7 +100,7 @@ describe('RolesPage', () => {
       'ProductsProducts, categories and stock movements.',
       'InquiriesCustomer inquiries and their status.',
       'ReportsInquiry demand and stock reports.',
-      'UsersStaff and investor accounts.',
+      'UsersOwner and SuperAdmin onlyStaff and investor accounts.',
       'System ConfigSuperAdmin onlySystem settings that tune the shop.',
       'RolesSuperAdmin onlyWhich modules each role can open.',
     ])
@@ -167,11 +167,11 @@ describe('RolesPage', () => {
     expect(save()).toBeDisabled()
     expect(discard()).toBeDisabled()
 
-    await user.click(box('Staff', 'Users'))
+    await user.click(box('Staff', 'Reports'))
     expect(save()).toBeEnabled()
     expect(discard()).toBeEnabled()
 
-    await user.click(box('Staff', 'Users')) // back to what is stored
+    await user.click(box('Staff', 'Reports')) // back to what is stored
     expect(save()).toBeDisabled()
   })
 
@@ -184,16 +184,16 @@ describe('RolesPage', () => {
     expect(screen.queryByText('Changed')).not.toBeInTheDocument()
     expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument()
 
-    await user.click(box('Staff', 'Users'))
+    await user.click(box('Staff', 'Reports'))
     await user.click(box('Staff', 'Products'))
 
     expect(screen.getAllByText('Changed')).toHaveLength(2)
     expect(within(roleItem('Staff')).getByText('Unsaved changes')).toBeInTheDocument()
     expect(within(roleItem('Owner')).queryByText('Unsaved changes')).not.toBeInTheDocument()
     expect(screen.getByText('3 users · unsaved changes')).toBeInTheDocument()
-    expect(roleItem('Staff')).toHaveTextContent('3 users · 2 of 7 modules') // Users on, Products off
+    expect(roleItem('Staff')).toHaveTextContent('3 users · 2 of 7 modules') // Reports on, Products off
 
-    await user.click(box('Staff', 'Users'))
+    await user.click(box('Staff', 'Reports'))
     await user.click(box('Staff', 'Products'))
 
     expect(screen.queryByText('Changed')).not.toBeInTheDocument()
@@ -205,7 +205,7 @@ describe('RolesPage', () => {
     mockApi(rolesServer().routes)
     await openPage()
     await pick(user, 'Staff')
-    await user.click(box('Staff', 'Users'))
+    await user.click(box('Staff', 'Reports'))
 
     await pick(user, 'Owner')
 
@@ -216,7 +216,7 @@ describe('RolesPage', () => {
 
     await pick(user, 'Staff')
 
-    expect(box('Staff', 'Users')).toBeChecked()
+    expect(box('Staff', 'Reports')).toBeChecked()
     expect(screen.getAllByText('Changed')).toHaveLength(1)
   })
 
@@ -227,7 +227,7 @@ describe('RolesPage', () => {
     await openPage()
 
     await pick(user, 'Staff')
-    await user.click(box('Staff', 'Users'))
+    await user.click(box('Staff', 'Reports'))
     await pick(user, 'Investor')
     await user.click(box('Investor', 'Inquiries'))
     await user.click(save())
@@ -236,7 +236,7 @@ describe('RolesPage', () => {
     expect(api.callsTo(SAVE)).toHaveLength(1)
     expect(api.callsTo(SAVE)[0].body).toEqual({
       roles: [
-        { name: 'Staff', permissions: ['products', 'inquiries', 'users'] },
+        { name: 'Staff', permissions: ['products', 'inquiries', 'reports'] },
         { name: 'Investor', permissions: ['dashboard', 'inquiries', 'reports'] },
       ],
     })
@@ -244,7 +244,7 @@ describe('RolesPage', () => {
     expect(screen.queryByText('Changed')).not.toBeInTheDocument()
     expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument()
     await pick(user, 'Staff')
-    expect(box('Staff', 'Users')).toBeChecked()
+    expect(box('Staff', 'Reports')).toBeChecked()
   })
 
   it('sends the permissions in registry order whatever order the boxes were ticked in', async () => {
@@ -285,12 +285,12 @@ describe('RolesPage', () => {
     await openPage()
     await pick(user, 'Staff')
 
-    box('Staff', 'Users').focus()
+    box('Staff', 'Reports').focus()
     await user.keyboard('{Enter}')
     expect(api.callsTo(SAVE)).toHaveLength(0)
 
     await user.keyboard(' ') // Space ticks the focused checkbox
-    expect(box('Staff', 'Users')).toBeChecked()
+    expect(box('Staff', 'Reports')).toBeChecked()
     await user.keyboard('{Enter}')
 
     expect(await screen.findByRole('status')).toHaveTextContent('Saved 1 role.')
@@ -302,7 +302,7 @@ describe('RolesPage', () => {
     const api = mockApi(rolesServer().routes)
     await openPage()
     await pick(user, 'Staff')
-    await user.click(box('Staff', 'Users'))
+    await user.click(box('Staff', 'Reports'))
     await pick(user, 'Owner')
     await user.click(box('Owner', 'Dashboard'))
 
@@ -310,7 +310,7 @@ describe('RolesPage', () => {
 
     expect(box('Owner', 'Dashboard')).toBeChecked()
     await pick(user, 'Staff')
-    expect(box('Staff', 'Users')).not.toBeChecked()
+    expect(box('Staff', 'Reports')).not.toBeChecked()
     expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument()
     expect(save()).toBeDisabled()
     expect(api.callsTo(SAVE)).toHaveLength(0)
@@ -327,7 +327,7 @@ describe('RolesPage', () => {
     })
     await openPage()
     await pick(user, 'Staff')
-    await user.click(box('Staff', 'Users'))
+    await user.click(box('Staff', 'Reports'))
 
     await user.click(save())
     await waitFor(() => expect(save()).toBeDisabled())
@@ -353,7 +353,7 @@ describe('RolesPage', () => {
       expect(modules('Staff')).toHaveClass('roles-detail__body')
       expect(modules('Staff').closest('.roles-panel')).toBeInTheDocument()
       expect(modules('Staff')).not.toContainElement(screen.getByRole('heading', { name: 'Staff', level: 2 }))
-      expect(modules('Staff')).toContainElement(box('Staff', 'Users'))
+      expect(modules('Staff')).toContainElement(box('Staff', 'Reports'))
     })
 
     it('needs no tabindex where the scroll area holds something focusable, and takes focus where it does not', async () => {
@@ -379,7 +379,7 @@ describe('RolesPage', () => {
       })
       await openPage()
       await pick(user, 'Staff')
-      await user.click(box('Staff', 'Users')) // sent as roles[0]
+      await user.click(box('Staff', 'Reports')) // sent as roles[0]
       await pick(user, 'Investor')
       await user.click(box('Investor', 'Inquiries')) // sent as roles[1]
 
@@ -395,8 +395,8 @@ describe('RolesPage', () => {
       expect(screen.getByText("Could not save Investor: Unknown permission 'x'.")).toBeInTheDocument() // in the detail card too
       expect(screen.queryByRole('alert')).not.toBeInTheDocument() // every problem is shown next to its role
       await pick(user, 'Staff')
-      expect(box('Staff', 'Users')).not.toHaveAttribute('aria-invalid')
-      expect(box('Staff', 'Users')).toBeChecked() // edits are kept for a retry
+      expect(box('Staff', 'Reports')).not.toHaveAttribute('aria-invalid')
+      expect(box('Staff', 'Reports')).toBeChecked() // edits are kept for a retry
       expect(screen.queryByText(/^Could not save Staff/)).not.toBeInTheDocument()
     })
 
@@ -408,7 +408,7 @@ describe('RolesPage', () => {
       })
       await openPage()
       await pick(user, 'Staff')
-      await user.click(box('Staff', 'Users')) // roles[0]
+      await user.click(box('Staff', 'Reports')) // roles[0]
       await pick(user, 'Investor')
       await user.click(box('Investor', 'Inquiries')) // roles[1]
       await pick(user, 'Owner') // neither role is on screen when saving
@@ -429,7 +429,7 @@ describe('RolesPage', () => {
       })
       await openPage()
       await pick(user, 'Staff')
-      await user.click(box('Staff', 'Users'))
+      await user.click(box('Staff', 'Reports'))
       await pick(user, 'Investor')
       await user.click(box('Investor', 'Inquiries'))
 
@@ -473,13 +473,13 @@ describe('RolesPage', () => {
       mockApi({ ...rolesServer().routes, [SAVE]: respond })
       await openPage()
       await pick(user, 'Staff')
-      await user.click(box('Staff', 'Users'))
+      await user.click(box('Staff', 'Reports'))
 
       await user.click(save())
 
       expect(await screen.findByRole('alert')).toHaveTextContent(message)
       expect(screen.queryByRole('status')).not.toBeInTheDocument()
-      expect(box('Staff', 'Users')).toBeChecked()
+      expect(box('Staff', 'Reports')).toBeChecked()
       expect(save()).toBeEnabled()
     })
 
@@ -493,7 +493,7 @@ describe('RolesPage', () => {
       })
       await openPage()
       await pick(user, 'Staff')
-      await user.click(box('Staff', 'Users'))
+      await user.click(box('Staff', 'Reports'))
       await user.click(save())
       await screen.findByRole('alert')
 
@@ -564,7 +564,7 @@ describe('RolesPage', () => {
       await screen.findByRole('list', { name: 'Roles' })
 
       await pick(user, 'Staff')
-      await user.click(box('Staff', 'Users'))
+      await user.click(box('Staff', 'Reports'))
       await user.click(save())
 
       await screen.findByRole('status')
@@ -590,7 +590,9 @@ describe('RolesPage SuperAdmin-only modules', () => {
       }
       // The cue is a pill next to the two reserved labels, not on the other modules.
       expect(within(modules(role)).getAllByText('SuperAdmin only')).toHaveLength(2)
-      expect(box(role, 'Users')).toBeEnabled()
+      // Users is reserved too, but for Owner and SuperAdmin: the Owner's box is live, every other role's is not.
+      if (role === 'Owner') expect(box(role, 'Users')).toBeEnabled()
+      else expect(box(role, 'Users')).toBeDisabled()
     }
     expect(save()).toBeDisabled()
     expect(api.callsTo(SAVE)).toHaveLength(0)
@@ -603,8 +605,32 @@ describe('RolesPage SuperAdmin-only modules', () => {
     await pick(user, 'Staff')
 
     for (const module of ['System Config', 'Roles']) expect(box('Staff', module).closest('li')).toHaveTextContent('SuperAdmin only')
-    for (const module of ['Dashboard', 'Products', 'Inquiries', 'Reports', 'Users'])
+    for (const module of ['Dashboard', 'Products', 'Inquiries', 'Reports'])
       expect(box('Staff', module).closest('li')).not.toHaveTextContent('SuperAdmin only')
+  })
+
+  it('marks Users "Owner and SuperAdmin only": disabled and unticked for Staff, Investor and custom roles, live for Owner', async () => {
+    const user = userEvent.setup()
+    const server = rolesServer()
+    server.matrix.roles.push(customRole('Head Cashier', { permissions: ['products'] }))
+    const api = mockApi(server.routes)
+    await openPage()
+
+    for (const role of ['Staff', 'Investor', 'Head Cashier']) {
+      await pick(user, role)
+      expect(box(role, 'Users')).toBeDisabled()
+      expect(box(role, 'Users')).not.toBeChecked()
+      expect(box(role, 'Users')).toHaveAttribute('title', 'Owner and SuperAdmin only')
+      expect(box(role, 'Users').closest('li')).toHaveTextContent('Owner and SuperAdmin only')
+      await user.click(box(role, 'Users'))
+      expect(box(role, 'Users')).not.toBeChecked()
+    }
+    await pick(user, 'Owner')
+    expect(box('Owner', 'Users')).toBeEnabled()
+    expect(box('Owner', 'Users')).toBeChecked()
+    expect(box('Owner', 'Users').closest('li')).not.toHaveTextContent('Owner and SuperAdmin only')
+    expect(save()).toBeDisabled()
+    expect(api.callsTo(SAVE)).toHaveLength(0)
   })
 
   it('never shows a reserved module as ticked for another role, even if the server listed one', async () => {
@@ -641,13 +667,13 @@ describe('RolesPage when someone else saved first', () => {
     })
     await openPage()
     await pick(user, 'Staff')
-    await user.click(box('Staff', 'Users'))
+    await user.click(box('Staff', 'Reports'))
 
     await user.click(save())
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Someone else changed roles. Review and save again.')
     await waitFor(() => expect(api.callsTo(ROLES)).toHaveLength(2)) // the matrix was fetched again
-    expect(box('Staff', 'Users')).toBeChecked() // the edit is still on screen
+    expect(box('Staff', 'Reports')).toBeChecked() // the edit is still on screen
     // Against the fresh baseline Staff's Inquiries box now differs too, so it is marked and the retry shows what it would restore.
     await waitFor(() => expect(screen.getAllByText('Changed')).toHaveLength(2))
     expect(box('Staff', 'Inquiries')).toBeChecked()
@@ -818,11 +844,11 @@ describe('RolesPage element ids for a role name with spaces', () => {
     expectWellFormedIds()
     expect(box('Head Cashier', 'Products')).toHaveAccessibleDescription('Products, categories and stock movements.')
 
-    await user.click(box('Head Cashier', 'Users'))
+    await user.click(box('Head Cashier', 'Reports'))
     await user.click(save())
 
     expect(await screen.findByRole('list', { name: 'Role errors' })).toHaveTextContent('Head Cashier: Nope.')
-    expect(box('Head Cashier', 'Users')).toHaveAccessibleDescription('Staff and investor accounts. Head Cashier: Nope.')
+    expect(box('Head Cashier', 'Reports')).toHaveAccessibleDescription('Inquiry demand and stock reports. Head Cashier: Nope.')
     expectWellFormedIds()
   })
 })

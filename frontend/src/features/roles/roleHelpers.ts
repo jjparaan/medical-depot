@@ -10,8 +10,15 @@ export const errorId = (index: number) => `${roleDomId(index)}-error`
 /** The note shown while unsaved edits keep Add and Delete disabled. */
 export const ACTIONS_HINT_ID = 'roles-actions-hint'
 
-/** System Config and Roles can only ever be ticked for the (locked) SuperAdmin role: for every other role the box is off and cannot be changed. */
-export const isReserved = (role: RoleAccess, permission: PermissionInfo) => permission.superAdminOnly && !role.locked
+/**
+ * System Config and Roles can only ever be ticked for the (locked) SuperAdmin role, and Users only for Owner as well: for any
+ * other role the box is off and cannot be changed.
+ */
+export const isReserved = (role: RoleAccess, permission: PermissionInfo) =>
+  !role.locked && (permission.superAdminOnly || (permission.ownerOrAbove && role.name !== 'Owner'))
+
+/** The pill and tooltip on a reserved row. */
+export const reservedLabel = (permission: PermissionInfo) => (permission.superAdminOnly ? 'SuperAdmin only' : 'Owner and SuperAdmin only')
 
 /** Whether a module shows as ticked for a role, given the permissions it currently holds (a draft, if it has one). */
 export const isTicked = (role: RoleAccess, permission: PermissionInfo, granted: PermissionKey[]) =>

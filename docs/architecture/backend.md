@@ -39,7 +39,7 @@ Plain C# with no package or project references.
 - `Inquiries/`: `Inquiry`, `InquiryItem`, `InquiryStatus`
 - `Sales/`: `Sale`, `SaleLine`, `SaleStatus` (a sale recorded from an inquiry; the lines freeze unit price and unit cost)
 - `Settings/`: `SystemSetting`, and `SettingDefinitions` (the built-in settings registry: name, default, type, range, remarks, plus `SettingDefinition.TryNormalize`, which checks a value against its definition; `SettingKind` is `Integer`, `Decimal` or `IntegerList`, the last a comma-separated list of whole numbers such as `report_range_days`, normalised to sorted, distinct values)
-- `Auth/`: `Roles` (`BuiltIn`, the four built-in role names, and `IsBuiltIn`), `Permissions` (the module registry: key, label, description, `SuperAdminOnly`), `RolePermission` (one stored grant)
+- `Auth/`: `Roles` (`BuiltIn`, the four built-in role names, and `IsBuiltIn`), `Permissions` (the module registry: key, label, description, `SuperAdminOnly`, `OwnerOrAbove`, and `IsGrantable(key, role)`, which says whether a stored grant counts: never for a SuperAdmin-only module, and for Users only to the Owner role), `RolePermission` (one stored grant)
 - `Common/`: `Slugger`
 
 `AppUser` is deliberately not here: it derives from Identity's `IdentityUser`, so it lives in Infrastructure.
@@ -67,7 +67,7 @@ sees `IResult`, `HttpContext` or any other ASP.NET Core type.
 only when every module the role holds is a module the caller holds. `UserPolicy.AssignableRoles` (Staff, Investor, then each
 custom role within the caller's access) feeds `GetAssignableRoles` (`GET /api/admin/users/roles`) and is enforced by
 `CreateUser` and `UpdateUser`; `CanManage` applies the same limit to accounts on a custom role ("That account has more
-access than you."), so someone with the Users module cannot hand out or take over more access than their own.
+access than you."), so a caller cannot hand out or take over more access than their own. Only the Owner and SuperAdmin hold the Users module (`OwnerOrAbove`), so they are the only callers; the limit matters for the Owner only if the SuperAdmin removes a module from the Owner.
 
 The request and response records (the JSON contract) sit next to the use case that uses them, e.g. `ProductRequest` and
 `AdminProductDto` in `Catalog/`.

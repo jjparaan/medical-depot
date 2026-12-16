@@ -6,7 +6,7 @@ import { DeleteRoleModal } from './DeleteRoleModal'
 import { rolesApi } from './api'
 import { RoleDetail } from './RoleDetail'
 import { RoleList } from './RoleList'
-import { ACTIONS_HINT_ID, errorId, plural } from './roleHelpers'
+import { ACTIONS_HINT_ID, errorId, isReserved, plural } from './roleHelpers'
 import { ApiError } from '@/shared/api/client'
 import type { PermissionInfo, RoleAccess, RoleUpdate, RolesMatrix } from './types'
 import type { PermissionKey } from '@/features/auth'
@@ -81,7 +81,8 @@ export function RolesPage() {
   const saving = save.isPending
 
   function toggle(role: RoleAccess, permissions: PermissionInfo[], key: PermissionKey, checked: boolean) {
-    if (role.locked || saving || permissions.find((p) => p.key === key)?.superAdminOnly) return
+    const permission = permissions.find((p) => p.key === key)
+    if (role.locked || saving || !permission || isReserved(role, permission)) return
     const wanted = granted(role).filter((k) => k !== key).concat(checked ? [key] : [])
     // Registry order, so the draft compares and saves the same way whatever order the boxes were ticked in.
     const next = permissions.map((p) => p.key).filter((k) => wanted.includes(k))

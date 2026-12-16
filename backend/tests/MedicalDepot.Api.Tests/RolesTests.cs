@@ -251,18 +251,18 @@ public class RolesTests(ApiFactory factory) : IClassFixture<ApiFactory>
     {
         var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
         var staff = await factory.ClientAsync(Roles.Staff); // the token is issued once, before any change
-        Assert.Equal(HttpStatusCode.Forbidden, (await staff.GetAsync("/api/admin/users")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await staff.GetAsync("/api/admin/reports/options")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await staff.GetAsync("/api/admin/products")).StatusCode);
         try
         {
-            await RolesApi.SetAsync(superAdmin, Roles.Staff, "products", "inquiries", "users");
-            Assert.Equal(HttpStatusCode.OK, (await staff.GetAsync("/api/admin/users")).StatusCode);
+            await RolesApi.SetAsync(superAdmin, Roles.Staff, "products", "inquiries", "reports");
+            Assert.Equal(HttpStatusCode.OK, (await staff.GetAsync("/api/admin/reports/options")).StatusCode);
 
-            await RolesApi.SetAsync(superAdmin, Roles.Staff, "inquiries", "users");
+            await RolesApi.SetAsync(superAdmin, Roles.Staff, "inquiries", "reports");
             Assert.Equal(HttpStatusCode.Forbidden, (await staff.GetAsync("/api/admin/products")).StatusCode);
             Assert.Equal(HttpStatusCode.Forbidden, (await staff.GetAsync("/api/admin/categories")).StatusCode);
             var me = await (await staff.GetAsync("/api/auth/me")).ReadAsAsync<MeResponse>();
-            Assert.Equal(["inquiries", "users"], me.Permissions);
+            Assert.Equal(["inquiries", "reports"], me.Permissions);
         }
         finally
         {
@@ -270,7 +270,7 @@ public class RolesTests(ApiFactory factory) : IClassFixture<ApiFactory>
         }
 
         Assert.Equal(HttpStatusCode.OK, (await staff.GetAsync("/api/admin/products")).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await staff.GetAsync("/api/admin/users")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await staff.GetAsync("/api/admin/reports/options")).StatusCode);
     }
 
     // ---- System Config and Roles are reserved for SuperAdmin ----
@@ -355,6 +355,77 @@ public class RolesTests(ApiFactory factory) : IClassFixture<ApiFactory>
             await factory.WithDbAsync(async db =>
             {
                 await db.RolePermissions.Where(r => r.Permission == "system_config" || r.Permission == "roles").ExecuteDeleteAsync();
+                await factory.Services.GetRequiredService<PermissionCache>().RefreshAsync(db);
+            });
+        }
+    }
+
+    // ---- Users is reserved for Owner and SuperAdmin ----
+
+    private const string OwnerReservedMessage = "Only Owner and SuperAdmin can hold the 'users' module.";
+
+    [Theory]
+    [InlineData(Roles.Staff)]
+    [InlineData(Roles.Investor)]
+    [InlineData("custom")]
+    public async Task Granting_the_users_module_to_a_role_other_than_owner_is_rejected_and_saves_nothing(string role)
+    {
+        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
+        var name = role == "custom" ? await factory.CreateCustomRoleAsync(null, "products") : role;
+        var before = await RolesApi.GetAsync(superAdmin);
+
+        var errors = await SettingsApi.ErrorsAsync(await RolesApi.PutAsync(superAdmin,
+            RolesApi.Item(Roles.Owner, "dashboard", "products", "inquiries", "sales", "reports"), // valid, but must not be saved either
+            RolesApi.Item(name, "products", "users")));
+
+        Assert.Equal(["roles[1].permissions"], errors.Keys);
+        Assert.Equal([OwnerReservedMessage], errors["roles[1].permissions"]);
+        var after = await RolesApi.GetAsync(superAdmin);
+        foreach (var each in new[] { Roles.Owner, Roles.Staff, Roles.Investor, name })
+            Assert.Equal(RolesApi.Of(before, each), RolesApi.Of(after, each));
+    }
+
+    [Fact]
+    public async Task The_registry_marks_users_as_owner_or_above_and_nothing_else()
+    {
+        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
+
+        var response = await RolesApi.GetAsync(superAdmin);
+
+        Assert.Equal(["users"], response.Permissions.Where(p => p.OwnerOrAbove).Select(p => p.Key));
+        Assert.Contains("users", RolesApi.Of(response, Roles.Owner));
+    }
+
+    [Fact]
+    public async Task A_stored_grant_of_the_users_module_to_a_role_other_than_owner_grants_nothing()
+    {
+        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
+        var staff = await factory.ClientAsync(Roles.Staff);
+        var custom = await factory.CreateCustomRoleAsync(null, "products", "users"); // the stray grant is stored behind the API's back
+        var member = await factory.ClientAsync(custom);
+        await factory.WithDbAsync(async db =>
+        {
+            db.RolePermissions.Add(new RolePermission { RoleName = Roles.Staff, Permission = Permissions.Users });
+            await db.SaveChangesAsync();
+            await factory.Services.GetRequiredService<PermissionCache>().RefreshAsync(db);
+        });
+        try
+        {
+            foreach (var client in new[] { staff, member })
+            {
+                Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/admin/users")).StatusCode);
+                Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/admin/users/roles")).StatusCode);
+                Assert.DoesNotContain("users", (await (await client.GetAsync("/api/auth/me")).ReadAsAsync<MeResponse>()).Permissions);
+            }
+            var listed = await RolesApi.GetAsync(superAdmin);
+            Assert.DoesNotContain("users", RolesApi.Of(listed, Roles.Staff));
+            Assert.DoesNotContain("users", RolesApi.Of(listed, custom));
+        }
+        finally
+        {
+            await factory.WithDbAsync(async db =>
+            {
+                await db.RolePermissions.Where(r => r.RoleName == Roles.Staff && r.Permission == "users").ExecuteDeleteAsync();
                 await factory.Services.GetRequiredService<PermissionCache>().RefreshAsync(db);
             });
         }

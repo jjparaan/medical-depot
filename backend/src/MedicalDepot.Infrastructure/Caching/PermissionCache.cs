@@ -12,7 +12,8 @@ namespace MedicalDepot.Infrastructure.Caching;
 /// reloaded periodically by <see cref="PermissionCacheRefresher"/>, so a missed refresh, or a write made by another API
 /// instance, is picked up within the refresh interval. A failed refresh keeps the previous snapshot.
 /// SuperAdmin is not stored: it always has every registered permission, and it is the only role that can hold a
-/// <see cref="PermissionDefinition.SuperAdminOnly"/> permission (a stored grant of one to another role is ignored).
+/// <see cref="PermissionDefinition.SuperAdminOnly"/> permission. Only Owner (besides SuperAdmin) can hold an
+/// <see cref="PermissionDefinition.OwnerOrAbove"/> one. A stored grant that breaks either rule is ignored.
 /// </summary>
 public class PermissionCache : IPermissionStore
 {
@@ -72,11 +73,10 @@ public class PermissionCache : IPermissionStore
     public bool Has(IEnumerable<string> roles, string permission)
     {
         var grants = _grants;
-        var superAdminOnly = Permissions.IsSuperAdminOnly(permission);
         foreach (var role in roles)
         {
             if (role == Roles.SuperAdmin && Permissions.IsKnown(permission)) return true;
-            if (!superAdminOnly && grants.TryGetValue(role, out var set) && set.Contains(permission)) return true;
+            if (Permissions.IsGrantable(permission, role) && grants.TryGetValue(role, out var set) && set.Contains(permission)) return true;
         }
         return false;
     }

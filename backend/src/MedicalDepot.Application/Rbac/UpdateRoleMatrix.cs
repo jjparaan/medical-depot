@@ -11,13 +11,14 @@ public record UpdateRoleItem(string? Name, List<string?>? Permissions);
 public record UpdateRolesRequest(List<UpdateRoleItem?>? Roles);
 
 /// <summary>
-/// Replaces the modules of one or more roles: all of them are saved, or none. SuperAdmin cannot be changed, and no other
-/// role may hold a SuperAdmin-only module. Roles are created and deleted by CreateRole and DeleteRole.
+/// Replaces the modules of one or more roles: all of them are saved, or none. SuperAdmin cannot be changed, no other
+/// role may hold a SuperAdmin-only module, and only Owner may hold the Users module. Roles are created and deleted by CreateRole and DeleteRole.
 /// </summary>
 public sealed class UpdateRoleMatrix(
     IAppDbContext db, IIdentityService identity, IPermissionStore permissionStore, ILogger<UpdateRoleMatrix> logger)
 {
     public const string ReservedMessage = "Only SuperAdmin can hold the 'roles' and 'system_config' modules.";
+    public const string OwnerReservedMessage = "Only Owner and SuperAdmin can hold the 'users' module.";
     public const string ConflictMessage = "These roles were changed by someone else. Reload and try again.";
 
     public async Task<Result<RolesResponse>> ExecuteAsync(UpdateRolesRequest request)
@@ -57,7 +58,7 @@ public sealed class UpdateRoleMatrix(
                 continue;
             }
 
-            var permissions = ValidatePermissions(errors, $"{key}.permissions", item!.Permissions);
+            var permissions = ValidatePermissions(errors, $"{key}.permissions", role, item!.Permissions);
             if (permissions is not null) wanted[role] = permissions;
         }
         if (errors.Any) return errors;
@@ -87,7 +88,7 @@ public sealed class UpdateRoleMatrix(
     }
 
     /// <summary>Checks every key against the registry (the list may be empty: the role then has no access) and de-duplicates. Null on error.</summary>
-    private static HashSet<string>? ValidatePermissions(ValidationErrors errors, string field, List<string?>? raw)
+    private static HashSet<string>? ValidatePermissions(ValidationErrors errors, string field, string role, List<string?>? raw)
     {
         if (raw is null)
         {
@@ -97,7 +98,7 @@ public sealed class UpdateRoleMatrix(
 
         var result = new HashSet<string>();
         var valid = true;
-        var reserved = false;
+        var reported = new HashSet<string>();
         foreach (var entry in raw)
         {
             var text = entry?.Trim() ?? "";
@@ -107,11 +108,11 @@ public sealed class UpdateRoleMatrix(
                 errors.Add(field, $"Unknown permission '{text}'.");
                 valid = false;
             }
-            else if (known.SuperAdminOnly)
+            else if (!Permissions.IsGrantable(known.Key, role))
             {
-                // One message per role, however many reserved modules were ticked.
-                if (!reserved) errors.Add(field, ReservedMessage);
-                reserved = true;
+                // One message of each kind per role, however many reserved modules were ticked.
+                var message = known.SuperAdminOnly ? ReservedMessage : OwnerReservedMessage;
+                if (reported.Add(message)) errors.Add(field, message);
                 valid = false;
             }
             else result.Add(known.Key);

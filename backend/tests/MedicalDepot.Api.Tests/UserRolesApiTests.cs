@@ -37,21 +37,28 @@ public class UserRolesApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task A_role_beyond_the_callers_modules_is_not_offered_and_cannot_be_given()
     {
-        var clerkRole = await factory.CreateCustomRoleAsync(null, "users", "products");
+        // Only Owner and SuperAdmin can hold the Users module, so a role goes beyond the caller only once the Owner has lost a module.
+        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
         var bossRole = await factory.CreateCustomRoleAsync(null, "products", "reports");
-        var clerk = await factory.ClientAsync(clerkRole);
-
-        var names = await NamesAsync(clerk);
-
-        Assert.Contains(clerkRole, names);
-        Assert.DoesNotContain(bossRole, names);
-        var refused = await clerk.PostJsonAsync("/api/admin/users",
-            new CreateUserRequest("boss" + Guid.NewGuid().ToString("N")[..8], "Bob Boss", "Passw0rd!test", bossRole));
-        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
-        Assert.Equal(["That role is not available to you."], (await SettingsApi.ErrorsAsync(refused))["role"]);
-
         var owner = await factory.ClientAsync(Roles.Owner);
-        var created = await owner.PostJsonAsync("/api/admin/users",
+        try
+        {
+            await RolesApi.SetAsync(superAdmin, Roles.Owner, "dashboard", "products", "inquiries", "sales", "users");
+
+            var names = await NamesAsync(owner);
+
+            Assert.DoesNotContain(bossRole, names);
+            var refused = await owner.PostJsonAsync("/api/admin/users",
+                new CreateUserRequest("boss" + Guid.NewGuid().ToString("N")[..8], "Bob Boss", "Passw0rd!test", bossRole));
+            Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+            Assert.Equal(["That role is not available to you."], (await SettingsApi.ErrorsAsync(refused))["role"]);
+        }
+        finally
+        {
+            await RolesApi.SetAsync(superAdmin, Roles.Owner, "dashboard", "products", "inquiries", "sales", "reports", "users");
+        }
+
+        var created = await superAdmin.PostJsonAsync("/api/admin/users",
             new CreateUserRequest("boss" + Guid.NewGuid().ToString("N")[..8], "Bob Boss", "Passw0rd!test", bossRole));
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
     }

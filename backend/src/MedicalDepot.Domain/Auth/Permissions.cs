@@ -3,7 +3,12 @@ namespace MedicalDepot.Domain.Auth;
 /// <param name="SuperAdminOnly">
 /// Reserved for the SuperAdmin role: it cannot be granted to any other role, and a stored grant of it to another role is ignored.
 /// </param>
-public sealed record PermissionDefinition(string Key, string Label, string Description, bool SuperAdminOnly = false);
+/// <param name="OwnerOrAbove">
+/// Reserved for the Owner and SuperAdmin roles: it cannot be granted to Staff, Investor or a custom role, and a stored grant of it
+/// to one of those is ignored.
+/// </param>
+public sealed record PermissionDefinition(
+    string Key, string Label, string Description, bool SuperAdminOnly = false, bool OwnerOrAbove = false);
 
 /// <summary>
 /// The permission registry. A permission is a module: it grants the module's screens and its API (read and write).
@@ -27,7 +32,7 @@ public static class Permissions
         new(Inquiries, "Inquiries", "Customer inquiries and their status."),
         new(Sales, "Sales", "Void sales and see revenue and profit."),
         new(Reports, "Reports", "Inquiry demand and stock reports."),
-        new(Users, "Users", "Staff and investor accounts."),
+        new(Users, "Users", "Staff and investor accounts.", OwnerOrAbove: true),
         new(SystemConfig, "System Config", "System settings that tune the shop.", SuperAdminOnly: true),
         new(Roles, "Roles", "Which modules each role can open.", SuperAdminOnly: true),
     ];
@@ -36,4 +41,11 @@ public static class Permissions
 
     /// <summary>True for a module only the SuperAdmin role may hold (System Config, Roles).</summary>
     public static bool IsSuperAdminOnly(string key) => All.Any(p => p.Key == key && p.SuperAdminOnly);
+
+    /// <summary>
+    /// Whether a stored grant of the module to the role counts. A SuperAdmin-only module is never granted to a stored role,
+    /// and an Owner-or-above module (Users) only to the Owner role. SuperAdmin is not stored: it holds every module in code.
+    /// </summary>
+    public static bool IsGrantable(string key, string role) =>
+        All.FirstOrDefault(p => p.Key == key) is { } p && !p.SuperAdminOnly && (!p.OwnerOrAbove || role == Auth.Roles.Owner);
 }

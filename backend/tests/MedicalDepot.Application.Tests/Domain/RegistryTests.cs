@@ -15,6 +15,29 @@ public class RegistryTests
     }
 
     [Fact]
+    public void Only_users_is_reserved_for_owner_and_superadmin()
+    {
+        Assert.Equal([Permissions.Users], Permissions.All.Where(p => p.OwnerOrAbove).Select(p => p.Key));
+        Assert.DoesNotContain(Permissions.All, p => p.OwnerOrAbove && p.SuperAdminOnly);
+    }
+
+    [Theory]
+    [InlineData("users", "Owner", true)]
+    [InlineData("users", "Staff", false)]
+    [InlineData("users", "Investor", false)]
+    [InlineData("users", "Head Cashier", false)]
+    [InlineData("roles", "Owner", false)]
+    [InlineData("system_config", "Staff", false)]
+    [InlineData("products", "Staff", true)]
+    [InlineData("products", "Head Cashier", true)]
+    [InlineData("sales", "Owner", true)]
+    [InlineData("unknown", "Owner", false)]
+    public void A_stored_grant_counts_only_when_the_role_may_hold_the_module(string permission, string role, bool counts)
+    {
+        Assert.Equal(counts, Permissions.IsGrantable(permission, role));
+    }
+
+    [Fact]
     public void Permission_keys_are_unique_and_known()
     {
         Assert.Equal(Permissions.All.Count, Permissions.All.Select(p => p.Key).Distinct().Count());

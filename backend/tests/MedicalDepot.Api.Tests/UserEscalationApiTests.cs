@@ -14,26 +14,34 @@ public class UserEscalationApiTests(ApiFactory factory) : IClassFixture<ApiFacto
     [Fact]
     public async Task An_account_on_a_role_with_more_access_than_the_caller_cannot_be_managed()
     {
-        var clerkRole = await factory.CreateCustomRoleAsync(null, "users", "products");
+        // Only Owner and SuperAdmin hold the Users module, so a role goes beyond the caller only once the Owner has lost a module.
+        var superAdmin = await factory.ClientAsync(Roles.SuperAdmin);
         var bossRole = await factory.CreateCustomRoleAsync(null, "products", "reports");
         var helperRole = await factory.CreateCustomRoleAsync(null, "products");
-        var clerk = await factory.ClientAsync(clerkRole);
+        var owner = await factory.ClientAsync(Roles.Owner);
         var boss = await factory.CreateUserAsync(bossRole);
         var helper = await factory.CreateUserAsync(helperRole);
+        try
+        {
+            await RolesApi.SetAsync(superAdmin, Roles.Owner, "dashboard", "products", "inquiries", "sales", "users");
 
-        var bossAccount = await FindAsync(clerk, boss);
-        var helperAccount = await FindAsync(clerk, helper);
+            var bossAccount = await FindAsync(owner, boss);
+            var helperAccount = await FindAsync(owner, helper);
 
-        Assert.False(bossAccount.CanManage);
-        Assert.True(helperAccount.CanManage);
+            Assert.False(bossAccount.CanManage);
+            Assert.True(helperAccount.CanManage);
 
-        var update = await clerk.PutJsonAsync($"/api/admin/users/{bossAccount.Id}", new UpdateUserRequest("Bob", bossRole, false));
-        Assert.Equal(HttpStatusCode.Forbidden, update.StatusCode);
-        Assert.Equal("That account has more access than you.", (await update.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("title").GetString());
-        Assert.Equal(HttpStatusCode.Forbidden,
-            (await clerk.PostJsonAsync($"/api/admin/users/{bossAccount.Id}/password", new ResetUserPasswordRequest("Brand-new-1!"))).StatusCode);
+            var update = await owner.PutJsonAsync($"/api/admin/users/{bossAccount.Id}", new UpdateUserRequest("Bob", bossRole, false));
+            Assert.Equal(HttpStatusCode.Forbidden, update.StatusCode);
+            Assert.Equal("That account has more access than you.", (await update.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("title").GetString());
+            Assert.Equal(HttpStatusCode.Forbidden,
+                (await owner.PostJsonAsync($"/api/admin/users/{bossAccount.Id}/password", new ResetUserPasswordRequest("Brand-new-1!"))).StatusCode);
+        }
+        finally
+        {
+            await RolesApi.SetAsync(superAdmin, Roles.Owner, "dashboard", "products", "inquiries", "sales", "reports", "users");
+        }
 
-        var owner = await factory.ClientAsync(Roles.Owner);
-        Assert.True((await FindAsync(owner, boss)).CanManage); // the owner holds every module the boss role uses
+        Assert.True((await FindAsync(owner, boss)).CanManage); // with every module back, the owner holds all the boss role uses
     }
 }

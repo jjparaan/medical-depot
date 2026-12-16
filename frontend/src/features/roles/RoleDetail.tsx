@@ -1,6 +1,6 @@
 import type { MouseEvent } from 'react'
 import type { PermissionKey } from '@/features/auth'
-import { ACTIONS_HINT_ID, errorId, isReserved, isTicked, roleDomId, usersLabel } from './roleHelpers'
+import { ACTIONS_HINT_ID, errorId, isReserved, isTicked, reservedLabel, roleDomId, usersLabel } from './roleHelpers'
 import type { PermissionInfo, RoleAccess } from './types'
 
 interface RoleActionsProps {
@@ -95,7 +95,7 @@ export function RoleDetail({ role, index, permissions, granted, changed, cellCha
                   aria-label={`${role.name} can access ${permission.label}`}
                   checked={ticked}
                   disabled={role.locked || reserved}
-                  title={reserved ? 'SuperAdmin only' : undefined}
+                  title={reserved ? reservedLabel(permission) : undefined}
                   onChange={(event) => onToggle(role, permission.key, event.target.checked)}
                   {...(error
                     ? { 'aria-invalid': true, 'aria-describedby': `${id}-desc ${errorId(index)}` }
@@ -104,7 +104,7 @@ export function RoleDetail({ role, index, permissions, granted, changed, cellCha
                 <div className="roles-check__text">
                   <div className="roles-check__head">
                     <label htmlFor={id}>{permission.label}</label>
-                    {reserved && <span className="roles-reserved">SuperAdmin only</span>}
+                    {reserved && <span className="roles-reserved">{reservedLabel(permission)}</span>}
                     {differs && <span className="roles-changed">Changed</span>}
                   </div>
                   <span id={`${id}-desc`} className="roles-module-desc">

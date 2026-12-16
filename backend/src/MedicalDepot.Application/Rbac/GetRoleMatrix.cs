@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace MedicalDepot.Application.Rbac;
 
-public record PermissionDto(string Key, string Label, string Description, bool SuperAdminOnly);
+public record PermissionDto(string Key, string Label, string Description, bool SuperAdminOnly, bool OwnerOrAbove);
 
 public record RoleDto(string Name, bool Locked, bool BuiltIn, string[] Permissions, int UserCount);
 
@@ -33,13 +33,13 @@ public sealed class GetRoleMatrix(IAppDbContext db, IIdentityService identity)
             Locked: name == Roles.SuperAdmin,
             BuiltIn: Roles.IsBuiltIn(name),
             Permissions: Permissions.All
-                // A stored grant of a SuperAdmin-only module to another role (stale or hand-inserted) grants nothing, so it is not shown either.
-                .Where(p => name == Roles.SuperAdmin || (!p.SuperAdminOnly && grants.TryGetValue(name, out var set) && set.Contains(p.Key)))
+                // A stored grant a role cannot hold (stale or hand-inserted: SuperAdmin-only, or Owner-or-above to a role other than Owner) grants nothing, so it is not shown either.
+                .Where(p => name == Roles.SuperAdmin || (Permissions.IsGrantable(p.Key, name) && grants.TryGetValue(name, out var set) && set.Contains(p.Key)))
                 .Select(p => p.Key).ToArray(),
             UserCount: counts.TryGetValue(name, out var count) ? count : 0));
 
         return new RolesResponse(
-            Permissions.All.Select(p => new PermissionDto(p.Key, p.Label, p.Description, p.SuperAdminOnly)).ToArray(),
+            Permissions.All.Select(p => new PermissionDto(p.Key, p.Label, p.Description, p.SuperAdminOnly, p.OwnerOrAbove)).ToArray(),
             roles.ToArray());
     }
 }
