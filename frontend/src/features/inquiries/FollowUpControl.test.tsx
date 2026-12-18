@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useQuery } from '@tanstack/react-query'
 import { describe, expect, it } from 'vitest'
@@ -6,6 +6,7 @@ import { FollowUpControl } from './FollowUpControl'
 import type { Inquiry } from './types'
 import { daysFromTodayInManila as daysFromToday, formatDateOnly, todayInManila } from '@/shared/lib/format'
 import { signedIn } from '@/shared/test/auth'
+import { dayLabel, pickDate } from '@/shared/test/datePicker'
 import { inquiry } from '@/shared/test/fixtures'
 import { jsonResponse, mockApi } from '@/shared/test/mockApi'
 import type { MockRequest } from '@/shared/test/mockApi'
@@ -31,14 +32,14 @@ function setup(inquiryOverrides: Partial<Inquiry> = {}, put: (request: MockReque
   return api
 }
 
-const dateInput = () => screen.getByLabelText('Follow-up date')
+const dateButton = () => screen.getByRole('button', { name: /Follow-up date/ })
 
 describe('FollowUpControl', () => {
   it('reads "No follow-up set" with a Set follow-up button when there is no date', () => {
     setup()
     expect(screen.getByText('No follow-up set')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Set follow-up for Maria Santos' })).toBeInTheDocument()
-    expect(screen.queryByLabelText('Follow-up date')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Follow-up date/ })).not.toBeInTheDocument()
   })
 
   it('shows the date readably with a Change button and no badge when it is later than today', () => {
@@ -69,15 +70,15 @@ describe('FollowUpControl', () => {
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
   })
 
-  it('opens an empty form whose date input starts today in Manila, with no Clear', async () => {
+  it('opens an empty form with the calendar showing, today the first pickable day, and no Clear', async () => {
     const user = userEvent.setup()
     setup()
     await user.click(screen.getByRole('button', { name: 'Set follow-up for Maria Santos' }))
 
-    expect(dateInput()).toHaveAttribute('type', 'date')
-    expect(dateInput()).toHaveAttribute('min', todayInManila())
-    expect(dateInput()).toHaveAttribute('max', daysFromToday(365))
-    expect(dateInput()).toHaveValue('')
+    expect(dateButton()).toHaveTextContent('Pick a date')
+    expect(screen.getByRole('dialog', { name: 'Choose a date' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: dayLabel(todayInManila()) })).toBeEnabled()
+    expect(screen.getByRole('button', { name: dayLabel(daysFromToday(-1)) })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
     expect(screen.queryByRole('button', { name: 'Clear' })).not.toBeInTheDocument()
   })
@@ -89,12 +90,12 @@ describe('FollowUpControl', () => {
     await user.click(screen.getByRole('button', { name: 'Set follow-up for Maria Santos' }))
 
     const date = daysFromToday(3)
-    fireEvent.change(dateInput(), { target: { value: date } })
+    await pickDate(user, date)
     await user.click(screen.getByRole('button', { name: 'Save' }))
 
     await waitFor(() => expect(api.callsTo(FOLLOW_UP)).toHaveLength(1))
     expect(api.callsTo(FOLLOW_UP)[0].body).toEqual({ followUpOn: date })
-    await waitFor(() => expect(screen.queryByLabelText('Follow-up date')).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Follow-up date/ })).not.toBeInTheDocument())
     await waitFor(() => expect(api.callsTo(PROBE)).toHaveLength(2))
   })
 
@@ -104,12 +105,12 @@ describe('FollowUpControl', () => {
     const api = setup({ followUpOn: current })
     await user.click(screen.getByRole('button', { name: 'Change follow-up for Maria Santos' }))
 
-    expect(dateInput()).toHaveValue(current)
+    expect(dateButton()).toHaveTextContent(formatDateOnly(current))
     await user.click(screen.getByRole('button', { name: 'Clear' }))
 
     await waitFor(() => expect(api.callsTo(FOLLOW_UP)).toHaveLength(1))
     expect(api.callsTo(FOLLOW_UP)[0].body).toEqual({ followUpOn: null })
-    await waitFor(() => expect(screen.queryByLabelText('Follow-up date')).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Follow-up date/ })).not.toBeInTheDocument())
   })
 
   it('prefills a date of today as it is', async () => {
@@ -118,7 +119,7 @@ describe('FollowUpControl', () => {
     setup({ followUpOn: today })
     await user.click(screen.getByRole('button', { name: 'Change follow-up for Maria Santos' }))
 
-    expect(dateInput()).toHaveValue(today)
+    expect(dateButton()).toHaveTextContent(formatDateOnly(today))
     expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
   })
 
@@ -126,18 +127,18 @@ describe('FollowUpControl', () => {
     const user = userEvent.setup()
     setup({ followUpOn: daysFromToday(-2) })
     await user.click(screen.getByRole('button', { name: 'Change follow-up for Maria Santos' }))
-    expect(dateInput()).toHaveValue('')
+    expect(dateButton()).toHaveTextContent('Pick a date')
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Clear' })).toBeEnabled()
-    fireEvent.change(dateInput(), { target: { value: daysFromToday(2) } })
+    await pickDate(user, daysFromToday(2))
     expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
   })
 
-  it('focuses the date input on open and returns focus to the Set button on Cancel', async () => {
+  it('puts focus in the calendar on open and returns it to the Set button on Cancel', async () => {
     const user = userEvent.setup()
     setup()
     await user.click(screen.getByRole('button', { name: 'Set follow-up for Maria Santos' }))
-    expect(dateInput()).toHaveFocus()
+    await waitFor(() => expect(screen.getByRole('button', { name: dayLabel(todayInManila()) })).toHaveFocus())
 
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Set follow-up for Maria Santos' })).toHaveFocus())
@@ -147,10 +148,10 @@ describe('FollowUpControl', () => {
     const user = userEvent.setup()
     setup()
     await user.click(screen.getByRole('button', { name: 'Set follow-up for Maria Santos' }))
-    fireEvent.change(dateInput(), { target: { value: daysFromToday(3) } })
+    await pickDate(user, daysFromToday(3))
     await user.click(screen.getByRole('button', { name: 'Save' }))
 
-    await waitFor(() => expect(screen.queryByLabelText('Follow-up date')).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Follow-up date/ })).not.toBeInTheDocument())
     await waitFor(() => expect(screen.getByRole('button', { name: 'Set follow-up for Maria Santos' })).toHaveFocus())
   })
 
@@ -160,7 +161,7 @@ describe('FollowUpControl', () => {
     await user.click(screen.getByRole('button', { name: 'Change follow-up for Maria Santos' }))
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
 
-    expect(screen.queryByLabelText('Follow-up date')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Follow-up date/ })).not.toBeInTheDocument()
     expect(api.callsTo(FOLLOW_UP)).toHaveLength(0)
   })
 
@@ -169,11 +170,11 @@ describe('FollowUpControl', () => {
     const api = setup({}, () => jsonResponse(400, { title: 'Invalid', errors: { followUpOn: ['Pick today or a later date.'] } }))
     await waitFor(() => expect(api.callsTo(PROBE)).toHaveLength(1))
     await user.click(screen.getByRole('button', { name: 'Set follow-up for Maria Santos' }))
-    fireEvent.change(dateInput(), { target: { value: daysFromToday(1) } })
+    await pickDate(user, daysFromToday(1))
     await user.click(screen.getByRole('button', { name: 'Save' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Pick today or a later date.')
-    expect(dateInput()).toBeInTheDocument()
+    expect(dateButton()).toBeInTheDocument()
     await waitFor(() => expect(api.callsTo(PROBE)).toHaveLength(2))
   })
 
@@ -182,7 +183,7 @@ describe('FollowUpControl', () => {
     const api = setup({}, () => jsonResponse(409, { title: 'A closed inquiry has no follow-up.' }))
     await waitFor(() => expect(api.callsTo(PROBE)).toHaveLength(1))
     await user.click(screen.getByRole('button', { name: 'Set follow-up for Maria Santos' }))
-    fireEvent.change(dateInput(), { target: { value: daysFromToday(1) } })
+    await pickDate(user, daysFromToday(1))
     await user.click(screen.getByRole('button', { name: 'Save' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent('A closed inquiry has no follow-up.')
@@ -193,7 +194,7 @@ describe('FollowUpControl', () => {
     const user = userEvent.setup()
     setup({}, () => jsonResponse(500, { title: 'Server error' }))
     await user.click(screen.getByRole('button', { name: 'Set follow-up for Maria Santos' }))
-    fireEvent.change(dateInput(), { target: { value: daysFromToday(1) } })
+    await pickDate(user, daysFromToday(1))
     await user.click(screen.getByRole('button', { name: 'Save' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not save the follow-up. Please try again.')

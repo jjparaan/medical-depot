@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { adminInquiriesApi } from './api'
 import type { Inquiry } from './types'
 import { ApiError } from '@/shared/api/client'
+import { DatePicker } from '@/shared/components/DatePicker'
 import { splitErrors } from '@/shared/lib/formErrors'
 import { daysFromTodayInManila, followUpStatus, formatDateOnly, todayInManila } from '@/shared/lib/format'
 
@@ -17,7 +18,6 @@ export function FollowUpControl({ inquiry }: { inquiry: Inquiry }) {
   const [value, setValue] = useState('')
   const [message, setMessage] = useState<string | null>(null)
   const openButton = useRef<HTMLButtonElement>(null)
-  const dateField = useRef<HTMLInputElement>(null)
   const returnFocus = useRef(false)
 
   const close = () => {
@@ -25,10 +25,9 @@ export function FollowUpControl({ inquiry }: { inquiry: Inquiry }) {
     setEditing(false)
   }
 
-  // The form and the Set/Change button swap places: focus the date when the form opens, the button when it closes.
+  // The form and the Set/Change button swap places: the calendar takes focus when the form opens, the button when it closes.
   useEffect(() => {
-    if (editing) dateField.current?.focus()
-    else if (returnFocus.current) {
+    if (!editing && returnFocus.current) {
       returnFocus.current = false
       openButton.current?.focus()
     }
@@ -97,16 +96,19 @@ export function FollowUpControl({ inquiry }: { inquiry: Inquiry }) {
           }}
         >
           <div className="field">
-            <label htmlFor={`followup-${inquiry.id}`}>Follow-up date</label>
-            <input
+            <label id={`followup-${inquiry.id}-label`} htmlFor={`followup-${inquiry.id}`}>
+              Follow-up date
+            </label>
+            <DatePicker
               id={`followup-${inquiry.id}`}
-              ref={dateField}
-              type="date"
+              labelId={`followup-${inquiry.id}-label`}
+              value={value}
               min={todayInManila()}
               max={daysFromTodayInManila(MAX_DAYS_AHEAD)}
-              value={value}
-              onChange={(event) => {
-                setValue(event.target.value)
+              today={todayInManila()}
+              defaultOpen
+              onChange={(picked) => {
+                setValue(picked)
                 setMessage(null)
               }}
             />

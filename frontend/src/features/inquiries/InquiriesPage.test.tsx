@@ -1,9 +1,10 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import type { Inquiry, InquiryCustomer } from './types'
 import { todayInManila } from '@/shared/lib/format'
 import { signedIn } from '@/shared/test/auth'
+import { pickDate } from '@/shared/test/datePicker'
 import { paged, sale, saleDraft } from '@/shared/test/fixtures'
 import { jsonResponse, mockApi } from '@/shared/test/mockApi'
 import { renderApp } from '@/shared/test/render'
@@ -634,7 +635,7 @@ describe('InquiriesPage follow-up due filter', () => {
     await screen.findByRole('button', { name: 'Follow-up due (3)' })
 
     await user.click(await screen.findByRole('button', { name: 'Set follow-up for Maria Santos' }))
-    fireEvent.change(screen.getByLabelText('Follow-up date'), { target: { value: todayInManila() } })
+    await pickDate(user, todayInManila())
     await user.click(screen.getByRole('button', { name: 'Save' }))
 
     expect(await screen.findByRole('button', { name: 'Follow-up due (4)' })).toBeInTheDocument()

@@ -57,14 +57,17 @@ export function InquiryRow({ inquiry, showCustomer = false, disabled, onChangeSt
         ))}
       </ul>
       {inquiry.message && <p className="muted inquiry-row__message">{inquiry.message}</p>}
-      <FollowUpControl inquiry={inquiry} />
-      <InquiryNotes inquiry={inquiry} />
+      {/* Follow-up and notes live together in one box so they read as "keep track of this lead", apart from the status buttons below. */}
+      <div className="inquiry-row__track">
+        <FollowUpControl inquiry={inquiry} />
+        <InquiryNotes inquiry={inquiry} />
+      </div>
       {sale ? (
         <>
           <SaleDetails sale={sale} />
           {/* A sold inquiry is always Closed; if the list says otherwise, offer Close so the row can never stay stuck open. */}
           {inquiry.status !== 'Closed' && (
-            <div className="row">
+            <div className="row inquiry-row__actions">
               <button
                 type="button"
                 className="btn"
@@ -78,7 +81,7 @@ export function InquiryRow({ inquiry, showCustomer = false, disabled, onChangeSt
           )}
         </>
       ) : (
-        <div className="row">
+        <div className="row inquiry-row__actions">
           {actions[inquiry.status].map((action) => (
             <button
               key={action.label}

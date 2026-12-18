@@ -62,19 +62,20 @@ export function InquiryNotes({ inquiry }: { inquiry: Inquiry }) {
           {count === 0 ? (
             <p className="muted">No notes yet.</p>
           ) : (
-            <ul className="inquiry-notes__list" aria-label={`Notes for ${customer}`}>
+            // A long history scrolls inside a short box instead of stretching the page; tabIndex lets keyboard users scroll it.
+            <ul className="inquiry-notes__list" aria-label={`Notes for ${customer}`} tabIndex={0}>
               {inquiry.notes.map((note) => (
                 <li key={note.id}>
-                  <span className="muted">
+                  <span className="inquiry-notes__text">{note.text}</span>
+                  <span className="inquiry-notes__meta">
                     {note.authorName} · {formatDateTime(note.createdAt)}
                   </span>
-                  <p className="inquiry-notes__text">{note.text}</p>
                 </li>
               ))}
             </ul>
           )}
           <form
-            className="stack"
+            className="inquiry-notes__form"
             noValidate
             onSubmit={(event) => {
               event.preventDefault()
@@ -83,11 +84,13 @@ export function InquiryNotes({ inquiry }: { inquiry: Inquiry }) {
               add.mutate(trimmed)
             }}
           >
-            <div className="field">
-              <label htmlFor={`${panelId}-text`}>{`Note for ${customer}`}</label>
+            <div className="field inquiry-notes__field">
+              <label htmlFor={`${panelId}-text`} className="inquiry-notes__label">{`Note for ${customer}`}</label>
               <textarea
                 id={`${panelId}-text`}
                 ref={textArea}
+                rows={2}
+                placeholder="Add a note…"
                 maxLength={1000}
                 disabled={add.isPending}
                 value={text}
@@ -97,21 +100,19 @@ export function InquiryNotes({ inquiry }: { inquiry: Inquiry }) {
                 }}
               />
             </div>
+            <button
+              type="submit"
+              className="btn btn-primary"
+              aria-label={`Add note for ${customer}`}
+              disabled={trimmed === '' || add.isPending}
+            >
+              Add note
+            </button>
             {message && (
-              <div role="alert" className="alert alert--error">
+              <div role="alert" className="alert alert--error inquiry-notes__error">
                 {message}
               </div>
             )}
-            <div className="row">
-              <button
-                type="submit"
-                className="btn btn-primary"
-                aria-label={`Add note for ${customer}`}
-                disabled={trimmed === '' || add.isPending}
-              >
-                Add note
-              </button>
-            </div>
           </form>
         </div>
       )}
