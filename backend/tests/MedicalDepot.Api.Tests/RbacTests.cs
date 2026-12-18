@@ -32,6 +32,8 @@ public class RbacMatrixTests(ApiFactory factory) : IClassFixture<ApiFactory>
         (Permissions.SystemConfig, "/api/admin/settings", HttpStatusCode.OK),
         (Permissions.Roles, "/api/admin/roles", HttpStatusCode.OK),
         (Permissions.Reports, "/api/admin/reports/options", HttpStatusCode.OK),
+        (Permissions.Audit, "/api/admin/audit", HttpStatusCode.OK),
+        (Permissions.Audit, "/api/admin/audit/filters", HttpStatusCode.OK),
     ];
 
     [Fact]
@@ -171,6 +173,8 @@ public class RbacMatrixTests(ApiFactory factory) : IClassFixture<ApiFactory>
         "PUT /api/admin/roles => roles",
         "POST /api/admin/roles => roles",
         "DELETE /api/admin/roles/{name} => roles",
+        "GET /api/admin/audit => audit",
+        "GET /api/admin/audit/filters => audit",
     ];
 
     [Fact]

@@ -21,6 +21,8 @@ public static class DependencyInjection
     {
         // Audit log
         services.AddScoped<IAuditLog, AuditLog>();
+        services.AddScoped<ListAuditEntries>();
+        services.AddScoped<GetAuditFilters>();
 
         // Auth
         services.AddScoped<Login>();
