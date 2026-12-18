@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging.Abstractions;
 using MedicalDepot.Application.Abstractions;
 using MedicalDepot.Application.Common;
 using MedicalDepot.Application.Users;
@@ -33,7 +34,7 @@ public class UserManagementUseCaseTests
     [Fact]
     public async Task Staff_can_be_renamed_moved_to_investor_and_deactivated()
     {
-        var result = await new UpdateUser(_identity, _permissions).ExecuteAsync("staff-id", new UpdateUserRequest("  Samuel  ", Roles.Investor, false), Owner);
+        var result = await new UpdateUser(_identity, _permissions, TestAudit.Log(), NullLogger<UpdateUser>.Instance).ExecuteAsync("staff-id", new UpdateUserRequest("  Samuel  ", Roles.Investor, false), Owner);
 
         Assert.True(result.IsSuccess);
         Assert.Equal("Samuel", result.Value.FullName);
@@ -48,7 +49,7 @@ public class UserManagementUseCaseTests
     [InlineData("Sam", "", "role")]
     public async Task An_update_is_validated(string fullName, string role, string field)
     {
-        var result = await new UpdateUser(_identity, _permissions).ExecuteAsync("staff-id", new UpdateUserRequest(fullName, role, true), Owner);
+        var result = await new UpdateUser(_identity, _permissions, TestAudit.Log(), NullLogger<UpdateUser>.Instance).ExecuteAsync("staff-id", new UpdateUserRequest(fullName, role, true), Owner);
 
         Assert.Equal(ResultKind.Invalid, result.Kind);
         Assert.Contains(field, result.Errors.ToDictionary().Keys);
@@ -58,8 +59,8 @@ public class UserManagementUseCaseTests
     [Fact]
     public async Task Nobody_manages_their_own_account()
     {
-        var update = await new UpdateUser(_identity, _permissions).ExecuteAsync("owner-id", new UpdateUserRequest("Owner", Roles.Owner, false), Owner);
-        var reset = await new ResetUserPassword(_identity, _permissions).ExecuteAsync("owner-id", new ResetUserPasswordRequest("Passw0rd!"), Owner);
+        var update = await new UpdateUser(_identity, _permissions, TestAudit.Log(), NullLogger<UpdateUser>.Instance).ExecuteAsync("owner-id", new UpdateUserRequest("Owner", Roles.Owner, false), Owner);
+        var reset = await new ResetUserPassword(_identity, _permissions, TestAudit.Log(), NullLogger<ResetUserPassword>.Instance).ExecuteAsync("owner-id", new ResetUserPasswordRequest("Passw0rd!"), Owner);
 
         Assert.Equal(ResultKind.Forbidden, update.Kind);
         Assert.Equal(ResultKind.Forbidden, reset.Kind);
@@ -71,9 +72,9 @@ public class UserManagementUseCaseTests
     {
         _identity.Users.Add((new UserAccount("owner2-id", "owner2", "Second Owner", [Roles.Owner]), "x"));
 
-        var byOwner = await new UpdateUser(_identity, _permissions).ExecuteAsync("owner2-id", new UpdateUserRequest("Second", Roles.Owner, false), Owner);
-        var demote = await new UpdateUser(_identity, _permissions).ExecuteAsync("owner2-id", new UpdateUserRequest("Second", Roles.Staff, true), Root);
-        var rename = await new UpdateUser(_identity, _permissions).ExecuteAsync("owner2-id", new UpdateUserRequest("Second", Roles.Owner, false), Root);
+        var byOwner = await new UpdateUser(_identity, _permissions, TestAudit.Log(), NullLogger<UpdateUser>.Instance).ExecuteAsync("owner2-id", new UpdateUserRequest("Second", Roles.Owner, false), Owner);
+        var demote = await new UpdateUser(_identity, _permissions, TestAudit.Log(), NullLogger<UpdateUser>.Instance).ExecuteAsync("owner2-id", new UpdateUserRequest("Second", Roles.Staff, true), Root);
+        var rename = await new UpdateUser(_identity, _permissions, TestAudit.Log(), NullLogger<UpdateUser>.Instance).ExecuteAsync("owner2-id", new UpdateUserRequest("Second", Roles.Owner, false), Root);
 
         Assert.Equal(ResultKind.Forbidden, byOwner.Kind);
         Assert.Equal(ResultKind.Invalid, demote.Kind);
@@ -84,8 +85,8 @@ public class UserManagementUseCaseTests
     [Fact]
     public async Task A_superadmin_account_is_invisible_to_the_owner_and_never_changed()
     {
-        var byOwner = await new UpdateUser(_identity, _permissions).ExecuteAsync("root-id", new UpdateUserRequest("Root", Roles.Staff, false), Owner);
-        var byRoot = await new UpdateUser(_identity, _permissions).ExecuteAsync("root-id", new UpdateUserRequest("Root", Roles.Staff, false), Root);
+        var byOwner = await new UpdateUser(_identity, _permissions, TestAudit.Log(), NullLogger<UpdateUser>.Instance).ExecuteAsync("root-id", new UpdateUserRequest("Root", Roles.Staff, false), Owner);
+        var byRoot = await new UpdateUser(_identity, _permissions, TestAudit.Log(), NullLogger<UpdateUser>.Instance).ExecuteAsync("root-id", new UpdateUserRequest("Root", Roles.Staff, false), Root);
 
         Assert.Equal(ResultKind.NotFound, byOwner.Kind);
         Assert.Equal(ResultKind.Forbidden, byRoot.Kind);
@@ -94,8 +95,8 @@ public class UserManagementUseCaseTests
     [Fact]
     public async Task An_unknown_account_is_not_found()
     {
-        var update = await new UpdateUser(_identity, _permissions).ExecuteAsync("nope", new UpdateUserRequest("X", Roles.Staff, true), Owner);
-        var reset = await new ResetUserPassword(_identity, _permissions).ExecuteAsync("nope", new ResetUserPasswordRequest("Passw0rd!"), Owner);
+        var update = await new UpdateUser(_identity, _permissions, TestAudit.Log(), NullLogger<UpdateUser>.Instance).ExecuteAsync("nope", new UpdateUserRequest("X", Roles.Staff, true), Owner);
+        var reset = await new ResetUserPassword(_identity, _permissions, TestAudit.Log(), NullLogger<ResetUserPassword>.Instance).ExecuteAsync("nope", new ResetUserPasswordRequest("Passw0rd!"), Owner);
 
         Assert.Equal(ResultKind.NotFound, update.Kind);
         Assert.Equal(ResultKind.NotFound, reset.Kind);
@@ -104,10 +105,10 @@ public class UserManagementUseCaseTests
     [Fact]
     public async Task A_password_reset_goes_to_the_store_and_reports_its_rules_on_the_new_password()
     {
-        var ok = await new ResetUserPassword(_identity, _permissions).ExecuteAsync("staff-id", new ResetUserPasswordRequest("Passw0rd!"), Owner);
+        var ok = await new ResetUserPassword(_identity, _permissions, TestAudit.Log(), NullLogger<ResetUserPassword>.Instance).ExecuteAsync("staff-id", new ResetUserPasswordRequest("Passw0rd!"), Owner);
         _identity.NextResetFailures.Add(new IdentityFailure("PasswordTooShort", "Too short."));
-        var weak = await new ResetUserPassword(_identity, _permissions).ExecuteAsync("staff-id", new ResetUserPasswordRequest("x"), Owner);
-        var empty = await new ResetUserPassword(_identity, _permissions).ExecuteAsync("staff-id", new ResetUserPasswordRequest(""), Owner);
+        var weak = await new ResetUserPassword(_identity, _permissions, TestAudit.Log(), NullLogger<ResetUserPassword>.Instance).ExecuteAsync("staff-id", new ResetUserPasswordRequest("x"), Owner);
+        var empty = await new ResetUserPassword(_identity, _permissions, TestAudit.Log(), NullLogger<ResetUserPassword>.Instance).ExecuteAsync("staff-id", new ResetUserPasswordRequest(""), Owner);
 
         Assert.True(ok.IsSuccess);
         Assert.Equal([("staff-id", "Passw0rd!")], _identity.PasswordResets);
@@ -128,8 +129,8 @@ public class UserManagementUseCaseTests
 
         var asOwner = (await new ListUsers(_identity, _permissions).ExecuteAsync(Owner)).Value.Single(u => u.Username == "sam");
         var asRoot = (await new ListUsers(_identity, _permissions).ExecuteAsync(Root)).Value.Single(u => u.Username == "sam");
-        var refused = await new UnlockUser(_identity, _permissions).ExecuteAsync("staff-id", Owner);
-        var unlocked = await new UnlockUser(_identity, _permissions).ExecuteAsync("staff-id", Root);
+        var refused = await new UnlockUser(_identity, _permissions, TestAudit.Log(), NullLogger<UnlockUser>.Instance).ExecuteAsync("staff-id", Owner);
+        var unlocked = await new UnlockUser(_identity, _permissions, TestAudit.Log(), NullLogger<UnlockUser>.Instance).ExecuteAsync("staff-id", Root);
 
         Assert.True(asOwner.IsLocked);
         Assert.False(asOwner.CanUnlock);
@@ -144,8 +145,8 @@ public class UserManagementUseCaseTests
     [Fact]
     public async Task Unlocking_an_unknown_account_is_not_found_and_a_superadmin_cannot_unlock_themselves()
     {
-        var unknown = await new UnlockUser(_identity, _permissions).ExecuteAsync("nope", Root);
-        var self = await new UnlockUser(_identity, _permissions).ExecuteAsync("root-id", Root);
+        var unknown = await new UnlockUser(_identity, _permissions, TestAudit.Log(), NullLogger<UnlockUser>.Instance).ExecuteAsync("nope", Root);
+        var self = await new UnlockUser(_identity, _permissions, TestAudit.Log(), NullLogger<UnlockUser>.Instance).ExecuteAsync("root-id", Root);
 
         Assert.Equal(ResultKind.NotFound, unknown.Kind);
         Assert.Equal(ResultKind.Forbidden, self.Kind);
@@ -156,7 +157,7 @@ public class UserManagementUseCaseTests
     {
         Lock("root-id");
 
-        var result = await new UnlockUser(_identity, _permissions).ExecuteAsync("root-id", Owner);
+        var result = await new UnlockUser(_identity, _permissions, TestAudit.Log(), NullLogger<UnlockUser>.Instance).ExecuteAsync("root-id", Owner);
 
         Assert.Equal(ResultKind.NotFound, result.Kind);
     }

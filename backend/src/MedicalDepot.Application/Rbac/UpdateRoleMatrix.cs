@@ -1,5 +1,7 @@
 using MedicalDepot.Application.Abstractions;
+using MedicalDepot.Application.Audit;
 using MedicalDepot.Application.Common;
+using MedicalDepot.Domain.Audit;
 using MedicalDepot.Domain.Auth;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -15,7 +17,7 @@ public record UpdateRolesRequest(List<UpdateRoleItem?>? Roles);
 /// role may hold a SuperAdmin-only module, and only Owner may hold the Users module. Roles are created and deleted by CreateRole and DeleteRole.
 /// </summary>
 public sealed class UpdateRoleMatrix(
-    IAppDbContext db, IIdentityService identity, IPermissionStore permissionStore, ILogger<UpdateRoleMatrix> logger)
+    IAppDbContext db, IIdentityService identity, IPermissionStore permissionStore, IAuditLog audit, ILogger<UpdateRoleMatrix> logger)
 {
     public const string ReservedMessage = "Only SuperAdmin can hold the 'roles' and 'system_config' modules.";
     public const string OwnerReservedMessage = "Only Owner and SuperAdmin can hold the 'users' module.";
@@ -70,6 +72,18 @@ public sealed class UpdateRoleMatrix(
             foreach (var permission in permissions.Where(p => !existing.Any(r => r.RoleName == role && r.Permission == p)))
                 db.RolePermissions.Add(new RolePermission { RoleName = role, Permission = permission });
 
+        // One entry per role whose set really changed, added before the one save so the change and its entries commit together.
+        foreach (var (role, permissions) in wanted)
+        {
+            // Only the grants that counted before (a stored grant the role may not hold is ignored everywhere).
+            var before = existing.Where(r => r.RoleName == role && Permissions.IsGrantable(r.Permission, role))
+                .Select(r => r.Permission).ToHashSet();
+            var changes = AccessChanges(before, permissions);
+            if (changes.Count == 0) continue;
+            audit.Record(new AuditRecord(
+                AuditAreas.Roles, "role.access_changed", $"Changed access for {role}", "Role", role, role, changes));
+        }
+
         if (db.ChangeTracker.HasChanges())
         {
             try
@@ -86,6 +100,17 @@ public sealed class UpdateRoleMatrix(
 
         return await GetRoleMatrix.LoadAsync(db, identity);
     }
+
+    /// <summary>One change per permission whose grant differs, in the registry's order, labelled as the Roles page shows it.</summary>
+    private static IReadOnlyList<AuditChange> AccessChanges(HashSet<string> before, HashSet<string> after)
+    {
+        var changes = new ChangeSet();
+        foreach (var permission in Permissions.All)
+            changes.Add(permission.Label, Access(before.Contains(permission.Key)), Access(after.Contains(permission.Key)));
+        return changes.ToList();
+    }
+
+    private static string Access(bool allowed) => allowed ? "Allowed" : "Not allowed";
 
     /// <summary>Checks every key against the registry (the list may be empty: the role then has no access) and de-duplicates. Null on error.</summary>
     private static HashSet<string>? ValidatePermissions(ValidationErrors errors, string field, string role, List<string?>? raw)

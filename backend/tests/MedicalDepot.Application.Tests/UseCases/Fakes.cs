@@ -229,3 +229,19 @@ internal sealed class FakeClock(DateTimeOffset now) : TimeProvider
 {
     public override DateTimeOffset GetUtcNow() => now;
 }
+
+/// <summary>A real <see cref="MedicalDepot.Application.Audit.AuditLog"/> over a fake context, for use cases that now take an <see cref="IAuditLog"/>.</summary>
+internal static class TestAudit
+{
+    public static MedicalDepot.Application.Audit.AuditLog Log(FakeAppDbContext? db = null, CurrentUser? actor = null, string? ipAddress = null) =>
+        new(db ?? new FakeAppDbContext(), new FakeClock(DateTimeOffset.UnixEpoch), new FakeCurrentActor(actor, ipAddress));
+}
+
+/// <summary>An audit log whose save always fails, to prove that a failure never undoes the action that was already saved.</summary>
+internal sealed class FailingAuditLog : IAuditLog
+{
+    public void Record(AuditRecord record, CurrentUser? actor = null) => throw new InvalidOperationException("audit down");
+
+    public Task RecordAndSaveAsync(AuditRecord record, CurrentUser? actor = null, CancellationToken ct = default) =>
+        throw new InvalidOperationException("audit down");
+}

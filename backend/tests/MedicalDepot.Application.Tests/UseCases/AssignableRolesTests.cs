@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging.Abstractions;
 using MedicalDepot.Application.Abstractions;
 using MedicalDepot.Application.Common;
 using MedicalDepot.Application.Users;
@@ -51,7 +52,7 @@ public class AssignableRolesTests
     [InlineData(null)]
     public async Task Creating_an_account_with_a_role_outside_the_list_is_refused(string? role)
     {
-        var result = await new CreateUser(_identity, _permissions)
+        var result = await new CreateUser(_identity, _permissions, TestAudit.Log(), NullLogger<CreateUser>.Instance)
             .ExecuteAsync(new CreateUserRequest("new", "New User", "Passw0rd!", role!), Clerk);
 
         Assert.Equal(["That role is not available to you."], result.Errors.ToDictionary()["role"]);
@@ -61,7 +62,7 @@ public class AssignableRolesTests
     [Fact]
     public async Task Creating_an_account_with_a_custom_role_inside_the_access_works()
     {
-        var result = await new CreateUser(_identity, _permissions)
+        var result = await new CreateUser(_identity, _permissions, TestAudit.Log(), NullLogger<CreateUser>.Instance)
             .ExecuteAsync(new CreateUserRequest("hal", "Hal Helper", "Passw0rd!", "Helper"), Clerk);
 
         Assert.True(result.IsSuccess);
@@ -71,8 +72,8 @@ public class AssignableRolesTests
     [Fact]
     public async Task Moving_an_account_to_a_role_outside_the_list_is_refused_and_inside_it_works()
     {
-        var refused = await new UpdateUser(_identity, _permissions).ExecuteAsync("staff-id", new UpdateUserRequest("Sam", "Boss", true), Clerk);
-        var allowed = await new UpdateUser(_identity, _permissions).ExecuteAsync("staff-id", new UpdateUserRequest("Sam", "Helper", true), Clerk);
+        var refused = await new UpdateUser(_identity, _permissions, TestAudit.Log(), NullLogger<UpdateUser>.Instance).ExecuteAsync("staff-id", new UpdateUserRequest("Sam", "Boss", true), Clerk);
+        var allowed = await new UpdateUser(_identity, _permissions, TestAudit.Log(), NullLogger<UpdateUser>.Instance).ExecuteAsync("staff-id", new UpdateUserRequest("Sam", "Helper", true), Clerk);
 
         Assert.Equal(ResultKind.Invalid, refused.Kind);
         Assert.Equal(["That role is not available to you."], refused.Errors.ToDictionary()["role"]);

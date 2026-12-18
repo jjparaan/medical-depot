@@ -21,7 +21,7 @@ public class RoleWriteConflictTests
     [Fact]
     public async Task Delete_returns_a_conflict_and_commits_nothing()
     {
-        var result = await new DeleteRole(_db, _identity, _permissions, NullLogger<DeleteRole>.Instance).ExecuteAsync("Cashier");
+        var result = await new DeleteRole(_db, _identity, _permissions, TestAudit.Log(_db), NullLogger<DeleteRole>.Instance).ExecuteAsync("Cashier");
 
         Assert.Equal(ResultKind.Conflict, result.Kind);
         Assert.Equal(RoleMessages.Conflict, result.Message);

@@ -1,12 +1,15 @@
 using MedicalDepot.Application.Abstractions;
+using MedicalDepot.Application.Audit;
 using MedicalDepot.Application.Common;
+using MedicalDepot.Domain.Audit;
+using Microsoft.Extensions.Logging;
 
 namespace MedicalDepot.Application.Users;
 
 public record ResetUserPasswordRequest(string NewPassword);
 
 /// <summary>Gives an account a new password (the store applies its password rules) and ends its current sign-ins.</summary>
-public sealed class ResetUserPassword(IIdentityService identity, IPermissionStore permissions)
+public sealed class ResetUserPassword(IIdentityService identity, IPermissionStore permissions, IAuditLog audit, ILogger<ResetUserPassword> logger)
 {
     public async Task<Result<bool>> ExecuteAsync(string id, ResetUserPasswordRequest request, CurrentUser caller)
     {
@@ -24,6 +27,10 @@ public sealed class ResetUserPassword(IIdentityService identity, IPermissionStor
             foreach (var failure in failures) errors.Add("newPassword", failure.Description);
             return errors;
         }
+
+        // Only who and which account: the new password is never read into the entry.
+        await audit.TryRecordAndSaveAsync(logger, new AuditRecord(
+            AuditAreas.Users, "user.password_reset", $"Reset the password of {target.Username}", "User", target.Id, target.Username), caller);
         return true;
     }
 }

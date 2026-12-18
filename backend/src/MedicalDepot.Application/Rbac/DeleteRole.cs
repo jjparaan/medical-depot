@@ -1,5 +1,7 @@
 using MedicalDepot.Application.Abstractions;
+using MedicalDepot.Application.Audit;
 using MedicalDepot.Application.Common;
+using MedicalDepot.Domain.Audit;
 using MedicalDepot.Domain.Auth;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -10,7 +12,7 @@ namespace MedicalDepot.Application.Rbac;
 /// Deletes a custom role and its grants, only when no account holds it (accounts are never moved implicitly). With tens of
 /// accounts, a person given the role in the instant between the count and the delete is an accepted limit.
 /// </summary>
-public sealed class DeleteRole(IAppDbContext db, IIdentityService identity, IPermissionStore permissions, ILogger<DeleteRole> logger)
+public sealed class DeleteRole(IAppDbContext db, IIdentityService identity, IPermissionStore permissions, IAuditLog audit, ILogger<DeleteRole> logger)
 {
     public async Task<Result<RolesResponse>> ExecuteAsync(string name)
     {
@@ -43,6 +45,9 @@ public sealed class DeleteRole(IAppDbContext db, IIdentityService identity, IPer
         {
             return Result<RolesResponse>.Conflict(RoleMessages.Conflict);
         }
+
+        await audit.TryRecordAndSaveAsync(logger, new AuditRecord(
+            AuditAreas.Roles, "role.deleted", $"Deleted role {current}", "Role", current, current));
 
         await permissions.RefreshAfterWriteAsync(db, logger);
         return await GetRoleMatrix.LoadAsync(db, identity);

@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging.Abstractions;
 using MedicalDepot.Application.Abstractions;
 using MedicalDepot.Application.Common;
 using MedicalDepot.Application.Users;
@@ -65,8 +66,8 @@ public class UserEscalationTests
     [Fact]
     public async Task Editing_or_resetting_an_account_beyond_your_access_is_forbidden_with_a_reason()
     {
-        var update = await new UpdateUser(_identity, _permissions).ExecuteAsync("boss-id", new UpdateUserRequest("Bob", "Boss", false), Clerk);
-        var reset = await new ResetUserPassword(_identity, _permissions).ExecuteAsync("boss-id", new ResetUserPasswordRequest("Passw0rd!"), Clerk);
+        var update = await new UpdateUser(_identity, _permissions, TestAudit.Log(), NullLogger<UpdateUser>.Instance).ExecuteAsync("boss-id", new UpdateUserRequest("Bob", "Boss", false), Clerk);
+        var reset = await new ResetUserPassword(_identity, _permissions, TestAudit.Log(), NullLogger<ResetUserPassword>.Instance).ExecuteAsync("boss-id", new ResetUserPasswordRequest("Passw0rd!"), Clerk);
 
         Assert.Equal(ResultKind.Forbidden, update.Kind);
         Assert.Equal("That account has more access than you.", update.Message);

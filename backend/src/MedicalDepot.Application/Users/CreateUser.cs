@@ -1,13 +1,16 @@
 using MedicalDepot.Application.Abstractions;
+using MedicalDepot.Application.Audit;
 using MedicalDepot.Application.Common;
+using MedicalDepot.Domain.Audit;
 using MedicalDepot.Domain.Auth;
+using Microsoft.Extensions.Logging;
 
 namespace MedicalDepot.Application.Users;
 
 public record CreateUserRequest(string Username, string FullName, string Password, string Role);
 
 /// <summary>Creates an account with a role the caller may assign (Staff, Investor, or a custom role within their own access).</summary>
-public sealed class CreateUser(IIdentityService identity, IPermissionStore permissions)
+public sealed class CreateUser(IIdentityService identity, IPermissionStore permissions, IAuditLog audit, ILogger<CreateUser> logger)
 {
     public async Task<Result<UserDto>> ExecuteAsync(CreateUserRequest request, CurrentUser caller)
     {
@@ -29,6 +32,9 @@ public sealed class CreateUser(IIdentityService identity, IPermissionStore permi
                 errors.Add(failure.Code.StartsWith("Password") ? "password" : "username", failure.Description);
             return errors;
         }
+
+        await audit.TryRecordAndSaveAsync(logger, new AuditRecord(
+            AuditAreas.Users, "user.created", $"Created account {username} ({request.Role})", "User", outcome.User!.Id, username), caller);
 
         return new UserDto(outcome.User!.Id, username, fullName, [request.Role], IsActive: true, CanManage: true);
     }
