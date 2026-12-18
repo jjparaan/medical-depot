@@ -74,11 +74,11 @@ describe('RolesPage', () => {
       .getAllByRole('listitem')
       .map((item) => [item.querySelector('.roles-role-name')?.textContent, item.querySelector('.roles-item__summary')?.textContent])
     expect(summaries).toEqual([
-      ['SuperAdmin', '1 user · 7 of 7 modules'],
-      ['Owner', '1 user · 5 of 7 modules'],
-      ['Staff', '3 users · 2 of 7 modules'],
-      ['Investor', '1 user · 2 of 7 modules'],
-      ['Cashier', '2 users · 1 of 7 modules'],
+      ['SuperAdmin', '1 user · 8 of 8 modules'],
+      ['Owner', '1 user · 6 of 8 modules'],
+      ['Staff', '3 users · 2 of 8 modules'],
+      ['Investor', '1 user · 2 of 8 modules'],
+      ['Cashier', '2 users · 1 of 8 modules'],
     ])
     expect(screen.queryByText('Locked')).not.toBeInTheDocument()
     expect(screen.queryByText('Built-in')).not.toBeInTheDocument()
@@ -103,9 +103,10 @@ describe('RolesPage', () => {
       'UsersOwner and SuperAdmin onlyStaff and investor accounts.',
       'System ConfigSuperAdmin onlySystem settings that tune the shop.',
       'RolesSuperAdmin onlyWhich modules each role can open.',
+      'Audit logWho did what, and when.',
     ])
     // Only the selected role's checkboxes are on screen.
-    expect(screen.getAllByRole('checkbox')).toHaveLength(7)
+    expect(screen.getAllByRole('checkbox')).toHaveLength(8)
     expect(screen.queryByRole('checkbox', { name: 'Owner can access Products' })).not.toBeInTheDocument()
     expect(box('Staff', 'Products')).toHaveAccessibleDescription('Products, categories and stock movements.')
   })
@@ -116,15 +117,17 @@ describe('RolesPage', () => {
     await openPage()
 
     await pick(user, 'Owner')
-    for (const module of ['Dashboard', 'Products', 'Inquiries', 'Reports', 'Users']) expect(box('Owner', module)).toBeChecked()
+    for (const module of ['Dashboard', 'Products', 'Inquiries', 'Reports', 'Users', 'Audit log']) expect(box('Owner', module)).toBeChecked()
     for (const module of ['System Config', 'Roles']) expect(box('Owner', module)).not.toBeChecked()
     await pick(user, 'Staff')
     expect(box('Staff', 'Products')).toBeChecked()
     expect(box('Staff', 'Inquiries')).toBeChecked()
     expect(box('Staff', 'Dashboard')).not.toBeChecked()
+    expect(box('Staff', 'Audit log')).not.toBeChecked()
     await pick(user, 'Investor')
     expect(box('Investor', 'Dashboard')).toBeChecked()
     expect(box('Investor', 'Reports')).toBeChecked()
+    expect(box('Investor', 'Audit log')).not.toBeChecked()
     expect(box('Investor', 'Products')).not.toBeChecked()
   })
 
@@ -146,7 +149,7 @@ describe('RolesPage', () => {
     const api = mockApi(rolesServer().routes)
     await openPage()
 
-    for (const module of ['Dashboard', 'Products', 'Inquiries', 'Reports', 'Users', 'System Config', 'Roles']) {
+    for (const module of ['Dashboard', 'Products', 'Inquiries', 'Reports', 'Users', 'System Config', 'Roles', 'Audit log']) {
       expect(box('SuperAdmin', module)).toBeChecked()
       expect(box('SuperAdmin', module)).toBeDisabled()
     }
@@ -191,7 +194,7 @@ describe('RolesPage', () => {
     expect(within(roleItem('Staff')).getByText('Unsaved changes')).toBeInTheDocument()
     expect(within(roleItem('Owner')).queryByText('Unsaved changes')).not.toBeInTheDocument()
     expect(screen.getByText('3 users · unsaved changes')).toBeInTheDocument()
-    expect(roleItem('Staff')).toHaveTextContent('3 users · 2 of 7 modules') // Reports on, Products off
+    expect(roleItem('Staff')).toHaveTextContent('3 users · 2 of 8 modules') // Reports on, Products off
 
     await user.click(box('Staff', 'Reports'))
     await user.click(box('Staff', 'Products'))
@@ -211,7 +214,7 @@ describe('RolesPage', () => {
 
     expect(screen.getByRole('heading', { name: 'Owner', level: 2 })).toBeInTheDocument()
     expect(within(roleItem('Staff')).getByText('Unsaved changes')).toBeInTheDocument()
-    expect(roleItem('Staff')).toHaveTextContent('3 users · 3 of 7 modules') // the draft is counted
+    expect(roleItem('Staff')).toHaveTextContent('3 users · 3 of 8 modules') // the draft is counted
     expect(save()).toBeEnabled()
 
     await pick(user, 'Staff')
@@ -276,7 +279,7 @@ describe('RolesPage', () => {
     expect(await screen.findByRole('status')).toHaveTextContent('Saved 1 role.')
     expect(api.callsTo(SAVE)[0].body).toEqual({ roles: [{ name: 'Investor', permissions: [] }] })
     expect(box('Investor', 'Dashboard')).not.toBeChecked()
-    expect(roleItem('Investor')).toHaveTextContent('0 of 7 modules')
+    expect(roleItem('Investor')).toHaveTextContent('0 of 8 modules')
   })
 
   it('saves when Enter is pressed on a checkbox, and sends nothing when nothing changed', async () => {
@@ -605,7 +608,7 @@ describe('RolesPage SuperAdmin-only modules', () => {
     await pick(user, 'Staff')
 
     for (const module of ['System Config', 'Roles']) expect(box('Staff', module).closest('li')).toHaveTextContent('SuperAdmin only')
-    for (const module of ['Dashboard', 'Products', 'Inquiries', 'Reports'])
+    for (const module of ['Dashboard', 'Products', 'Inquiries', 'Reports', 'Audit log'])
       expect(box('Staff', module).closest('li')).not.toHaveTextContent('SuperAdmin only')
   })
 
@@ -644,7 +647,7 @@ describe('RolesPage SuperAdmin-only modules', () => {
 
     expect(box('Owner', 'System Config')).not.toBeChecked()
     expect(box('Owner', 'Dashboard')).toBeChecked()
-    expect(roleItem('Owner')).toHaveTextContent('1 of 7 modules')
+    expect(roleItem('Owner')).toHaveTextContent('1 of 8 modules')
   })
 })
 
@@ -737,7 +740,7 @@ describe('RolesPage add role', () => {
     expect(screen.getByRole('heading', { name: 'Cashier', level: 2 })).toBeInTheDocument()
     expect(roleItem('Cashier')).toHaveAttribute('aria-current', 'true')
     expect(roleItem('SuperAdmin')).not.toHaveAttribute('aria-current')
-    expect(roleItem('Cashier')).toHaveTextContent('0 users · 0 of 7 modules')
+    expect(roleItem('Cashier')).toHaveTextContent('0 users · 0 of 8 modules')
     expect(screen.getByText('0 users')).toBeInTheDocument()
   })
 

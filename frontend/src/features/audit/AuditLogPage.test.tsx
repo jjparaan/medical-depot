@@ -1,0 +1,361 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it } from 'vitest'
+import { formatDateTime, todayInManila } from '@/shared/lib/format'
+import { signedIn } from '@/shared/test/auth'
+import { pickDate } from '@/shared/test/datePicker'
+import { auditEntry, auditFilters, paged } from '@/shared/test/fixtures'
+import { jsonResponse, mockApi } from '@/shared/test/mockApi'
+import { renderApp } from '@/shared/test/render'
+import type { AuditEntry } from './types'
+
+const LIST = 'GET /api/admin/audit'
+const FILTERS = 'GET /api/admin/audit/filters'
+
+const page = (items: AuditEntry[], overrides: { total?: number; page?: number } = {}) => ({
+  items,
+  total: overrides.total ?? items.length,
+  page: overrides.page ?? 1,
+  pageSize: 25,
+})
+
+/** Owner signed in, the filters and a list (default: one entry). */
+function serve(items: AuditEntry[] = [auditEntry()], overrides: Record<string, () => unknown> = {}, total?: number) {
+  return mockApi({
+    ...signedIn('Owner'),
+    [FILTERS]: () => auditFilters(),
+    [LIST]: (request) => page(items, { total, page: Number(request.url.searchParams.get('page') ?? 1) }),
+    ...overrides,
+  })
+}
+
+const lastParams = (api: ReturnType<typeof mockApi>) => {
+  const calls = api.callsTo(LIST)
+  return calls[calls.length - 1].url.searchParams
+}
+const entries = () => within(screen.getByRole('list', { name: 'Audit entries' })).getAllByRole('listitem')
+const rowOf = (summary: string) => screen.getByText(summary).closest('li')!
+
+const failedSignIn = () =>
+  auditEntry({
+    id: 'e9',
+    actorId: null,
+    actorName: null,
+    area: 'SignIn',
+    action: 'auth.login_failed',
+    summary: 'Failed sign-in for "jdoe"',
+    targetType: null,
+    targetId: null,
+    targetLabel: null,
+    username: 'jdoe',
+    ipAddress: '203.0.113.7',
+  })
+
+describe('AuditLogPage list', () => {
+  it('shows the entries as given (newest first) with time, person, area badge and summary, asking for page 1 with no filters', async () => {
+    const api = serve([
+      auditEntry({ id: 'e2', at: '2026-12-18T05:00:00Z', actorName: 'Sam Santos', area: 'Stock', summary: 'Received: +20 × Vitamin C' }),
+      auditEntry({ id: 'e1', at: '2026-12-18T02:30:00Z', actorName: 'Test Owner', area: 'Products', summary: 'Created product Vitamin C' }),
+    ])
+
+    renderApp('/admin/audit')
+
+    expect(await screen.findByRole('heading', { name: 'Audit log' })).toBeInTheDocument()
+    await screen.findByText('Received: +20 × Vitamin C')
+    const rows = entries()
+    expect(rows).toHaveLength(2)
+    expect(rows[0]).toHaveTextContent('Received: +20 × Vitamin C')
+    expect(rows[0]).toHaveTextContent('Sam Santos')
+    expect(rows[0]).toHaveTextContent(formatDateTime('2026-12-18T05:00:00Z'))
+    expect(within(rows[0]).getByText('Stock')).toHaveClass('badge')
+    expect(rows[1]).toHaveTextContent('Created product Vitamin C')
+    expect(rows[1]).toHaveTextContent('Test Owner')
+    expect(within(rows[1]).getByText('Products')).toHaveClass('badge')
+    expect([...lastParams(api).keys()]).toEqual(['page'])
+    expect(lastParams(api).get('page')).toBe('1')
+  })
+
+  it('shows "Unknown" and the quoted username for a failed sign-in', async () => {
+    serve([failedSignIn()])
+
+    renderApp('/admin/audit')
+
+    const row = (await screen.findByText('Failed sign-in for "jdoe"')).closest('li')!
+    expect(row).toHaveTextContent('Unknown')
+    expect(row).toHaveTextContent('"jdoe"')
+    expect(within(row).getByText('Sign in')).toHaveClass('badge')
+  })
+
+  it('shows "Unknown" for an entry with no person and no username', async () => {
+    serve([auditEntry({ actorId: null, actorName: null, summary: 'Something happened' })])
+
+    renderApp('/admin/audit')
+
+    expect((await screen.findByText('Something happened')).closest('li')).toHaveTextContent('Unknown')
+  })
+
+  it('shows the empty state', async () => {
+    serve([])
+
+    renderApp('/admin/audit')
+
+    expect(await screen.findByText('No entries match.')).toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: 'Audit entries' })).not.toBeInTheDocument()
+  })
+
+  it('shows an alert when the log cannot be loaded', async () => {
+    serve([], { [LIST]: () => jsonResponse(500, { title: 'boom' }) })
+
+    renderApp('/admin/audit')
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load the audit log. Please try again.')
+  })
+
+  it('has no control that changes anything: only filters, details toggles and paging', async () => {
+    serve([
+      auditEntry({ summary: 'Edited product A', changes: [{ field: 'Price', before: '4.50', after: '5.00' }] }),
+      auditEntry({ id: 'e2', summary: 'Plain entry' }),
+    ], {}, 60)
+
+    renderApp('/admin/audit')
+    await screen.findByText('Plain entry')
+
+    const names = screen.getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)
+    expect(names.filter((n) => /save|delete|remove|add|edit|void|reset|create|purge|clear log/i.test(n ?? '') && !/^Details for/.test(n ?? ''))).toEqual([])
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument() // searchbox only, no free-form editor
+    expect(document.querySelector('form')).toBeNull()
+  })
+})
+
+describe('AuditLogPage details', () => {
+  const change = auditEntry({
+    id: 'e3',
+    summary: 'Edited account maria',
+    area: 'Users',
+    changes: [
+      { field: 'Full name', before: 'Maria S.', after: 'Maria Santos' },
+      { field: 'Role', before: null, after: 'Staff' },
+      { field: 'Nickname', before: 'Mia', after: '' },
+    ],
+  })
+
+  it('opens and closes the before and after table, showing "none" for an empty side', async () => {
+    const user = userEvent.setup()
+    serve([change])
+    renderApp('/admin/audit')
+    const toggle = await screen.findByRole('button', { name: 'Details for Edited account maria' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+
+    await user.click(toggle)
+
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    const table = within(rowOf('Edited account maria')).getByRole('table')
+    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Field', 'Before', 'After'])
+    expect(within(table).getAllByRole('row').slice(1).map((r) => r.textContent)).toEqual([
+      'Full nameMaria S.Maria Santos',
+      'RolenoneStaff',
+      'NicknameMianone',
+    ])
+
+    await user.click(toggle)
+
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+  })
+
+  it('opens the sign-in details: username and IP address', async () => {
+    const user = userEvent.setup()
+    serve([failedSignIn()])
+    renderApp('/admin/audit')
+
+    await user.click(await screen.findByRole('button', { name: 'Details for Failed sign-in for "jdoe"' }))
+
+    const row = rowOf('Failed sign-in for "jdoe"')
+    expect(within(row).getByText('Username').nextElementSibling).toHaveTextContent('jdoe')
+    expect(within(row).getByText('IP address').nextElementSibling).toHaveTextContent('203.0.113.7')
+    expect(within(row).queryByRole('table')).not.toBeInTheDocument()
+  })
+
+  it('gives an entry with nothing to show no details button', async () => {
+    serve([auditEntry({ summary: 'Created category Vitamins', area: 'Products', changes: [] })])
+
+    renderApp('/admin/audit')
+
+    await screen.findByText('Created category Vitamins')
+    expect(screen.queryByRole('button', { name: /^Details for/ })).not.toBeInTheDocument()
+  })
+
+  it('keeps each entry open or closed on its own', async () => {
+    const user = userEvent.setup()
+    serve([
+      auditEntry({ id: 'a', summary: 'Edit A', changes: [{ field: 'Price', before: '1', after: '2' }] }),
+      auditEntry({ id: 'b', summary: 'Edit B', changes: [{ field: 'Price', before: '3', after: '4' }] }),
+    ])
+    renderApp('/admin/audit')
+
+    await user.click(await screen.findByRole('button', { name: 'Details for Edit B' }))
+
+    expect(screen.getByRole('button', { name: 'Details for Edit A' })).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByRole('button', { name: 'Details for Edit B' })).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getAllByRole('table')).toHaveLength(1)
+  })
+})
+
+describe('AuditLogPage filters and paging', () => {
+  const MANY = 60 // three pages of 25
+
+  async function onPageTwo(user: ReturnType<typeof userEvent.setup>) {
+    const api = serve([auditEntry()], {}, MANY)
+    renderApp('/admin/audit')
+    await screen.findByText('Page 1 of 3')
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    await waitFor(() => expect(lastParams(api).get('page')).toBe('2'))
+    await screen.findByText('Page 2 of 3')
+    return api
+  }
+
+  it('offers the people and areas from the filters endpoint', async () => {
+    serve()
+    renderApp('/admin/audit')
+
+    const person = await screen.findByRole('combobox', { name: 'Person' })
+    await waitFor(() => expect(within(person).getAllByRole('option')).toHaveLength(3))
+    expect(within(person).getAllByRole('option').map((o) => o.textContent)).toEqual(['All people', 'Test Owner', 'Sam Santos'])
+    const area = screen.getByRole('combobox', { name: 'Area' })
+    expect(within(area).getAllByRole('option').map((o) => o.textContent)).toEqual([
+      'All areas', 'Sales', 'Stock', 'Products', 'Users', 'Roles', 'Settings', 'Inquiries', 'Sign in',
+    ])
+  })
+
+  it('shows the page count and moves between pages', async () => {
+    const user = userEvent.setup()
+    const api = serve([auditEntry()], {}, MANY)
+    renderApp('/admin/audit')
+
+    expect(await screen.findByText('Page 1 of 3')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Previous' })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+
+    expect(await screen.findByText('Page 2 of 3')).toBeInTheDocument()
+    expect(lastParams(api).get('page')).toBe('2')
+  })
+
+  it('shows no pagination when everything fits one page', async () => {
+    serve()
+    renderApp('/admin/audit')
+
+    await screen.findByText('Edited product Paracetamol 500mg Tablet')
+    expect(screen.queryByRole('navigation', { name: 'Pagination' })).not.toBeInTheDocument()
+  })
+
+  it('sends the person and returns to page 1', async () => {
+    const user = userEvent.setup()
+    const api = await onPageTwo(user)
+
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Person' }), 'Sam Santos')
+
+    await waitFor(() => expect(lastParams(api).get('actorId')).toBe('u2'))
+    expect(lastParams(api).get('page')).toBe('1')
+  })
+
+  it('sends the area and returns to page 1', async () => {
+    const user = userEvent.setup()
+    const api = await onPageTwo(user)
+
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Area' }), 'Stock')
+
+    await waitFor(() => expect(lastParams(api).get('area')).toBe('Stock'))
+    expect(lastParams(api).get('page')).toBe('1')
+  })
+
+  it('sends the search once typing pauses, trimmed, and returns to page 1', async () => {
+    const user = userEvent.setup()
+    const api = await onPageTwo(user)
+    const callsBefore = api.callsTo(LIST).length
+
+    await user.type(screen.getByRole('searchbox', { name: 'Search the log' }), ' vitamin ')
+    expect(api.callsTo(LIST)).toHaveLength(callsBefore) // debounced: nine keystrokes, no request yet
+
+    await waitFor(() => expect(lastParams(api).get('search')).toBe('vitamin'))
+    expect(lastParams(api).get('page')).toBe('1')
+    expect(api.callsTo(LIST)).toHaveLength(callsBefore + 1)
+  })
+
+  it('sends the From and To days (yyyy-MM-dd), returning to page 1 each time, and Clear removes them', async () => {
+    const user = userEvent.setup()
+    const api = await onPageTwo(user)
+    const today = todayInManila()
+    const firstOfMonth = `${today.slice(0, 8)}01`
+
+    await pickDate(user, firstOfMonth, /^From/)
+
+    await waitFor(() => expect(lastParams(api).get('from')).toBe(firstOfMonth))
+    expect(lastParams(api).get('page')).toBe('1')
+    expect(lastParams(api).get('to')).toBeNull()
+
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    await waitFor(() => expect(lastParams(api).get('page')).toBe('2'))
+    await pickDate(user, today, /^To/)
+
+    await waitFor(() => expect(lastParams(api).get('to')).toBe(today))
+    expect(lastParams(api).get('page')).toBe('1')
+    expect(lastParams(api).get('from')).toBe(firstOfMonth)
+
+    await user.click(screen.getByRole('button', { name: 'Clear From' }))
+    await waitFor(() => expect(lastParams(api).get('from')).toBeNull())
+    expect(lastParams(api).get('to')).toBe(today)
+    await user.click(screen.getByRole('button', { name: 'Clear To' }))
+    // Back to the unfiltered key, which is cached, so the proof is the screen: both days are empty again.
+    expect(screen.queryByRole('button', { name: 'Clear To' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Clear From' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^To/ })).toHaveTextContent('Pick a date')
+    expect(screen.getByRole('button', { name: /^From/ })).toHaveTextContent('Pick a date')
+  })
+
+  it('keeps the other filters when one changes', async () => {
+    const user = userEvent.setup()
+    const api = serve()
+    renderApp('/admin/audit')
+    await screen.findByRole('option', { name: 'Sam Santos' })
+
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Person' }), 'Sam Santos')
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Area' }), 'Users')
+
+    await waitFor(() => expect(lastParams(api).get('area')).toBe('Users'))
+    expect(lastParams(api).get('actorId')).toBe('u2')
+  })
+})
+
+describe('Audit log access', () => {
+  it('puts an Audit log link last in the sidebar for an owner and opens the page', async () => {
+    serve()
+    renderApp('/admin/audit')
+
+    const nav = await screen.findByRole('navigation', { name: 'Admin' })
+    const links = within(nav).getAllByRole('link').map((a) => a.textContent)
+    expect(links[links.length - 2]).toBe('Audit log') // View shop follows
+    expect(within(nav).getByRole('link', { name: 'Audit log' })).toHaveAttribute('href', '/admin/audit')
+    expect(await screen.findByRole('heading', { name: 'Audit log' })).toBeInTheDocument()
+  })
+
+  it('shows the link to a role that was granted audit, even a Staff-like one', async () => {
+    mockApi({ ...signedIn('Staff', 'Test Staff', ['products', 'audit']), [FILTERS]: () => auditFilters(), [LIST]: () => paged([]) })
+
+    renderApp('/admin/audit')
+
+    expect(await screen.findByRole('link', { name: 'Audit log' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Audit log' })).toBeInTheDocument()
+  })
+
+  it.each(['Staff', 'Investor'] as const)('has no Audit log link for %s, and the page is refused without asking the server', async (role) => {
+    const api = mockApi({ ...signedIn(role) })
+
+    renderApp('/admin/audit')
+
+    expect(await screen.findByRole('heading', { name: 'Access denied' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Audit log' })).not.toBeInTheDocument()
+    expect(api.callsTo(LIST)).toHaveLength(0)
+    expect(api.callsTo(FILTERS)).toHaveLength(0)
+  })
+})

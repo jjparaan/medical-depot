@@ -16,6 +16,7 @@ import tseslint from 'typescript-eslint'
  * Adding a slice: add it to SLICES (with the slices it is allowed to use) and give it an index.ts.
  */
 const SLICES = {
+  audit: [],
   auth: [],
   catalog: ['inquiry-cart'],
   dashboard: ['auth', 'sales'],

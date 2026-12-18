@@ -414,3 +414,42 @@ input[type='checkbox']:disabled { opacity: 0.55; cursor: not-allowed; }
 .sale-line { border: 1px solid var(--color-border); border-radius: 8px; padding: 0.5rem 0.75rem 0.75rem; margin: 0; min-width: 0; }
 .sale-line legend { font-weight: 600; padding: 0 0.25rem; }
 .sale-line__total { margin: 0.5rem 0 0; text-align: right; }
+
+/* ---- audit log: filter bar, entry rows and the before/after table ---- */
+.audit-filters { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem 1rem; align-items: start; }
+@media (min-width: 640px) { .audit-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 960px) { .audit-filters { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+.audit-filters .field { min-width: 0; }
+.audit-filters__date .btn { align-self: flex-start; }
+/* On a phone an entry stacks: time and badge on one line, the summary, then the person. */
+.audit-list { margin: 0; padding: 0; list-style: none; }
+.audit-row { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; padding: 0.75rem 1rem; }
+.audit-row__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; color: var(--color-muted); font-size: 0.875rem; }
+.audit-row__summary { margin: 0; overflow-wrap: anywhere; }
+.audit-row__person { margin: 0; font-size: 0.875rem; overflow-wrap: anywhere; }
+.audit-row__toggle { align-self: flex-start; margin-top: 0.25rem; }
+/* The opened details sit in a tinted box, like the inquiry row's follow-up and notes. */
+.audit-row__details { display: flex; flex-direction: column; gap: 0.5rem; margin-top: 0.25rem; padding: 0.5rem 0.75rem; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-bg); min-width: 0; }
+.audit-facts { margin: 0; display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; }
+.audit-facts dt { color: var(--color-muted); font-size: 0.875rem; font-weight: 600; }
+.audit-facts dd { margin: 0; overflow-wrap: anywhere; }
+.audit-table { width: 100%; table-layout: fixed; border-collapse: collapse; background: var(--color-surface); }
+.audit-table th, .audit-table td { padding: 0.375rem 0.5rem; text-align: left; vertical-align: top; border-bottom: 1px solid var(--color-border); overflow-wrap: anywhere; }
+.audit-table thead th { font-size: 0.875rem; color: var(--color-muted); background: #eef2f4; }
+.audit-table tbody th { font-weight: 600; }
+@media (min-width: 720px) {
+  .audit-row { display: grid; grid-template-columns: 13rem minmax(0, 1fr) 10rem auto; grid-template-areas: 'meta summary person toggle' 'details details details details'; align-items: center; gap: 0.25rem 1rem; }
+  .audit-row__meta { grid-area: meta; flex-direction: column; align-items: flex-start; }
+  .audit-row__summary { grid-area: summary; }
+  .audit-row__person { grid-area: person; }
+  .audit-row__toggle { grid-area: toggle; margin-top: 0; }
+  .audit-row__details { grid-area: details; }
+}
+/* Phones: each change becomes a small card with a label above each value (same pattern as the other tables). */
+@media (max-width: 719px) {
+  .audit-table, .audit-table tbody, .audit-table tr, .audit-table th, .audit-table td { display: block; width: 100%; }
+  .audit-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .audit-table tbody tr { margin-bottom: 0.5rem; border: 1px solid var(--color-border); border-radius: 8px; overflow: hidden; }
+  .audit-table th, .audit-table td { border-bottom: 0; }
+  .audit-table td[data-label]::before { content: attr(data-label); display: block; font-size: 0.875rem; font-weight: 600; color: var(--color-muted); }
+}
