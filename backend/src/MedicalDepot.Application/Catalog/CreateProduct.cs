@@ -1,5 +1,6 @@
 using MedicalDepot.Application.Abstractions;
 using MedicalDepot.Application.Common;
+using MedicalDepot.Domain.Audit;
 using MedicalDepot.Domain.Catalog;
 using MedicalDepot.Domain.Common;
 using MedicalDepot.Domain.Settings;
@@ -8,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 namespace MedicalDepot.Application.Catalog;
 
 /// <summary>Creates a product with a unique slug built from its name.</summary>
-public sealed class CreateProduct(IAppDbContext db, TimeProvider clock, ISystemSettings settings)
+public sealed class CreateProduct(IAppDbContext db, TimeProvider clock, ISystemSettings settings, IAuditLog audit)
 {
     public async Task<Result<AdminProductDto>> ExecuteAsync(ProductRequest request)
     {
@@ -18,6 +19,11 @@ public sealed class CreateProduct(IAppDbContext db, TimeProvider clock, ISystemS
         var now = clock.GetUtcNow();
         var product = new Product { CreatedAt = now, UpdatedAt = now };
         ProductRules.Apply(product, request);
+
+        // Recorded once, before the retries: a failed save leaves it pending and the retry commits it with the product,
+        // while the refused paths below never save, so they leave no entry.
+        audit.Record(new AuditRecord(
+            AuditAreas.Products, "product.created", $"Created product {product.Name}", "Product", product.Id.ToString(), product.Name));
 
         // The slug is built from the name only (the SKU must never be public). A concurrent insert can still
         // win the same slug between the lookup and the save, so retry with a fresh lookup a few times.

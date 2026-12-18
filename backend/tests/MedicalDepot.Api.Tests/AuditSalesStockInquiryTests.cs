@@ -253,7 +253,8 @@ public class AuditSalesStockInquiryTests(ApiFactory factory) : IClassFixture<Api
 
         Assert.Equal(HttpStatusCode.Created, received.StatusCode);
         Assert.Equal(HttpStatusCode.Created, expired.StatusCode);
-        var entries = await EntriesForAsync(product.Id);
+        // The product's own "product.created" entry shares its target id; only the stock entries are under test here.
+        var entries = (await EntriesForAsync(product.Id)).Where(e => e.Area == AuditAreas.Stock).ToList();
         Assert.Equal(2, entries.Count);
         Assert.All(entries, e =>
         {

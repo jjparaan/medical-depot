@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using MedicalDepot.Application.Abstractions;
 using MedicalDepot.Application.Common;
+using MedicalDepot.Domain.Audit;
 using MedicalDepot.Domain.Settings;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -10,7 +11,7 @@ namespace MedicalDepot.Application.Settings;
 public record CreateSettingRequest(string? Name, string? Value, string? Remarks);
 
 /// <summary>Adds a setting. Names are snake_case, stored lowercase and unique ignoring case; a setting is never deleted.</summary>
-public sealed partial class CreateSetting(IAppDbContext db, TimeProvider clock, ISystemSettings cache, ILogger<CreateSetting> logger)
+public sealed partial class CreateSetting(IAppDbContext db, TimeProvider clock, ISystemSettings cache, ILogger<CreateSetting> logger, IAuditLog audit)
 {
     // Matched against the trimmed, lower-cased name. \z, not $, so a trailing newline is not accepted.
     [GeneratedRegex(@"^[a-z][a-z0-9_]*\z")]
@@ -46,6 +47,8 @@ public sealed partial class CreateSetting(IAppDbContext db, TimeProvider clock, 
             ModifiedOn = clock.GetUtcNow(),
         };
         db.SystemSettings.Add(setting);
+        audit.Record(new AuditRecord(
+            AuditAreas.Settings, "setting.created", $"Added setting {name}", "Setting", setting.Id.ToString(), name));
         try
         {
             await db.SaveChangesAsync();

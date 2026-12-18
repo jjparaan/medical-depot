@@ -1,5 +1,7 @@
 using MedicalDepot.Application.Abstractions;
+using MedicalDepot.Application.Audit;
 using MedicalDepot.Application.Common;
+using MedicalDepot.Domain.Audit;
 using MedicalDepot.Domain.Settings;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -12,7 +14,7 @@ public record UpdateSettingItem(string? Id, string? Value, string? Remarks);
 public record UpdateSettingsRequest(List<UpdateSettingItem?>? Items);
 
 /// <summary>Edits the value and remarks of several settings at once: all of them are saved, or none.</summary>
-public sealed class UpdateSettings(IAppDbContext db, TimeProvider clock, ISystemSettings cache, ILogger<UpdateSettings> logger)
+public sealed class UpdateSettings(IAppDbContext db, TimeProvider clock, ISystemSettings cache, ILogger<UpdateSettings> logger, IAuditLog audit)
 {
     public async Task<Result<List<SystemSettingDto>>> ExecuteAsync(UpdateSettingsRequest request)
     {
@@ -65,6 +67,11 @@ public sealed class UpdateSettings(IAppDbContext db, TimeProvider clock, ISystem
             var now = clock.GetUtcNow();
             foreach (var (row, value, remarks) in changes)
             {
+                // One entry per setting whose value changed (a remarks-only edit is not a value change).
+                if (value != row.Value)
+                    audit.Record(new AuditRecord(
+                        AuditAreas.Settings, "setting.updated", $"Changed setting {row.Name}", "Setting", row.Id.ToString(), row.Name,
+                        new ChangeSet().Add("Value", row.Value, value).ToList()));
                 row.Value = value;
                 row.Remarks = remarks;
                 row.ModifiedOn = now;

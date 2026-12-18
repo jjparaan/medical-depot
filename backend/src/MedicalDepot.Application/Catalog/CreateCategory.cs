@@ -1,5 +1,6 @@
 using MedicalDepot.Application.Abstractions;
 using MedicalDepot.Application.Common;
+using MedicalDepot.Domain.Audit;
 using MedicalDepot.Domain.Catalog;
 using MedicalDepot.Domain.Common;
 using Microsoft.EntityFrameworkCore;
@@ -9,7 +10,7 @@ namespace MedicalDepot.Application.Catalog;
 public record CategoryRequest(string Name);
 
 /// <summary>Creates a category; its name (ignoring case) and its slug must both be unused.</summary>
-public sealed class CreateCategory(IAppDbContext db)
+public sealed class CreateCategory(IAppDbContext db, IAuditLog audit)
 {
     public async Task<Result<CategoryDto>> ExecuteAsync(CategoryRequest request)
     {
@@ -25,6 +26,8 @@ public sealed class CreateCategory(IAppDbContext db)
 
         var category = new Category { Name = name, Slug = slug };
         db.Categories.Add(category);
+        audit.Record(new AuditRecord(
+            AuditAreas.Products, "category.created", $"Created category {name}", "Category", category.Id.ToString(), name));
         try
         {
             await db.SaveChangesAsync();
