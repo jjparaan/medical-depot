@@ -416,10 +416,12 @@ input[type='checkbox']:disabled { opacity: 0.55; cursor: not-allowed; }
 .sale-line__total { margin: 0.5rem 0 0; text-align: right; }
 
 /* ---- audit log: filter bar, entry rows and the before/after table ---- */
-.audit-filters { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem 1rem; align-items: start; }
-@media (min-width: 640px) { .audit-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (min-width: 960px) { .audit-filters { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
-.audit-filters .field { min-width: 0; }
+/* The open calendar sits in the flow of its field, so a date field must be wide enough for seven day cells of 44px plus the
+   popup's padding (7 x 44 + 24 + 2 = 334px = 21rem). It wraps by the width the bar really has (the admin sidebar takes 232px
+   of the viewport), not by viewport breakpoints: dates 21rem or more, the rest 13rem or more, each row shares what is left. */
+.audit-filters { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0.75rem 1rem; }
+.audit-filters .field { flex: 1 1 13rem; min-width: 0; max-width: 100%; }
+.audit-filters .audit-filters__date { flex: 1 1 21rem; max-width: min(100%, 26rem); }
 .audit-filters__date .btn { align-self: flex-start; }
 /* On a phone an entry stacks: time and badge on one line, the summary, then the person. */
 .audit-list { margin: 0; padding: 0; list-style: none; }
