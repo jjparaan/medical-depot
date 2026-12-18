@@ -1,4 +1,5 @@
 using MedicalDepot.Application.Abstractions;
+using MedicalDepot.Domain.Audit;
 using MedicalDepot.Domain.Auth;
 using MedicalDepot.Domain.Catalog;
 using MedicalDepot.Domain.Inquiries;
@@ -7,6 +8,7 @@ using MedicalDepot.Domain.Sales;
 using MedicalDepot.Domain.Settings;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
+using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Logging;
 
@@ -136,6 +138,10 @@ internal sealed class FakeAppDbContext : IAppDbContext
     public int TransactionsStarted { get; private set; }
     public int Commits { get; private set; }
 
+    /// <summary>The only table that works: audit entries land here, and <see cref="Saves"/> counts the saves that followed.</summary>
+    public FakeAuditSet Audit { get; } = new();
+    public int Saves { get; private set; }
+
     public DbSet<Category> Categories => throw new NotSupportedException();
     public DbSet<Product> Products => throw new NotSupportedException();
     public DbSet<StockMovement> StockMovements => throw new NotSupportedException();
@@ -145,9 +151,16 @@ internal sealed class FakeAppDbContext : IAppDbContext
     public DbSet<SaleLine> SaleLines => throw new NotSupportedException();
     public DbSet<SystemSetting> SystemSettings => throw new NotSupportedException();
     public DbSet<RolePermission> RolePermissions => throw new NotSupportedException();
+    public DbSet<AuditEntry> AuditEntries => Audit;
     public ChangeTracker ChangeTracker => throw new NotSupportedException();
     public EntityEntry<TEntity> Entry<TEntity>(TEntity entity) where TEntity : class => throw new NotSupportedException();
-    public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+    {
+        // Only a save that carries audit entries is allowed (RecordAndSaveAsync); any other save is still a test failure.
+        if (Audit.Added.Count == 0) throw new NotSupportedException();
+        Saves++;
+        return Task.FromResult(Audit.Added.Count);
+    }
     public Task LockProductAsync(Guid productId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     public Task LockInquiryAsync(Guid inquiryId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
@@ -188,4 +201,31 @@ internal static class TestGrants
             foreach (var (role, held) in extra) grants[role] = held;
         return new FakePermissionStore(grants);
     }
+}
+
+/// <summary>A list-backed audit table: <c>Add</c> records the entry; nothing else is supported.</summary>
+internal sealed class FakeAuditSet : DbSet<AuditEntry>
+{
+    public List<AuditEntry> Added { get; } = [];
+
+    public override IEntityType EntityType => throw new NotSupportedException();
+
+    public override EntityEntry<AuditEntry> Add(AuditEntry entity)
+    {
+        Added.Add(entity);
+        return null!;
+    }
+}
+
+/// <summary>A fixed caller (or none) for the audit log.</summary>
+internal sealed class FakeCurrentActor(CurrentUser? current = null, string? ipAddress = null) : ICurrentActor
+{
+    public CurrentUser? Current { get; set; } = current;
+    public string? IpAddress { get; set; } = ipAddress;
+}
+
+/// <summary>A clock that stands still, for time-stamped entries.</summary>
+internal sealed class FakeClock(DateTimeOffset now) : TimeProvider
+{
+    public override DateTimeOffset GetUtcNow() => now;
 }

@@ -44,8 +44,8 @@ public class RbacMatrixTests(ApiFactory factory) : IClassFixture<ApiFactory>
     }
 
     [Theory]
-    [InlineData(Roles.SuperAdmin, new[] { "dashboard", "products", "inquiries", "sales", "reports", "users", "system_config", "roles" })]
-    [InlineData(Roles.Owner, new[] { "dashboard", "products", "inquiries", "sales", "reports", "users" })]
+    [InlineData(Roles.SuperAdmin, new[] { "dashboard", "products", "inquiries", "sales", "reports", "users", "system_config", "roles", "audit" })]
+    [InlineData(Roles.Owner, new[] { "dashboard", "products", "inquiries", "sales", "reports", "users", "audit" })]
     [InlineData(Roles.Staff, new[] { "products", "inquiries" })]
     [InlineData(Roles.Investor, new[] { "dashboard", "reports" })]
     public async Task Each_role_reaches_exactly_its_default_modules(string role, string[] granted)
@@ -83,8 +83,8 @@ public class RbacMatrixTests(ApiFactory factory) : IClassFixture<ApiFactory>
     // ---- /api/auth/me and login ----
 
     [Theory]
-    [InlineData(Roles.SuperAdmin, new[] { "dashboard", "products", "inquiries", "sales", "reports", "users", "system_config", "roles" })]
-    [InlineData(Roles.Owner, new[] { "dashboard", "products", "inquiries", "sales", "reports", "users" })]
+    [InlineData(Roles.SuperAdmin, new[] { "dashboard", "products", "inquiries", "sales", "reports", "users", "system_config", "roles", "audit" })]
+    [InlineData(Roles.Owner, new[] { "dashboard", "products", "inquiries", "sales", "reports", "users", "audit" })]
     [InlineData(Roles.Staff, new[] { "products", "inquiries" })]
     [InlineData(Roles.Investor, new[] { "dashboard", "reports" })]
     public async Task Me_returns_the_callers_permissions_in_registry_order(string role, string[] granted)
@@ -105,7 +105,7 @@ public class RbacMatrixTests(ApiFactory factory) : IClassFixture<ApiFactory>
 
         var login = await response.ReadAsAsync<LoginResponse>();
 
-        Assert.Equal(["dashboard", "products", "inquiries", "sales", "reports", "users"], login.Permissions);
+        Assert.Equal(["dashboard", "products", "inquiries", "sales", "reports", "users", "audit"], login.Permissions);
     }
 
     [Fact]
@@ -217,7 +217,7 @@ public class SuperAdminSeedTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal("superadmin", login.Username);
         Assert.Equal("Super Admin", login.FullName);
         Assert.Equal([Roles.SuperAdmin], login.Roles);
-        Assert.Equal(["dashboard", "products", "inquiries", "sales", "reports", "users", "system_config", "roles"], login.Permissions);
+        Assert.Equal(["dashboard", "products", "inquiries", "sales", "reports", "users", "system_config", "roles", "audit"], login.Permissions);
     }
 
     [Fact]
@@ -282,7 +282,7 @@ public class RbacSeedingTests(ApiFactory factory) : IClassFixture<ApiFactory>
 {
     private static readonly (string Role, string Permission)[] Defaults =
     [
-        ("Owner", "dashboard"), ("Owner", "products"), ("Owner", "inquiries"), ("Owner", "sales"), ("Owner", "reports"), ("Owner", "users"),
+        ("Owner", "dashboard"), ("Owner", "products"), ("Owner", "inquiries"), ("Owner", "sales"), ("Owner", "reports"), ("Owner", "users"), ("Owner", "audit"),
         ("Staff", "products"), ("Staff", "inquiries"),
         ("Investor", "dashboard"), ("Investor", "reports"),
     ];

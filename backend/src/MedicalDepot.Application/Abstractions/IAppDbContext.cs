@@ -1,3 +1,4 @@
+using MedicalDepot.Domain.Audit;
 using MedicalDepot.Domain.Auth;
 using MedicalDepot.Domain.Catalog;
 using MedicalDepot.Domain.Inquiries;
@@ -25,6 +26,7 @@ public interface IAppDbContext
     DbSet<SaleLine> SaleLines { get; }
     DbSet<SystemSetting> SystemSettings { get; }
     DbSet<RolePermission> RolePermissions { get; }
+    DbSet<AuditEntry> AuditEntries { get; }
 
     ChangeTracker ChangeTracker { get; }
 

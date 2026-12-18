@@ -1,4 +1,6 @@
 using MedicalDepot.Application.Abstractions;
+using System.Text.Json;
+using MedicalDepot.Domain.Audit;
 using MedicalDepot.Domain.Auth;
 using MedicalDepot.Domain.Catalog;
 using MedicalDepot.Domain.Inquiries;
@@ -8,6 +10,7 @@ using MedicalDepot.Domain.Settings;
 using MedicalDepot.Infrastructure.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Storage;
 
 namespace MedicalDepot.Infrastructure.Persistence;
@@ -23,6 +26,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public DbSet<SaleLine> SaleLines => Set<SaleLine>();
     public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();
     public DbSet<RolePermission> RolePermissions => Set<RolePermission>();
+    public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
+
+    private static readonly JsonSerializerOptions ChangesJson = new(JsonSerializerDefaults.Web);
 
     /// <summary>The EF context behind a port (there is no other implementation of <see cref="IAppDbContext"/>).</summary>
     public static AppDbContext From(IAppDbContext db) =>
@@ -116,6 +122,34 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             e.HasKey(r => new { r.RoleName, r.Permission });
             e.Property(r => r.RoleName).HasMaxLength(256).IsRequired();
             e.Property(r => r.Permission).HasMaxLength(100).IsRequired();
+        });
+
+        builder.Entity<AuditEntry>(e =>
+        {
+            e.Property(a => a.ActorId).HasMaxLength(450);
+            e.Property(a => a.ActorName).HasMaxLength(200);
+            e.Property(a => a.Area).HasMaxLength(30).IsRequired();
+            e.Property(a => a.Action).HasMaxLength(60).IsRequired();
+            e.Property(a => a.Summary).HasMaxLength(500).IsRequired();
+            e.Property(a => a.TargetType).HasMaxLength(40);
+            e.Property(a => a.TargetId).HasMaxLength(64);
+            e.Property(a => a.TargetLabel).HasMaxLength(200);
+            e.Property(a => a.Username).HasMaxLength(100);
+            e.Property(a => a.IpAddress).HasMaxLength(64);
+            // The list of changes is stored as one jsonb document (the Application project may not reference EF Core Relational).
+            e.Property(a => a.Changes)
+                .HasColumnType("jsonb")
+                .HasDefaultValueSql("'[]'::jsonb")
+                .HasConversion(
+                    v => JsonSerializer.Serialize(v, ChangesJson),
+                    s => JsonSerializer.Deserialize<List<AuditChange>>(s, ChangesJson) ?? new List<AuditChange>(),
+                    new ValueComparer<List<AuditChange>>(
+                        (a, b) => a!.SequenceEqual(b!),
+                        v => v.Aggregate(0, (hash, c) => HashCode.Combine(hash, c)),
+                        v => v.ToList()));
+            e.HasIndex(a => a.At).IsDescending();
+            e.HasIndex(a => new { a.Area, a.At }).IsDescending(false, true);
+            e.HasIndex(a => new { a.ActorId, a.At }).IsDescending(false, true);
         });
 
         builder.Entity<InquiryItem>(e =>

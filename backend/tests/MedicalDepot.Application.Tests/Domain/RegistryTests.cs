@@ -31,6 +31,10 @@ public class RegistryTests
     [InlineData("products", "Staff", true)]
     [InlineData("products", "Head Cashier", true)]
     [InlineData("sales", "Owner", true)]
+    [InlineData("audit", "Owner", true)]
+    [InlineData("audit", "Staff", true)]
+    [InlineData("audit", "Investor", true)]
+    [InlineData("audit", "Head Cashier", true)]
     [InlineData("unknown", "Owner", false)]
     public void A_stored_grant_counts_only_when_the_role_may_hold_the_module(string permission, string role, bool counts)
     {
@@ -55,7 +59,7 @@ public class RegistryTests
     public void Reports_follows_inquiries_in_the_registry_and_is_not_reserved_for_superadmin()
     {
         Assert.Equal(
-            ["dashboard", "products", "inquiries", "sales", "reports", "users", "system_config", "roles"],
+            ["dashboard", "products", "inquiries", "sales", "reports", "users", "system_config", "roles", "audit"],
             Permissions.All.Select(p => p.Key));
         Assert.Equal("reports", Permissions.Reports);
         var reports = Permissions.All.Single(p => p.Key == Permissions.Reports);
@@ -73,5 +77,18 @@ public class RegistryTests
     public void Slugs_are_lowercase_ascii_with_single_dashes(string text, string slug)
     {
         Assert.Equal(slug, Slugger.From(text));
+    }
+
+    [Fact]
+    public void Audit_is_listed_after_roles_and_is_grantable_to_any_role()
+    {
+        Assert.Equal("audit", Permissions.Audit);
+        Assert.Equal("audit", Permissions.All[^1].Key);
+        var audit = Permissions.All.Single(p => p.Key == Permissions.Audit);
+        Assert.Equal("Audit log", audit.Label);
+        Assert.Equal("Who did what, and when.", audit.Description);
+        Assert.False(audit.SuperAdminOnly);
+        Assert.False(audit.OwnerOrAbove);
+        Assert.True(Permissions.IsKnown("audit"));
     }
 }

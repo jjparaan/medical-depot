@@ -55,7 +55,7 @@ public class UserRolesApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
         }
         finally
         {
-            await RolesApi.SetAsync(superAdmin, Roles.Owner, "dashboard", "products", "inquiries", "sales", "reports", "users");
+            await RolesApi.SetAsync(superAdmin, Roles.Owner, "dashboard", "products", "inquiries", "sales", "reports", "users", "audit");
         }
 
         var created = await superAdmin.PostJsonAsync("/api/admin/users",

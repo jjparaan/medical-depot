@@ -1,3 +1,5 @@
+using MedicalDepot.Application.Audit;
+using MedicalDepot.Application.Abstractions;
 using MedicalDepot.Application.Auth;
 using MedicalDepot.Application.Catalog;
 using MedicalDepot.Application.Dashboard;
@@ -17,6 +19,9 @@ public static class DependencyInjection
     /// <summary>Registers every use case (scoped, like the unit of work they use). The ports are registered by Infrastructure.</summary>
     public static IServiceCollection AddApplication(this IServiceCollection services)
     {
+        // Audit log
+        services.AddScoped<IAuditLog, AuditLog>();
+
         // Auth
         services.AddScoped<Login>();
         services.AddScoped<GetMe>();
