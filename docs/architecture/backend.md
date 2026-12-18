@@ -40,6 +40,7 @@ Plain C# with no package or project references.
 - `Sales/`: `Sale`, `SaleLine`, `SaleStatus` (a sale recorded from an inquiry; the lines freeze unit price and unit cost)
 - `Settings/`: `SystemSetting`, and `SettingDefinitions` (the built-in settings registry: name, default, type, range, remarks, plus `SettingDefinition.TryNormalize`, which checks a value against its definition; `SettingKind` is `Integer`, `Decimal` or `IntegerList`, the last a comma-separated list of whole numbers such as `report_range_days`, normalised to sorted, distinct values)
 - `Auth/`: `Roles` (`BuiltIn`, the four built-in role names, and `IsBuiltIn`), `Permissions` (the module registry: key, label, description, `SuperAdminOnly`, `OwnerOrAbove`, and `IsGrantable(key, role)`, which says whether a stored grant counts: never for a SuperAdmin-only module, and for Users only to the Owner role), `RolePermission` (one stored grant)
+- `Audit/`: `AuditEntry` (one line of the audit log: `At`, actor id and name, `Area`, `Action`, `Summary`, target type, id and label, `Changes`, and for sign-ins `Username` and `IpAddress`), `AuditChange` (`Field`, `Before`, `After`) and `AuditAreas` (`Sales`, `Stock`, `Products`, `Users`, `Roles`, `Settings`, `Inquiries`, `SignIn`, in that order, as `AuditAreas.All`)
 - `Common/`: `Slugger`
 
 `AppUser` is deliberately not here: it derives from Identity's `IdentityUser`, so it lives in Infrastructure.
@@ -52,7 +53,7 @@ sees `IResult`, `HttpContext` or any other ASP.NET Core type.
 
 | Folder | Use cases |
 | --- | --- |
-| `Auth/` | `Login`, `GetMe` |
+| `Auth/` | `Login` (records every sign-in outcome), `GetMe` |
 | `Catalog/` | public: `ListPublicCategories`, `ListPublicProducts`, `GetPublicProduct`; admin: `ListCategories`, `CreateCategory`, `ListProducts`, `GetProduct`, `CreateProduct`, `UpdateProduct` (shared rules in `ProductRules`) |
 | `Inventory/` | `ListStockMovements`, `RecordStockMovement` (shared ledger rules in `StockLedger`) |
 | `Inquiries/` | `SubmitInquiry`, `ListInquiries`, `ListInquiryCustomers`, `UpdateInquiryStatus`, `UpdateInquiriesStatus`, `AddInquiryNote`, `SetInquiryFollowUp`, `GetFollowUpCount` (helper: `InquiryQueries`, with `WithItemsAndSale`, `NotesFor` and `DueOn`) |
@@ -61,6 +62,7 @@ sees `IResult`, `HttpContext` or any other ASP.NET Core type.
 | `Users/` | `ListUsers`, `CreateUser`, `UpdateUser`, `ResetUserPassword`, `UnlockUser`, `GetAssignableRoles` (shared rules in `UserPolicy`) |
 | `Settings/` | `ListSettings`, `CreateSetting`, `UpdateSettings` (shared rules in `SettingRules`) |
 | `Rbac/` | `GetRoleMatrix`, `UpdateRoleMatrix`, `CreateRole`, `DeleteRole` (shared rules in `RoleNameRules` and `RoleMessages`) |
+| `Audit/` | `ListAuditEntries`, `GetAuditFilters` (helpers: `AuditLog`, the `IAuditLog` implementation, `ChangeSet`, `AuditText` and `AuditLogExtensions.TryRecordAndSaveAsync`) |
 | `Reports/` | `GetReportOptions`, `GetTopInquired`, `GetDemandVsStock`, `GetInquiryVolume`, `GetOpenInquiries` (helpers: `ReportRange`, the period a report covers, and `PhilippineTime`, the UTC+08:00 dates and Monday weeks) |
 
 `UserPolicy` holds who may manage whom. `UserPolicy.WithinAccess(caller, role, permissions)` is true for a SuperAdmin and otherwise
@@ -95,6 +97,15 @@ The inquiry follow-up (notes and a call-back date) lives in `Inquiries/` and add
 - **Due is defined once**, in `InquiryQueries.DueOn(today)`: `FollowUpOn != null && FollowUpOn <= today && Status != Closed`. `ListInquiries` and `ListInquiryCustomers` (the `FollowUpDue` flag of their query, set by `followUp=due` in `InquiryEndpoints`), `GetFollowUpCount` and `GetDashboardSummary` (`FollowUpsDue`) all use it, so the chip, the count and the dashboard card cannot disagree. With the flag, the flat list orders by `FollowUpOn` then `CreatedAt` then `Id` (newest first for the last two); the grouped list keeps its customer order and the due predicate joins the status and search filters in the matching set, so only due inquiries appear inside a customer while the per-customer counts cover the whole history.
 - **Routing.** `GET /api/admin/inquiries/follow-up-count` is registered before the `{id:guid}` routes. Everything uses the existing `inquiries` permission.
 
+The audit log (who did what, and when) lives in `Audit/` and adds one table (`AuditEntries`) and one permission (`audit`) through the `AddAuditLog` migration. Every write use case reports what it did to a small port, `IAuditLog`, and two read use cases serve the page:
+
+- **The port.** `IAuditLog.Record(AuditRecord, actor?)` adds an entry to the unit of work; `RecordAndSaveAsync` adds it and saves at once. `AuditLog` (Application, scoped) stamps `At` from the injected `TimeProvider`, takes the actor from `ICurrentActor` (or the explicit `actor` argument: sign-in uses the account that signed in, before any token exists), copies the name as `CurrentUser.Name`, then `Username`, then `"Unknown"`, keeps the client IP on `SignIn` entries only, and cuts every text to its column limit instead of throwing. `ICurrentActor` is implemented in the Api by `HttpCurrentActor` (the authenticated user and `Connection.RemoteIpAddress` of the current request; registered in `Program.cs`), because Application may not see `HttpContext`. `ChangeSet` builds the before/after list: it formats values with the invariant culture (bool as `Yes`/`No`) and **skips a pair whose two sides read the same**, so an edit that changes nothing has no changes and records nothing. `AuditText` writes pesos (`₱1,234.50`) and days (`Mon, Dec 21`) the same on every machine.
+- **Atomicity, two kinds.** (1) A use case that saves through `IAppDbContext` (sales, stock, products, categories, settings, inquiries, role access) calls `Record` **before its one `SaveChanges`**, so the change and its entry are committed in the same save (inside the same transaction where the use case already opens one) or not at all; a validation error, conflict, 404 or exception before the save leaves no entry. It never saves separately and takes no extra lock, so the lock order above is unchanged. (2) ASP.NET Identity saves accounts and the role store with its own context calls, so `CreateUser`, `UpdateUser`, `ResetUserPassword`, `UnlockUser`, `CreateRole`, `DeleteRole` and `Login` call `AuditLogExtensions.TryRecordAndSaveAsync` **after** the Identity call succeeded: a separate save whose failure is logged and swallowed, so a failed audit save never undoes the user's action and sign-in stays available. The entry is not part of the Identity change; the price of that rule is that a crash between the two saves can leave an account change without an entry.
+- **No secret reaches an entry.** Use cases pass only what the entry shows: `ResetUserPassword` records the target's username, never the new password; `Login` records the username that was typed (trimmed, capped at 100 characters), never the password; a note's text is not copied. A custom (free-text) setting is the one place where a value is copied in clear text (before and after), so a secret must not be stored in a custom setting.
+- **Read side.** `ListAuditEntries` filters by `From` and `To` (Philippine calendar days, both inclusive, turned into UTC instants with `PhilippineTime.Offset`), `ActorId`, `Area` (validated against `AuditAreas.All`) and a text search over the summary, target label and actor name through `ITextSearch`, orders by `At` then `Id` descending and pages with `Paging` (default 25, at most 100). `GetAuditFilters` returns the accounts that appear in the log (each once, under the name of its latest entry) and `AuditAreas.All`. `AuditEndpoints` maps `GET /api/admin/audit` and `GET /api/admin/audit/filters` in a group that requires `audit`; it has no write route.
+- **Storage.** `AppDbContext` maps `AuditEntries` with the column lengths of the limits above, indexes on `At` (descending), (`Area`, `At` descending) and (`ActorId`, `At` descending), and `Changes` as `jsonb` (default `[]`) through a value converter, so the Application project does not need the EF Core relational package. Entries are never updated or deleted by any use case, and there is no purge. The `audit` permission is registered last in `Permissions.All`, is grantable to any role, and the migration inserts the `("Owner", "audit")` grant once (SuperAdmin holds every permission in code).
+- **Guards.** `AuditGuardTests` (Architecture tests) fails when a public sealed use case with an `ExecuteAsync` whose name does not start with `Get`, `List` or `Is` does not take `IAuditLog`, unless it is on a short exemption list with a written reason (today only `SubmitInquiry`, the anonymous public submission); it also checks that every exemption is real and that the scan itself still finds the write use cases. `AuditWriteRouteGuardTests` (Api tests) lists every non-GET route of the running app and fails when a route is added or removed without editing the list, so a new write endpoint cannot ship without someone seeing the audit rule. Adding a write action therefore means: inject `IAuditLog`, record one entry before the save (or `TryRecordAndSaveAsync` after an Identity call), and add the route to the guard list.
+
 `Common/` holds what every use case shares:
 
 - `Result<T>`: `Success`, `Invalid` (a `ValidationErrors`), `NotFound`, `Conflict` (with a message) or `Unauthorized`
@@ -114,6 +125,7 @@ The inquiry follow-up (notes and a call-back date) lives in `Inquiries/` and add
 | `ITokenService` | issue an access token for a user | `Identity/TokenService` |
 | `IPermissionStore` | `Has` / `For` from the in-memory grants, and the retried refresh after a write | `Caching/PermissionCache` |
 | `ISystemSettings` | typed `GetInt` / `GetDecimal` / `GetIntList` from the in-memory settings, and a refresh | `Caching/SystemSettingsCache` |
+| `IAuditLog`, `ICurrentActor` | record an audit entry (adds it to the unit of work, or adds and saves); who is calling and from which address | `AuditLog` (in Application itself, over `IAppDbContext`), and `Common/HttpCurrentActor` in the Api |
 | `ITextSearch` | case-insensitive "contains" over chosen fields (PostgreSQL `ILIKE` with the wildcards escaped) | `Persistence/PostgresTextSearch` |
 
 The use cases also take `TimeProvider` for the current time, and `CurrentUser` (the caller's id, username, name and roles,
@@ -152,9 +164,9 @@ read from the token by the API) when they need to know who is calling.
   HTTP response. Route, verb, status codes and JSON are exactly what they were before the refactor. `ReportEndpoints`
   maps `/api/admin/reports/*` (`options`, `top-inquired`, `demand-vs-stock`, `inquiry-volume`, `open-inquiries`) in a group
   that requires the `reports` permission, and `SalesEndpoints` maps `/api/admin/sales/*` (`summary`, `{id}/void`) in a group that
-  requires `sales`.
+  requires `sales`; `AuditEndpoints` maps `/api/admin/audit` (`GET /`, `GET /filters`) in a group that requires `audit`.
 - `Common/`: API-only helpers: `ResultHttp` (the single `Result` to `IResult` mapping: 400 validation problem, 404, 409 and
-  401 problems; `ToOk`, `ToCreated`), `ClaimsPrincipalExtensions.ToCurrentUser`, `PermissionAuthorization` (one policy per
+  401 problems; `ToOk`, `ToCreated`), `ClaimsPrincipalExtensions.ToCurrentUser`, `HttpCurrentActor` (the audit log's `ICurrentActor`), `PermissionAuthorization` (one policy per
   permission, decided live by `PermissionHandler` through `IPermissionStore`; `RequirePermission`),
   `BadRequestExceptionHandler` (binding failures as field-keyed validation problems), `RateLimiting` and
   `RateLimitPolicies`.
@@ -206,10 +218,11 @@ The database provider (Npgsql) and any raw SQL stay out.
 3. **Ports:** if the use case needs something new from the outside world, declare an interface in
    `Application/Abstractions` and implement it in Infrastructure, registered in `AddInfrastructure()`. A new entity set goes
    on both `IAppDbContext` and `AppDbContext`.
-4. **Api:** add the route in `Api/Endpoints/<Feature>Endpoints.cs` (call `Map<Feature>()` from `Program.cs` for a new file).
+4. **Audit:** a use case that writes data takes `IAuditLog` and records one entry for what it did (see the audit log above); `AuditGuardTests` fails the build otherwise.
+5. **Api:** add the route in `Api/Endpoints/<Feature>Endpoints.cs` (call `Map<Feature>()` from `Program.cs` for a new file).
    The handler binds, calls the use case and maps with `ToOk()`, `ToCreated(...)` or `ToHttp(...)`. Protect admin routes
    with `RequirePermission(...)`; a new module also needs an entry in `Domain/Auth/Permissions.cs`.
-5. **Tests:** contract tests through HTTP in `MedicalDepot.Api.Tests`; rule-level tests with fake ports in
+6. **Tests:** contract tests through HTTP in `MedicalDepot.Api.Tests`; rule-level tests with fake ports in
    `MedicalDepot.Application.Tests`.
 
 ## Migrations
@@ -236,6 +249,6 @@ All three projects run with `dotnet test` in `backend/`; the integration suite n
 
 | Project | What it covers |
 | --- | --- |
-| `tests/MedicalDepot.Api.Tests` | The contract: integration tests through HTTP against a real, throw-away PostgreSQL database per test class (`ApiFactory`). Routes, status codes, JSON, validation messages, permissions, rate limits, caches, seeding and migrations. This suite was not changed by the refactor except for `using` lines. |
+| `tests/MedicalDepot.Api.Tests` | The contract: integration tests through HTTP against a real, throw-away PostgreSQL database per test class (`ApiFactory`). Routes, status codes, JSON, validation messages, permissions, rate limits, caches, seeding and migrations, the recorded audit entries and the write-route guard (`AuditWriteRouteGuardTests`). This suite was not changed by the refactor except for `using` lines. |
 | `tests/MedicalDepot.Application.Tests` | Fast unit tests with no database or host: Domain rules (`SettingDefinition`, the registries, `Slugger`), `Result`, `ValidationErrors`, `Paging`, `DbErrors`, and use cases driven through fake ports (`Login`, `GetMe`, `ListUsers`, `CreateUser`). |
-| `tests/MedicalDepot.Architecture.Tests` | The dependency rule, checked on the project files and on the compiled assemblies (including the types used inside method bodies, read from the IL), and that `AddApplication()` registers every use case. |
+| `tests/MedicalDepot.Architecture.Tests` | The dependency rule, checked on the project files and on the compiled assemblies (including the types used inside method bodies, read from the IL), that `AddApplication()` registers every use case, and the audit rule (`AuditGuardTests`: every write use case takes `IAuditLog` or is explicitly exempted). |

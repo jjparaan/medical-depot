@@ -29,6 +29,7 @@ frontend/src/
     users/                  UsersPage, api, types
     settings/               SystemConfigPage, api, types
     roles/                  RolesPage (state, save, dialogs), RoleList, RoleDetail, roleHelpers, AddRoleModal, DeleteRoleModal, api, types
+    audit/                  AuditLogPage (filters, paging, states), AuditFilters, AuditEntryRow (the Details table), areas.ts (the area names as shown), api (GET only), types
   shared/
     api/                    client.ts (fetch wrapper, ApiError, token store), types.ts (Paged, ProductType)
     components/             Field, Modal, Pagination
@@ -61,7 +62,7 @@ Why:
 - **No hidden coupling.** A slice's `index.ts` is the contract. Anything not exported there can be refactored freely; anything
   exported is a deliberate dependency. Deep imports would turn every file into public API.
 - **No cycles.** `SLICES` is an explicit allow-list of slice-to-slice dependencies (today: `catalog` -> `inquiry-cart`;
-  `reports`, `roles`, `sales`, `users` -> `auth`; `dashboard` -> `auth`, `sales`; `inquiries` -> `sales`; see the table below). A new edge is a visible one-line change in review, and a cycle cannot appear
+  `reports`, `roles`, `sales`, `users` -> `auth`; `dashboard` -> `auth`, `sales`; `inquiries` -> `sales`; `audit` -> nothing; see the table below). A new edge is a visible one-line change in review, and a cycle cannot appear
   by accident. When two slices would need each other, move the tiny shared piece to `shared/` or give one slice its own
   structural type (the cart declares `CartProduct` instead of importing the catalog's `CatalogProduct`, which would have made
   `catalog` <-> `inquiry-cart` a cycle).
@@ -76,12 +77,15 @@ The allowed slice-to-slice dependencies (`SLICES` in `eslint.config.js`; a slice
 | `inquiries` | `sales` |
 | `reports`, `roles`, `users` | `auth` |
 | `sales` | `auth` |
+| `audit` | nothing (only `shared`) |
 
 `sales` owns everything about recording, voiding and totalling sales and exports its parts through `index.ts` (`MarkSoldModal`, `SaleDetails`, `SalesSummarySection` and the `Sale` types). It reads `useAuth().can('sales')` from `auth` to decide what to show (`SaleDetails` shows **Void sale**, `SalesSummarySection` renders nothing without the permission). The `inquiries` page renders `MarkSoldModal` and `SaleDetails` on a row, and the dashboard renders `SalesSummarySection`, so neither needs to know how sales work; `sales` imports neither of them, so there is no cycle. Sales is a module without a page of its own: it has the `sales` key in `PermissionKey` (and a row on the Roles page) but no entry in `modulePaths`, so it adds no menu item and no route.
 
 **Inquiry follow-up** picks its date with the shared `DatePicker` (`shared/components`): a themed month calendar in place of the browser's date popup, which CSS cannot style. It takes and returns `yyyy-MM-dd` strings, treats them as UTC so a day never shifts, and enforces `min`/`max` itself. It is the only date input in the app.
 
 **Inquiry follow-up** lives entirely in `inquiries` (`FollowUpControl` and `InquiryNotes` on each row, the chip on the page) and adds no slice edge. `InquiriesPage` keeps the due filter as its own boolean next to the status (choosing the chip sets status to "all"; choosing any status chip clears the boolean), sends `followUp=due` on both list queries and includes it in their query keys so they refetch. It reads `?followUp=due` once through `useSearchParams` for the starting state and never writes the URL. The count (`adminInquiriesApi.followUpCount`) is a query under `['admin', 'inquiries', 'follow-up-count']`, so the page's existing `invalidateQueries({ queryKey: ['admin'] })` after a status change, sale, note or follow-up change refreshes it; a failed count only drops the number from the chip. The dashboard does not import `inquiries` (the `dashboard` -> `inquiries` edge would be new and is not needed): its **Follow-ups due** card links to the page by the route string `/admin/inquiries?followUp=due`, shown only when `useAuth().can('inquiries')` and the number is above 0. Dates are calendar days (`yyyy-MM-dd`) compared as strings; `shared/lib/format.ts` holds `todayInManila` (built from `Intl.DateTimeFormat` parts in `Asia/Manila`), `daysFromTodayInManila`, `formatDateOnly` and `followUpStatus`, so "today" is the Philippine day, as on the server.
+
+**The audit log** is its own slice, `audit`, with one page (`AuditLogPage`, exported through `index.ts`) and a read-only `api.ts` (`GET /admin/audit` and `GET /admin/audit/filters`; the slice has no write call). `SLICES` lists it as `audit: []`: it imports no other slice, only `shared` (`DatePicker`, `Field`, `Pagination`, `formatDateTime`, `todayInManila`), so it adds no edge and cannot form a cycle. It does not even read `useAuth`: the page is guarded by `<ProtectedRoute permission="audit">` in `App.tsx` and the menu link comes from `modulePaths` in `auth/access.ts` (`audit` -> `/admin/audit`, label "Audit log", last in menu order, so it is the last landing choice for a user who holds nothing else). The page keeps its filters (`from`, `to`, `actorId`, `area`), the debounced search text and the page number in state; any filter change returns to page 1; both queries live under `['admin', 'audit', ...]` and the list keeps the previous page on screen while the next loads (`keepPreviousData`). Times use `formatDateTime` (the viewer's time zone) while the day filters are plain `yyyy-MM-dd` strings the server reads as Philippine days, and the date range is limited to today or earlier by the picker's `max`. An entry with changes or sign-in details renders a **Details** button (its accessible name is "Details for {summary}") that toggles the Field/Before/After table, which becomes stacked cards on a phone. The area badge text goes through `areaLabel` (the server's `SignIn` reads "Sign in").
 
 Imports use the alias `@/` = `src/` (`tsconfig.app.json` `paths` + `vite.config.ts` `resolve.alias`; Vitest reads the Vite
 config). Inside one slice use relative imports (`./api`); everything else uses `@/`.

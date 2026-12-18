@@ -1,6 +1,6 @@
 # Medical Depot
 
-Mobile-first web app for a pharmacy and medical-equipment business: a public catalogue with inquiries for consumers, and permission-based tools (products, stock, inquiries, sales, dashboard, reports, users, system settings, roles) for staff, the owner, investors and a superadmin.
+Mobile-first web app for a pharmacy and medical-equipment business: a public catalogue with inquiries for consumers, and permission-based tools (products, stock, inquiries, sales, dashboard, reports, users, system settings, roles, audit log) for staff, the owner, investors and a superadmin.
 
 - Design: `docs/superpowers/specs/2026-12-04-medical-depot-design.md`
 - Phase 1 plan: `docs/superpowers/plans/2026-12-04-phase1-foundation-catalog-inventory.md`
@@ -24,7 +24,7 @@ npm install
 npm run dev                                              # http://localhost:5173
 ```
 
-Development logins (development settings only; usernames are not case sensitive): `owner` / `Owner#12345` and `superadmin` / `Superadmin#12345`. Sign in at `/admin/login`. The owner adds staff and investor accounts under **Users**; only the superadmin sees **System Config** and **Roles**.
+Development logins (development settings only; usernames are not case sensitive): `owner` / `Owner#12345` and `superadmin` / `Superadmin#12345`. Sign in at `/admin/login`. The owner adds staff and investor accounts under **Users**; only the superadmin sees **System Config** and **Roles**. The owner and superadmin also see the **Audit log** (see [Audit log](#audit-log)).
 
 ## Tests
 
@@ -96,7 +96,7 @@ Notes:
 
 ## Roles & access (RBAC)
 
-Access is granted by **permissions**, and a permission is a **module**: it opens the module's screens and its API (read and write). Roles hold permissions; a user holds the permissions of all their roles. **System Config and Roles are reserved for SuperAdmin** (no other role can hold them) and **Users is reserved for Owner and SuperAdmin** (Staff, Investor and custom roles cannot hold it), so for Staff, Investor and custom roles the editable modules are dashboard, products, inquiries, sales and reports only. A stored grant that breaks either rule is ignored, so no migration is needed.
+Access is granted by **permissions**, and a permission is a **module**: it opens the module's screens and its API (read and write). Roles hold permissions; a user holds the permissions of all their roles. **System Config and Roles are reserved for SuperAdmin** (no other role can hold them) and **Users is reserved for Owner and SuperAdmin** (Staff, Investor and custom roles cannot hold it), so for Staff, Investor and custom roles the editable modules are dashboard, products, inquiries, sales, reports and audit only. A stored grant that breaks either rule is ignored, so no migration is needed.
 
 | Permission | Module | Covers |
 |---|---|---|
@@ -108,18 +108,19 @@ Access is granted by **permissions**, and a permission is a **module**: it opens
 | `users` | Users | `/api/admin/users` |
 | `system_config` | System Config | `/api/admin/settings` |
 | `roles` | Roles | `/api/admin/roles` |
+| `audit` | Audit log | `/admin/audit`, `GET /api/admin/audit`, `GET /api/admin/audit/filters` (read-only; see [Audit log](#audit-log)) |
 
 **Default grants** (what the migration installs):
 
-| Role | dashboard | products | inquiries | sales | reports | users | system_config | roles |
-|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
-| SuperAdmin | yes | yes | yes | yes | yes | yes | yes | yes |
-| Owner | yes | yes | yes | yes | yes | yes | | |
-| Staff | | yes | yes | | | | | |
-| Investor | yes | | | | yes | | | |
+| Role | dashboard | products | inquiries | sales | reports | users | system_config | roles | audit |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| SuperAdmin | yes | yes | yes | yes | yes | yes | yes | yes | yes |
+| Owner | yes | yes | yes | yes | yes | yes | | | yes |
+| Staff | | yes | yes | | | | | | |
+| Investor | yes | | | | yes | | | | |
 
 - **SuperAdmin is computed and locked.** It is granted every registered permission in code and has no stored rows, so a permission added in a future release reaches it automatically and nobody can lock the superadmin out. It cannot be edited on the Roles page or through `PUT /api/admin/roles`.
-- **The Roles page** (`/admin/roles`, needs `roles`, so only the superadmin) shows the roles in a list on the left (name, user count, "K of M modules" and a dot for unsaved changes) and the selected role on the right: a header with its name and user count, then a checklist with one row per module (checkbox, label and description). The System Config and Roles rows carry a "SuperAdmin only" pill and are disabled and unticked for every other role; the Users row carries an "Owner and SuperAdmin only" pill and is disabled and unticked for every role except Owner. Both cards have a maximum height and scroll inside themselves when there are many roles or modules, so the page does not grow; on a narrow screen (720 px or less) the list stacks above the detail. Selecting another role never loses edits: tick modules on as many roles as you like, then use the **one Save** for all of them (only changed roles are sent, atomically; **Discard** drops every edit). A role can be emptied: it then has no access and its users see "Your role has no access to any module yet."
+- **The Roles page** (`/admin/roles`, needs `roles`, so only the superadmin) shows the roles in a list on the left (name, user count, "K of M modules" and a dot for unsaved changes) and the selected role on the right: a header with its name and user count, then a checklist with one row per module (checkbox, label and description; nine modules now, Audit log last). The System Config and Roles rows carry a "SuperAdmin only" pill and are disabled and unticked for every other role; the Users row carries an "Owner and SuperAdmin only" pill and is disabled and unticked for every role except Owner. Both cards have a maximum height and scroll inside themselves when there are many roles or modules, so the page does not grow; on a narrow screen (720 px or less) the list stacks above the detail. Selecting another role never loses edits: tick modules on as many roles as you like, then use the **one Save** for all of them (only changed roles are sent, atomically; **Discard** drops every edit). A role can be emptied: it then has no access and its users see "Your role has no access to any module yet."
 - **Changes take effect immediately**, without signing in again: permissions are checked on every request against the stored grants, not read from the token. The web app re-reads `/api/auth/me` after you save a change to one of your own roles.
 - **Custom roles.** The four built-in roles (SuperAdmin, Owner, Staff, Investor) cannot be deleted. The SuperAdmin adds and deletes other roles on the Roles page: **Add role** creates one, and **Delete** appears in the header of a custom role's detail panel (built-in roles have none); Add role and Delete are disabled while any role has unsaved ticks. After **Add role** the new role is selected. A new role starts with no modules. Names are 2 to 40 characters (letters, digits, spaces and hyphens) and unique ignoring case. A role with accounts cannot be deleted ("N accounts still have this role. Move them first."; "1 account still has this role. Move it first." for one). There is **no new migration**: custom roles are ordinary rows in the existing role and grant tables.
 - **Assigning roles.** The Users forms offer Staff, Investor and each custom role whose modules are all modules the signed-in person holds (a SuperAdmin sees every custom role). An account on a custom role beyond the caller's modules is listed but cannot be edited, reset or unlocked by them ("That account has more access than you."). Owner and SuperAdmin accounts behave as before: the API refuses to create them, and only a SuperAdmin manages an Owner. Only the Owner and SuperAdmin reach these forms, and every module Staff and Investor hold is one the Owner holds, so the limit on custom roles only bites if the SuperAdmin takes a module away from the Owner (Staff and Investor stay assignable and manageable whatever the Owner then holds).
@@ -220,8 +221,54 @@ Each inquiry in those lists now also carries `followUpOn` (`"yyyy-MM-dd"` or `nu
 
 **Upgrading:** one migration (`AddInquiryFollowUp`) adds the `InquiryNotes` table and the `Inquiries.FollowUpOn` column. Nothing is seeded and no existing inquiry gets a date. Run the API as usual (migrations apply on startup in development), or `dotnet ef database update` for another database.
 
+## Audit log
+
+An append-only record of who did what and when, with the before and after values of a change, and one **Audit log** page to read it (`/admin/audit`, permission `audit`, last item of the menu). It answers "who changed this price?", "who gave Staff access to Reports?" and "who reset this password?". **Owner and SuperAdmin** hold the module by default; the SuperAdmin can grant it to any other role on the Roles page (it is not SuperAdmin-only; SuperAdmin's own access stays locked on). The page and the API are read-only.
+
+**What is recorded.** Every write action of a signed-in person, one entry each (the summary wording is exactly what the page shows):
+
+| Area | Entry | Summary |
+|---|---|---|
+| Sales | `sale.recorded`, `sale.voided` | `Recorded a sale of ₱1,234.50 to {customer}`, `Voided the sale to {customer}: {reason}` |
+| Stock | `stock.moved` (the manual stock movement only; the movements a sale or a void creates are covered by the sale's entry) | `{Reason}: {signed quantity} × {product}`, e.g. `Received: +20 × Vitamin C`, `Expired: -3 × Vitamin C`; one change, `Stock on hand` |
+| Products | `product.created`, `product.updated`, `category.created` | `Created product {name}`, `Edited product {name}` (one change per changed field), `Created category {name}` |
+| Users | `user.created`, `user.updated`, `user.password_reset`, `user.unlocked` | `Created account {username} ({role})`, `Edited account {username}` (changes: Full name, Role, Active), `Reset the password of {username}`, `Unlocked account {username}` |
+| Roles | `role.created`, `role.deleted`, `role.access_changed` | `Created role {name}`, `Deleted role {name}`, `Changed access for {role}` (one entry per role whose access changed, one change per module with `Allowed` or `Not allowed`) |
+| Settings | `setting.created`, `setting.updated` | `Added setting {name}`, `Changed setting {name}` (one entry per setting whose value changed; change `Value`) |
+| Inquiries | `inquiry.status_changed`, `inquiry.followup_set`, `inquiry.followup_cleared`, `inquiry.note_added` | `Marked {customer}'s inquiry as {status}` (a bulk change is one entry: `Marked {n} inquiries as {status}: {names}`, the first 10 names and then `and {k} more`), `Set a follow-up for {customer} on {Mon, Dec 21}`, `Cleared the follow-up for {customer}`, `Added a note to {customer}'s inquiry` |
+| Sign in | `auth.login`, `auth.login_failed`, `auth.locked_out` | `Signed in`, `Failed sign-in for "{username}"` (also an unknown or inactive account), `Account locked after failed sign-ins: "{username}"` |
+
+An entry holds the time (stored in UTC), the person (id and name, copied when it is written; none for a failed sign-in), the area, the action code, the summary, the target (type, id and a label such as the product or customer name) and the changes (field, before, after; each value at most 500 characters). Sign-in entries also keep the **username that was typed** (trimmed, at most 100 characters) and the client IP address. Text longer than a column allows is cut, never refused.
+
+**Not recorded.** Reads and page views; a customer submitting an inquiry from the shop (no signed-in person; the one exemption below); an edit that changes nothing (a product, account or follow-up saved as it was, a status set to the value it already has, a settings save that only edits remarks); closing an inquiry's follow-up as a side effect (the status entry covers it).
+
+**Never stored.** Passwords, password hashes, tokens and security stamps. A password reset records who reset whose password and nothing else, and a failed sign-in stores the username that was typed, never the password. A note's text is not copied (it lives on the inquiry). **Exception to know about:** a custom (free-text) system setting has its value shown before and after in clear text, so **never keep a secret in a custom setting**.
+
+**Retention.** Entries are never edited or deleted: no route, use case or screen does it, and there is no purge, so the table grows for as long as the system runs (failed sign-ins are bounded per source by the login rate limit). There is **no backfill**: the log starts empty when the feature is installed, and older stock movements, sales and notes keep their own records.
+
+**How an entry is saved.** Actions that save through the database context (sales, stock, products, categories, settings, inquiries, role access) add the entry to the same unit of work, so the change and its entry are committed together or not at all, and a refused or failed action leaves no entry. Account and role-store actions (create, edit, reset, unlock, role create and delete) are saved by ASP.NET Identity itself, so their entry is saved right afterwards; if that second save fails the error is logged and the change stands (the person is not told it failed). The same holds for sign-ins: a failed audit save is logged and sign-in stays available.
+
+**The page.** Filters: **From** and **To** (the app's calendar; **Clear** next to a chosen day), **Person** (everyone who appears in the log), **Area** and a search box (summary, target label or person, case-insensitive). Entries are newest first, 25 to a page with Previous and Next. Each row shows the time, an area badge (`Sign in` for the sign-in area), the summary and the person (an unknown person shows as `Unknown`, with the username tried for a failed sign-in). An entry with changes or sign-in details has a **Details** button that opens the Field, Before and After table (and, for sign-ins, the Username and IP address). Empty result: "No entries match." On a phone each entry stacks as a card. There is no button on the page that changes anything. **Times** are shown in the viewer's own time zone, while the **From** and **To** days are **Philippine calendar days** (inclusive): near midnight an entry can appear under a different day than its displayed time suggests when the viewer is outside the Philippines.
+
+| Method and path | Needs | What it does |
+|---|---|---|
+| `GET /api/admin/audit` | `audit` | `{ items, total, page, pageSize }`, newest first (time, then id). Query: `from`, `to` (`yyyy-MM-dd`, Philippine days, both inclusive), `actorId`, `area` (one of `Sales`, `Stock`, `Products`, `Users`, `Roles`, `Settings`, `Inquiries`, `SignIn`; any case), `search`, `page` (default 1), `pageSize` (default 25, 1 to 100). 400 keyed `from` or `to` ("Date is invalid.") and `area` ("Area is invalid.") |
+| `GET /api/admin/audit/filters` | `audit` | `{ actors: [{ id, name }], areas: [...] }`: the accounts that appear in the log (by name, under the name of their latest entry) and the fixed list of areas |
+
+An item is `{ id, at, actorId, actorName, area, action, summary, targetType, targetId, targetLabel, changes: [{ field, before, after }], username, ipAddress }`. The group has no POST, PUT or DELETE.
+
+**Guard tests.** A future write action cannot forget the log: `AuditGuardTests` (Architecture tests) fails unless every use case that writes takes `IAuditLog`, and `AuditWriteRouteGuardTests` (Api tests) lists every non-GET route and fails when a route is added or removed without the list being edited. The only exemption is the public inquiry submission (`SubmitInquiry`, `POST /api/inquiries`), which has no signed-in actor; each further exemption needs a written reason.
+
+**Known limitations.**
+
+- Searching the log for text that contains `%` or `_` currently matches nothing (a limitation of the shared text search that the other searches have too; it is not a feature).
+- There is no export, archive or purge of the log (by design); only the page and the read-only API show it.
+- Custom settings are shown in clear text (see above).
+
+**Upgrading:** one migration (`AddAuditLog`) creates the `AuditEntries` table (with its indexes) and grants `audit` to **Owner**, once (SuperAdmin holds every permission in code; Staff, Investor and custom roles do not get it: grant it on the Roles page). Nothing else is seeded and the log starts empty. Run the API as usual (migrations apply on startup in development), or `dotnet ef database update` for another database.
+
 ## Layout
 
 Back end (Clean Architecture, `backend/src`): `MedicalDepot.Domain` (entities, registries, no dependencies) ← `MedicalDepot.Application` (use cases per feature + ports) ← `MedicalDepot.Infrastructure` (EF Core/PostgreSQL, Identity, JWT, caches, seeders, migrations) and `MedicalDepot.Api` (thin minimal-API endpoints + composition root). Tests in `backend/tests`: `Api.Tests` (integration), `Application.Tests` (unit), `Architecture.Tests` (dependency rules). See [docs/architecture/backend.md](docs/architecture/backend.md).
 
-Front end (vertical slices, `frontend/src`): `app/` (routes, providers, layouts), `features/<slice>` (auth, catalog, inquiry-cart, inquiries, sales, products, dashboard, reports, users, settings, roles), `shared/` (api client, components, lib, test helpers, styles). See [docs/architecture/frontend.md](docs/architecture/frontend.md).
+Front end (vertical slices, `frontend/src`): `app/` (routes, providers, layouts), `features/<slice>` (auth, catalog, inquiry-cart, inquiries, sales, products, dashboard, reports, users, settings, roles, audit), `shared/` (api client, components, lib, test helpers, styles). See [docs/architecture/frontend.md](docs/architecture/frontend.md).
