@@ -1,0 +1,60 @@
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace MedicalDepot.Api.Tests;
+
+/// <summary>
+/// Every write endpoint (anything that is not a GET) is listed here, so adding one forces a human to edit this list
+/// and so to see the audit rule: a write use case must take IAuditLog (guarded by the Architecture tests'
+/// AuditGuardTests) and record an entry. Same method and route strings as the RBAC matrix.
+/// </summary>
+public class AuditWriteRouteGuardTests(ApiFactory factory) : IClassFixture<ApiFactory>
+{
+    private static readonly string[] ExpectedWriteRoutes =
+    [
+        // Audited by their use cases.
+        "POST /api/auth/login", // Login records sign-in success and failure
+        "POST /api/admin/categories",
+        "POST /api/admin/products",
+        "PUT /api/admin/products/{id:guid}",
+        "POST /api/admin/products/{productId:guid}/stock-movements",
+        "PUT /api/admin/inquiries/status",
+        "PUT /api/admin/inquiries/{id:guid}/status",
+        "POST /api/admin/inquiries/{id:guid}/notes",
+        "PUT /api/admin/inquiries/{id:guid}/follow-up",
+        "POST /api/admin/inquiries/{id:guid}/sale",
+        "POST /api/admin/sales/{id:guid}/void",
+        "POST /api/admin/users",
+        "PUT /api/admin/users/{id}",
+        "POST /api/admin/users/{id}/password",
+        "POST /api/admin/users/{id}/unlock",
+        "POST /api/admin/settings",
+        "PUT /api/admin/settings",
+        "PUT /api/admin/roles",
+        "POST /api/admin/roles",
+        "DELETE /api/admin/roles/{name}",
+
+        // The one justified exemption: a customer's public, anonymous submission has no signed-in actor
+        // (SubmitInquiry is on the exemption list in AuditGuardTests); staff actions on it are audited above.
+        "POST /api/inquiries",
+    ];
+
+    [Fact]
+    public void Every_write_route_is_in_the_expected_list_and_the_list_has_no_stale_route()
+    {
+        _ = factory.Server;
+        var actual = factory.Services.GetServices<EndpointDataSource>()
+            .SelectMany(s => s.Endpoints)
+            .OfType<RouteEndpoint>()
+            .SelectMany(endpoint =>
+            {
+                var pattern = endpoint.RoutePattern.RawText!.TrimEnd('/');
+                // An endpoint that accepts any method (no method metadata) can write too: it shows up as "ANY" and must be listed.
+                IReadOnlyList<string> methods = endpoint.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods ?? ["ANY"];
+                return methods.Where(m => !string.Equals(m, "GET", StringComparison.OrdinalIgnoreCase)).Select(m => $"{m} {pattern}");
+            })
+            .ToList();
+
+        Assert.Equal(ExpectedWriteRoutes.Order(StringComparer.Ordinal), actual.Order(StringComparer.Ordinal));
+    }
+}
