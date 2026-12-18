@@ -415,7 +415,7 @@ public class AuditSalesStockInquiryTests(ApiFactory factory) : IClassFixture<Api
         (await staff.PutJsonAsync(BulkStatusUrl, new UpdateInquiriesStatusRequest([same, changes], InquiryStatus.Contacted))).EnsureSuccessStatusCode();
 
         var entry = await factory.WithDbAsync(db => db.AuditEntries.AsNoTracking().SingleAsync(a => a.Summary.Contains("Skip Changes")));
-        Assert.Equal("Marked 1 inquiries as Contacted: Skip Changes", entry.Summary);
+        Assert.Equal("Marked 1 inquiry as Contacted: Skip Changes", entry.Summary);
         Assert.DoesNotContain("Skip Same", entry.Summary);
     }
 

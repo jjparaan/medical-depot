@@ -8,7 +8,7 @@ public static class AuditLogExtensions
     /// <summary>
     /// Records an entry for an action that saves on its own (an account or role the identity store already saved, a sign-in) and saves it
     /// at once. A failure here is logged and swallowed: the change stands, and the person who made it is not
-    /// told it failed.
+    /// told it failed. The log stops tracking the entry that did not save, so nothing later in the request can try to write it again.
     /// </summary>
     public static async Task TryRecordAndSaveAsync(
         this IAuditLog audit, ILogger logger, AuditRecord record, CurrentUser? actor = null)

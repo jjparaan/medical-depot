@@ -115,6 +115,19 @@ public class PublicCatalogTests(ApiFactory factory) : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task Search_finds_a_literal_underscore_and_not_a_lookalike()
+    {
+        var (staff, category) = await ArrangeAsync();
+        var token = Token();
+        var literal = await TestData.CreateProductAsync(staff, TestData.Product(category.Id) with { Name = $"Balm {token}_a_b" });
+        await TestData.CreateProductAsync(staff, TestData.Product(category.Id) with { Name = $"Balm {token}XaXb" });
+
+        var page = await ListAsync(factory.CreateClient(), $"search={token}_a_b");
+
+        Assert.Equal(literal.Id, Assert.Single(page.Items).Id);
+    }
+
+    [Fact]
     public async Task Filters_by_category_and_product_type()
     {
         var (staff, category) = await ArrangeAsync();

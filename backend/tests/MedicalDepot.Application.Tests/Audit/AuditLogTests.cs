@@ -74,6 +74,29 @@ public class AuditLogTests
     }
 
     [Fact]
+    public void A_sign_in_entry_without_an_explicit_actor_ignores_the_current_caller()
+    {
+        _actor.Current = new CurrentUser("u1", "owner", "Olive Owner", [Roles.Owner]);
+
+        Log().Record(Rec(AuditAreas.SignIn));
+        Log().Record(Rec(AuditAreas.Stock));
+
+        Assert.Null(_db.Audit.Added[0].ActorId);
+        Assert.Null(_db.Audit.Added[0].ActorName);
+        Assert.Equal(("u1", "Olive Owner"), (_db.Audit.Added[1].ActorId, _db.Audit.Added[1].ActorName));
+    }
+
+    [Fact]
+    public void A_sign_in_entry_with_an_explicit_actor_uses_it()
+    {
+        _actor.Current = new CurrentUser("u1", "owner", "Olive Owner", [Roles.Owner]);
+
+        Log().Record(Rec(AuditAreas.SignIn), new CurrentUser("u2", "staff", "Sam Staff", []));
+
+        Assert.Equal(("u2", "Sam Staff"), (Only().ActorId, Only().ActorName));
+    }
+
+    [Fact]
     public void Over_long_text_is_cut_to_the_limits_never_thrown_on()
     {
         _actor.Current = new CurrentUser("u1", new string('u', 300), new string('n', 300), []);
@@ -132,6 +155,20 @@ public class AuditLogTests
 
         Assert.Single(_db.Audit.Added);
         Assert.Equal(1, _db.Saves);
+    }
+}
+
+public class AuditLogSaveFailureTests
+{
+    [Fact]
+    public async Task A_failed_save_stops_tracking_the_entry_and_still_throws()
+    {
+        var db = new FakeAppDbContext { FailSaves = true };
+        var log = new AuditLog(db, new FakeClock(DateTimeOffset.UnixEpoch), new FakeCurrentActor());
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => log.RecordAndSaveAsync(new AuditRecord(AuditAreas.Stock, "stock.moved", "x")));
+
+        Assert.Empty(db.Audit.Added);
     }
 }
 

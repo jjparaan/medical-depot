@@ -225,6 +225,30 @@ public class AuditReadTests(ApiFactory factory) : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task Search_finds_a_literal_underscore_or_percent_and_only_that()
+    {
+        var actor = Token();
+        var at = new DateTimeOffset(2026, 3, 10, 12, 0, 0, TimeSpan.Zero);
+        await AddAsync(
+            Entry(at, actor, summary: "renamed a_b today"),
+            Entry(at.AddMinutes(1), actor, summary: "renamed aXb today"),
+            Entry(at.AddMinutes(2), actor, summary: "discount 50% applied"),
+            Entry(at.AddMinutes(3), actor, summary: "back\\slash kept"),
+            Entry(at.AddMinutes(4), actor, summary: "plain"));
+        var owner = await OwnerAsync();
+
+        var underscore = await ListAsync(owner, $"actorId={actor}&search=a_b");
+        var percent = await ListAsync(owner, $"actorId={actor}&search=50%25");
+        var lone = await ListAsync(owner, $"actorId={actor}&search=%25");
+        var backslash = await ListAsync(owner, $"actorId={actor}&search={Uri.EscapeDataString("back\\slash")}");
+
+        Assert.Equal(["renamed a_b today"], underscore.Items.Select(i => i.Summary));
+        Assert.Equal(["discount 50% applied"], percent.Items.Select(i => i.Summary));
+        Assert.Equal(["discount 50% applied"], lone.Items.Select(i => i.Summary));
+        Assert.Equal(["back\\slash kept"], backslash.Items.Select(i => i.Summary));
+    }
+
+    [Fact]
     public async Task All_the_filters_combine()
     {
         var actor = Token();

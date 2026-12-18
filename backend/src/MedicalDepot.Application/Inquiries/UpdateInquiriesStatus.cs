@@ -61,7 +61,8 @@ public sealed class UpdateInquiriesStatus(IAppDbContext db, IAuditLog audit)
             .Select(i => i.CustomerName).Distinct().ToList();
         var listed = string.Join(", ", names.Take(NamesListed));
         var more = names.Count > NamesListed ? $" and {names.Count - NamesListed} more" : "";
+        var count = changed.Count == 1 ? "1 inquiry" : $"{changed.Count} inquiries";
         return new AuditRecord(
-            AuditAreas.Inquiries, "inquiry.status_changed", $"Marked {changed.Count} inquiries as {status}: {listed}{more}");
+            AuditAreas.Inquiries, "inquiry.status_changed", $"Marked {count} as {status}: {listed}{more}");
     }
 }

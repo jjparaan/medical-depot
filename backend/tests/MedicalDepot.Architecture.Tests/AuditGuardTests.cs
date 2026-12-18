@@ -20,10 +20,16 @@ public class AuditGuardTests
         ["SubmitInquiry"] = "public, anonymous submission: no signed-in actor",
     };
 
+    // A whole word, not just a prefix: GetSaleDraft and IsOverdue read, but IssueRefund, Isolate and Getaway do not.
+    private static bool HasReadPrefix(string name) =>
+        ReadPrefixes.Any(prefix => name.Length > prefix.Length
+            && name.StartsWith(prefix, StringComparison.Ordinal)
+            && char.IsUpper(name[prefix.Length]));
+
     private static bool IsWriteUseCase(Type type) =>
         type is { IsClass: true, IsSealed: true, IsPublic: true }
         && type.GetMethod("ExecuteAsync") is not null
-        && !ReadPrefixes.Any(prefix => type.Name.StartsWith(prefix, StringComparison.Ordinal));
+        && !HasReadPrefix(type.Name);
 
     private static bool TakesAuditLog(Type type) =>
         type.GetConstructors().Any(ctor => ctor.GetParameters().Any(p => p.ParameterType == typeof(IAuditLog)));
@@ -83,6 +89,17 @@ public class AuditGuardTests
 
         Assert.Equal([typeof(SilentWriteUseCase).FullName!], offending);
     }
+
+    [Fact]
+    public void A_read_prefix_must_be_a_whole_word_so_look_alike_write_names_are_still_checked()
+    {
+        var offending = WriteUseCasesWithoutAudit(
+            [typeof(IssueRefundUseCase), typeof(IsolateWard), typeof(Getaway), typeof(GetSomething), typeof(ListThings), typeof(IsOverdue)]);
+
+        Assert.Equal(
+            [typeof(Getaway).FullName!, typeof(IsolateWard).FullName!, typeof(IssueRefundUseCase).FullName!],
+            offending);
+    }
 }
 
 // Synthetic use cases for the guard-the-guard test (top level and public, like the real ones).
@@ -98,6 +115,32 @@ public sealed class RecordingWriteUseCase(IAuditLog audit)
 }
 
 public sealed class GetSomething
+{
+    public Task ExecuteAsync() => Task.CompletedTask;
+}
+
+public sealed class ListThings
+{
+    public Task ExecuteAsync() => Task.CompletedTask;
+}
+
+public sealed class IsOverdue
+{
+    public Task ExecuteAsync() => Task.CompletedTask;
+}
+
+// Look-alikes: start with a read prefix but are not read use cases, so the audit rule applies to them.
+public sealed class IssueRefundUseCase
+{
+    public Task ExecuteAsync() => Task.CompletedTask;
+}
+
+public sealed class IsolateWard
+{
+    public Task ExecuteAsync() => Task.CompletedTask;
+}
+
+public sealed class Getaway
 {
     public Task ExecuteAsync() => Task.CompletedTask;
 }

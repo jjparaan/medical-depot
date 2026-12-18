@@ -21,11 +21,13 @@ public sealed class UnlockUser(IIdentityService identity, IPermissionStore permi
                 ? "You cannot change your own account here."
                 : "Only a SuperAdmin can unlock accounts.");
 
+        var wasLocked = target.IsLockedOut; // read before the unlock: only a lock that was really lifted is worth an entry
         var unlocked = await identity.UnlockUserAsync(id);
         if (unlocked is null) return Result<UserDto>.NotFound();
 
-        await audit.TryRecordAndSaveAsync(logger, new AuditRecord(
-            AuditAreas.Users, "user.unlocked", $"Unlocked account {unlocked.Username}", "User", unlocked.Id, unlocked.Username), caller);
+        if (wasLocked)
+            await audit.TryRecordAndSaveAsync(logger, new AuditRecord(
+                AuditAreas.Users, "user.unlocked", $"Unlocked account {unlocked.Username}", "User", unlocked.Id, unlocked.Username), caller);
         return UserDto.From(unlocked, caller, permissions);
     }
 }

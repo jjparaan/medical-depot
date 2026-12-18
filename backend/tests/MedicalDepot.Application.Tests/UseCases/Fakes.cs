@@ -142,6 +142,9 @@ internal sealed class FakeAppDbContext : IAppDbContext
     public FakeAuditSet Audit { get; } = new();
     public int Saves { get; private set; }
 
+    /// <summary>When set, every save throws (a database that is down), leaving the Added entries as they were.</summary>
+    public bool FailSaves { get; set; }
+
     public DbSet<Category> Categories => throw new NotSupportedException();
     public DbSet<Product> Products => throw new NotSupportedException();
     public DbSet<StockMovement> StockMovements => throw new NotSupportedException();
@@ -158,6 +161,7 @@ internal sealed class FakeAppDbContext : IAppDbContext
     {
         // Only a save that carries audit entries is allowed (RecordAndSaveAsync); any other save is still a test failure.
         if (Audit.Added.Count == 0) throw new NotSupportedException();
+        if (FailSaves) throw new InvalidOperationException("database down");
         Saves++;
         return Task.FromResult(Audit.Added.Count);
     }
@@ -213,6 +217,12 @@ internal sealed class FakeAuditSet : DbSet<AuditEntry>
     public override EntityEntry<AuditEntry> Add(AuditEntry entity)
     {
         Added.Add(entity);
+        return null!;
+    }
+
+    public override EntityEntry<AuditEntry> Remove(AuditEntry entity)
+    {
+        Added.Remove(entity);
         return null!;
     }
 }

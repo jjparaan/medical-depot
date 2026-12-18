@@ -126,7 +126,7 @@ The audit log (who did what, and when) lives in `Audit/` and adds one table (`Au
 | `IPermissionStore` | `Has` / `For` from the in-memory grants, and the retried refresh after a write | `Caching/PermissionCache` |
 | `ISystemSettings` | typed `GetInt` / `GetDecimal` / `GetIntList` from the in-memory settings, and a refresh | `Caching/SystemSettingsCache` |
 | `IAuditLog`, `ICurrentActor` | record an audit entry (adds it to the unit of work, or adds and saves); who is calling and from which address | `AuditLog` (in Application itself, over `IAppDbContext`), and `Common/HttpCurrentActor` in the Api |
-| `ITextSearch` | case-insensitive "contains" over chosen fields (PostgreSQL `ILIKE` with the wildcards escaped) | `Persistence/PostgresTextSearch` |
+| `ITextSearch` | case-insensitive "contains" over chosen fields (PostgreSQL `ILIKE` with the wildcards escaped and the backslash escape character passed explicitly, so `%` and `_` in a term match themselves) | `Persistence/PostgresTextSearch` |
 
 The use cases also take `TimeProvider` for the current time, and `CurrentUser` (the caller's id, username, name and roles,
 read from the token by the API) when they need to know who is calling.

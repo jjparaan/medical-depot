@@ -19,7 +19,11 @@ public static class Like
 public sealed class PostgresTextSearch : ITextSearch
 {
     private static readonly MethodInfo ILike = typeof(NpgsqlDbFunctionsExtensions).GetMethod(
-        nameof(NpgsqlDbFunctionsExtensions.ILike), [typeof(DbFunctions), typeof(string), typeof(string)])!;
+        nameof(NpgsqlDbFunctionsExtensions.ILike), [typeof(DbFunctions), typeof(string), typeof(string), typeof(string)])!;
+
+    // The escape character must be passed explicitly: the three-argument overload emits ESCAPE '' which switches escaping off,
+    // so an escaped "\_" would then match nothing. It is the backslash Like.Contains puts in front of %, _ and \.
+    private static readonly Expression EscapeCharacter = Expression.Constant("\\");
 
     // EF.Functions, exactly as a hand-written EF.Functions.ILike(...) call would read it.
     private static readonly Expression Functions = Expression.Property(null, typeof(EF), nameof(EF.Functions));
@@ -37,10 +41,10 @@ public sealed class PostgresTextSearch : ITextSearch
         foreach (var field in fields)
         {
             var value = new ParameterReplacer(field.Parameters[0], row).Visit(field.Body);
-            // field != null && EF.Functions.ILike(field, pattern)
+            // field != null && EF.Functions.ILike(field, pattern, "\\")
             Expression match = Expression.AndAlso(
                 Expression.NotEqual(value, Expression.Constant(null, typeof(string))),
-                Expression.Call(ILike, Functions, value, pattern));
+                Expression.Call(ILike, Functions, value, pattern, EscapeCharacter));
             any = any is null ? match : Expression.OrElse(any, match);
         }
 

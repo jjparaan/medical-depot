@@ -226,6 +226,19 @@ public class AuditUsersRolesSignInTests(ApiFactory factory) : IClassFixture<ApiF
     }
 
     [Fact]
+    public async Task Unlocking_an_account_that_is_not_locked_changes_nothing_and_records_nothing()
+    {
+        var owner = await factory.ClientAsync(Roles.Owner);
+        var root = await factory.ClientAsync(Roles.SuperAdmin);
+        var account = await CreateAccountAsync(owner);
+
+        var response = await root.PostAsync($"{UsersUrl}/{account.Id}/unlock", null);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.DoesNotContain(await EntriesForAsync(AuditAreas.Users, account.Id), e => e.Action == "user.unlocked");
+    }
+
+    [Fact]
     public async Task A_refused_unlock_records_nothing()
     {
         var owner = await factory.ClientAsync(Roles.Owner);
@@ -391,6 +404,23 @@ public class AuditUsersRolesSignInTests(ApiFactory factory) : IClassFixture<ApiF
             Assert.Null(entry.ActorName);
             Assert.Equal("198.51.100.20", entry.IpAddress);
         }
+    }
+
+    [Fact]
+    public async Task A_failed_sign_in_is_never_blamed_on_the_signed_in_caller_who_sent_it()
+    {
+        // The SPA sends the stored bearer token with every request, login included: a signed-in Owner mistyping someone
+        // else's password must not become the "person" of the failed sign-in.
+        var owner = await factory.ClientAsync(Roles.Owner);
+        var account = await CreateAccountAsync(owner);
+
+        var response = await LoginAsync(owner, account.Username, "wrong-password");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        var entry = Assert.Single(await SignInEntriesAsync(account.Username));
+        Assert.Equal("auth.login_failed", entry.Action);
+        Assert.Null(entry.ActorId);
+        Assert.Null(entry.ActorName);
     }
 
     [Fact]

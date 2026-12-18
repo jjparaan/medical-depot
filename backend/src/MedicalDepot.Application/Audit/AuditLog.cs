@@ -12,10 +12,14 @@ public sealed class AuditLog(IAppDbContext db, TimeProvider clock, ICurrentActor
     private const int SummaryMax = 500, ChangeValueMax = 500, TargetLabelMax = 200, ActorNameMax = 200, UsernameMax = 100,
         IpAddressMax = 64, AreaMax = 30, ActionMax = 60, TargetTypeMax = 40, TargetIdMax = 64;
 
-    public void Record(AuditRecord record, CurrentUser? actor = null)
+    public void Record(AuditRecord record, CurrentUser? actor = null) => db.AuditEntries.Add(Build(record, actor));
+
+    private AuditEntry Build(AuditRecord record, CurrentUser? actor)
     {
-        var who = actor ?? currentActor.Current;
-        db.AuditEntries.Add(new AuditEntry
+        // A sign-in is made by someone who is not signed in as anyone yet: the HTTP caller (who may carry a stored token from
+        // another session) is never its actor. Only the account that just signed in is passed in, explicitly.
+        var who = record.Area == AuditAreas.SignIn ? actor : actor ?? currentActor.Current;
+        return new AuditEntry
         {
             At = clock.GetUtcNow(),
             ActorId = who?.Id,
@@ -31,13 +35,24 @@ public sealed class AuditLog(IAppDbContext db, TimeProvider clock, ICurrentActor
                 .ToList(),
             Username = Cut(record.Username, UsernameMax),
             IpAddress = record.Area == AuditAreas.SignIn ? Cut(currentActor.IpAddress, IpAddressMax) : null,
-        });
+        };
     }
 
     public async Task RecordAndSaveAsync(AuditRecord record, CurrentUser? actor = null, CancellationToken ct = default)
     {
-        Record(record, actor);
-        await db.SaveChangesAsync(ct);
+        var entry = Build(record, actor);
+        db.AuditEntries.Add(entry);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch
+        {
+            // Stop tracking the entry that did not save: the context lives for the whole request, and a later SaveChanges
+            // (or a retry) must not try to write it again. Removing an entry that was only ever Added just detaches it.
+            db.AuditEntries.Remove(entry);
+            throw;
+        }
     }
 
     private static string NameOf(CurrentUser user) =>

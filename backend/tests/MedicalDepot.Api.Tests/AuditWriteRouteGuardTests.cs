@@ -55,6 +55,12 @@ public class AuditWriteRouteGuardTests(ApiFactory factory) : IClassFixture<ApiFa
             })
             .ToList();
 
+        var added = actual.Except(ExpectedWriteRoutes).Order(StringComparer.Ordinal).ToList();
+        var stale = ExpectedWriteRoutes.Except(actual).Order(StringComparer.Ordinal).ToList();
+
+        Assert.True(added.Count == 0 && stale.Count == 0,
+            (added.Count == 0 ? "" : $"New write route(s): {string.Join(", ", added)}. Add to ExpectedWriteRoutes and make sure the use case records an audit entry. ")
+            + (stale.Count == 0 ? "" : $"Stale route(s): {string.Join(", ", stale)}. Remove from ExpectedWriteRoutes."));
         Assert.Equal(ExpectedWriteRoutes.Order(StringComparer.Ordinal), actual.Order(StringComparer.Ordinal));
     }
 }
