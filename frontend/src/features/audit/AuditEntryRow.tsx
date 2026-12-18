@@ -58,20 +58,21 @@ export function AuditEntryRow({ entry }: { entry: AuditEntry }) {
             </dl>
           )}
           {entry.changes.length > 0 && (
-            <table className="audit-table" aria-label={`Changes to ${entry.summary}`}>
-              <thead>
-                <tr>
-                  <th scope="col">Field</th>
-                  <th scope="col">Before</th>
-                  <th scope="col">After</th>
+            // The roles restate the table semantics: on a phone the CSS turns the table into blocks, which would otherwise drop them.
+            <table className="audit-table" role="table" aria-label={`Changes to ${entry.summary}`}>
+              <thead role="rowgroup">
+                <tr role="row">
+                  <th role="columnheader" scope="col">Field</th>
+                  <th role="columnheader" scope="col">Before</th>
+                  <th role="columnheader" scope="col">After</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody role="rowgroup">
                 {entry.changes.map((change, index) => (
-                  <tr key={`${change.field}-${index}`}>
-                    <th scope="row">{change.field}</th>
-                    <td data-label="Before">{value(change.before)}</td>
-                    <td data-label="After">{value(change.after)}</td>
+                  <tr key={`${change.field}-${index}`} role="row">
+                    <th role="rowheader" scope="row">{change.field}</th>
+                    <td role="cell" data-label="Before">{value(change.before)}</td>
+                    <td role="cell" data-label="After">{value(change.after)}</td>
                   </tr>
                 ))}
               </tbody>

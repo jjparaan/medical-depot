@@ -157,6 +157,11 @@ describe('AuditLogPage details', () => {
       'RolenoneStaff',
       'NicknameMianone',
     ])
+    // The phone CSS makes the table display:block, which drops native table semantics: the roles must be spelled out.
+    expect(table).toHaveAttribute('role', 'table')
+    expect(within(table).getAllByRole('rowheader').map((h) => h.textContent)).toEqual(['Full name', 'Role', 'Nickname'])
+    expect(table.querySelectorAll('thead[role="rowgroup"], tbody[role="rowgroup"]')).toHaveLength(2)
+    expect(table.querySelectorAll('td:not([role="cell"])')).toHaveLength(0)
 
     await user.click(toggle)
 

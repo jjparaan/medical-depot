@@ -416,9 +416,10 @@ input[type='checkbox']:disabled { opacity: 0.55; cursor: not-allowed; }
 .sale-line__total { margin: 0.5rem 0 0; text-align: right; }
 
 /* ---- audit log: filter bar, entry rows and the before/after table ---- */
-/* The open calendar sits in the flow of its field, so a date field must be wide enough for seven day cells of 44px plus the
-   popup's padding (7 x 44 + 24 + 2 = 334px = 21rem). It wraps by the width the bar really has (the admin sidebar takes 232px
-   of the viewport), not by viewport breakpoints: dates 21rem or more, the rest 13rem or more, each row shares what is left. */
+/* The open calendar sits in the flow of its field, so a date field is kept at 21rem (336px) or more. At exactly 336px a day cell is
+   (336 - 24 padding - 2 border - 6 x 2px grid gaps) / 7 = about 42.6px wide (40px tall), a little under the 44px tap target; the
+   field grows above that when the row has room. It wraps by the width the bar really has (the admin sidebar takes 232px of the
+   viewport), not by viewport breakpoints: dates 21rem or more, the rest 13rem or more, each row shares what is left. */
 .audit-filters { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0.75rem 1rem; }
 .audit-filters .field { flex: 1 1 13rem; min-width: 0; max-width: 100%; }
 .audit-filters .audit-filters__date { flex: 1 1 21rem; max-width: min(100%, 26rem); }
@@ -439,13 +440,20 @@ input[type='checkbox']:disabled { opacity: 0.55; cursor: not-allowed; }
 .audit-table th, .audit-table td { padding: 0.375rem 0.5rem; text-align: left; vertical-align: top; border-bottom: 1px solid var(--color-border); overflow-wrap: anywhere; }
 .audit-table thead th { font-size: 0.875rem; color: var(--color-muted); background: #eef2f4; }
 .audit-table tbody th { font-weight: 600; }
+/* 720px and up: time and badge in a column, the summary with the person under it, the Details button on the right. The summary
+   column is what is left after 11rem + the button (about 80px) + 2 gaps; the card is the content width less its 32px padding,
+   and from 900px the 232px admin sidebar is taken off the viewport first (content is at most 1100px less the page's 32px). */
 @media (min-width: 720px) {
-  .audit-row { display: grid; grid-template-columns: 13rem minmax(0, 1fr) 10rem auto; grid-template-areas: 'meta summary person toggle' 'details details details details'; align-items: center; gap: 0.25rem 1rem; }
+  .audit-row { display: grid; grid-template-columns: 11rem minmax(0, 1fr) auto; grid-template-areas: 'meta summary toggle' 'meta person toggle' 'details details details'; align-items: center; gap: 0.25rem 1rem; }
   .audit-row__meta { grid-area: meta; flex-direction: column; align-items: flex-start; }
   .audit-row__summary { grid-area: summary; }
   .audit-row__person { grid-area: person; }
   .audit-row__toggle { grid-area: toggle; margin-top: 0; }
   .audit-row__details { grid-area: details; }
+}
+/* 1200px and up there is room to give the person a column of its own (the summary keeps 440px or more). */
+@media (min-width: 1200px) {
+  .audit-row { grid-template-columns: 11rem minmax(0, 1fr) 10rem auto; grid-template-areas: 'meta summary person toggle' 'details details details details'; }
 }
 /* Phones: each change becomes a small card with a label above each value (same pattern as the other tables). */
 @media (max-width: 719px) {
