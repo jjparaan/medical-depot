@@ -1,5 +1,7 @@
 using MedicalDepot.Application.Abstractions;
+using MedicalDepot.Application.Audit;
 using MedicalDepot.Application.Common;
+using MedicalDepot.Domain.Audit;
 using MedicalDepot.Domain.Inquiries;
 using Microsoft.EntityFrameworkCore;
 
@@ -11,7 +13,7 @@ public record AddInquiryNoteRequest(string? Text);
 /// Appends a note to an inquiry of any status. Notes are never edited or deleted; the author's name and the time are
 /// copied at write time. Needs no row lock: it only inserts a child row and never changes the inquiry.
 /// </summary>
-public sealed class AddInquiryNote(IAppDbContext db, TimeProvider clock)
+public sealed class AddInquiryNote(IAppDbContext db, TimeProvider clock, IAuditLog audit)
 {
     public const int MaxLength = 1000;
 
@@ -23,7 +25,8 @@ public sealed class AddInquiryNote(IAppDbContext db, TimeProvider clock)
         else if (text.Length > MaxLength) errors.Add("text", $"Note must be {MaxLength} characters or fewer.");
         if (errors.Any) return errors;
 
-        if (!await db.Inquiries.AnyAsync(i => i.Id == id)) return Result<InquiryNoteDto>.NotFound();
+        var customer = await db.Inquiries.Where(i => i.Id == id).Select(i => i.CustomerName).FirstOrDefaultAsync();
+        if (customer is null) return Result<InquiryNoteDto>.NotFound();
 
         var note = new InquiryNote
         {
@@ -33,6 +36,9 @@ public sealed class AddInquiryNote(IAppDbContext db, TimeProvider clock)
             AuthorName = by.Name ?? by.Username ?? "Unknown",
         };
         db.InquiryNotes.Add(note);
+        // The note's text lives on the inquiry; the entry says only that a note was added.
+        audit.Record(new AuditRecord(
+            AuditAreas.Inquiries, "inquiry.note_added", $"Added a note to {customer}'s inquiry", "Inquiry", id.ToString(), customer));
         await db.SaveChangesAsync();
         return InquiryNoteDto.From(note);
     }

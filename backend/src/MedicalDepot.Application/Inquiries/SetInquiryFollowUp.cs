@@ -1,7 +1,9 @@
 using System.Globalization;
 using MedicalDepot.Application.Abstractions;
+using MedicalDepot.Application.Audit;
 using MedicalDepot.Application.Common;
 using MedicalDepot.Application.Reports;
+using MedicalDepot.Domain.Audit;
 using MedicalDepot.Domain.Inquiries;
 using Microsoft.EntityFrameworkCore;
 
@@ -14,7 +16,7 @@ public record SetInquiryFollowUpRequest(string? FollowUpOn);
 /// Sets, replaces or clears the day to call an inquiry's customer back (a Philippine calendar day, from today up to a year
 /// ahead). A closed inquiry has no follow-up: it can be cleared but not set.
 /// </summary>
-public sealed class SetInquiryFollowUp(IAppDbContext db, TimeProvider clock)
+public sealed class SetInquiryFollowUp(IAppDbContext db, TimeProvider clock, IAuditLog audit)
 {
     public const int MaxDaysAhead = 365;
 
@@ -43,7 +45,16 @@ public sealed class SetInquiryFollowUp(IAppDbContext db, TimeProvider clock)
         if (date is not null && inquiry.Status == InquiryStatus.Closed)
             return Result<InquiryDto>.Conflict("A closed inquiry has no follow-up.");
 
+        var previous = inquiry.FollowUpOn;
         inquiry.FollowUpOn = date;
+        // Setting the date it already has, or clearing a date that was never set, changes nothing and records nothing.
+        var changes = new ChangeSet().Add("Follow-up date", previous is { } p ? AuditText.Iso(p) : null, date is { } d ? AuditText.Iso(d) : null);
+        if (changes.Any)
+            audit.Record(new AuditRecord(
+                AuditAreas.Inquiries,
+                date is not null ? "inquiry.followup_set" : "inquiry.followup_cleared",
+                date is { } on ? $"Set a follow-up for {inquiry.CustomerName} on {AuditText.Day(on)}" : $"Cleared the follow-up for {inquiry.CustomerName}",
+                "Inquiry", inquiry.Id.ToString(), inquiry.CustomerName, changes.ToList()));
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
         return InquiryDto.From(inquiry, (await InquiryQueries.NotesFor(db, [id]))[id]);

@@ -1,5 +1,7 @@
 using MedicalDepot.Application.Abstractions;
+using MedicalDepot.Application.Audit;
 using MedicalDepot.Application.Common;
+using MedicalDepot.Domain.Audit;
 using MedicalDepot.Domain.Inquiries;
 using MedicalDepot.Domain.Sales;
 using Microsoft.EntityFrameworkCore;
@@ -9,7 +11,7 @@ namespace MedicalDepot.Application.Inquiries;
 public record UpdateInquiryStatusRequest(InquiryStatus Status);
 
 /// <summary>Moves an inquiry to another status.</summary>
-public sealed class UpdateInquiryStatus(IAppDbContext db)
+public sealed class UpdateInquiryStatus(IAppDbContext db, IAuditLog audit)
 {
     public async Task<Result<InquiryDto>> ExecuteAsync(Guid id, UpdateInquiryStatusRequest request)
     {
@@ -27,8 +29,15 @@ public sealed class UpdateInquiryStatus(IAppDbContext db)
         if (request.Status != InquiryStatus.Closed && inquiry.Sales.Any(s => s.Status == SaleStatus.Completed))
             return Result<InquiryDto>.Conflict("Void the sale before reopening this inquiry.");
 
+        var changes = new ChangeSet().Add("Status", inquiry.Status, request.Status);
         inquiry.Status = request.Status;
         if (request.Status == InquiryStatus.Closed) inquiry.FollowUpOn = null;
+        // A request that leaves the status as it is changes nothing, so it records nothing. Closing also clears the follow-up;
+        // the status entry covers that.
+        if (changes.Any)
+            audit.Record(new AuditRecord(
+                AuditAreas.Inquiries, "inquiry.status_changed", $"Marked {inquiry.CustomerName}'s inquiry as {request.Status}",
+                "Inquiry", inquiry.Id.ToString(), inquiry.CustomerName, changes.ToList()));
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
         return InquiryDto.From(inquiry, (await InquiryQueries.NotesFor(db, [id]))[id]);

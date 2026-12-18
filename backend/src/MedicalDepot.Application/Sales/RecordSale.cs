@@ -1,6 +1,8 @@
 using MedicalDepot.Application.Abstractions;
+using MedicalDepot.Application.Audit;
 using MedicalDepot.Application.Common;
 using MedicalDepot.Application.Inventory;
+using MedicalDepot.Domain.Audit;
 using MedicalDepot.Domain.Inquiries;
 using MedicalDepot.Domain.Inventory;
 using MedicalDepot.Domain.Sales;
@@ -16,7 +18,7 @@ public record RecordSaleRequest(List<SaleLineRequest>? Lines);
 /// Records that an inquiry became a sale: one Sold movement per line, the sale itself and the inquiry closed, all in one
 /// transaction. Not enough stock for any line fails the whole sale.
 /// </summary>
-public sealed class RecordSale(IAppDbContext db, TimeProvider clock)
+public sealed class RecordSale(IAppDbContext db, TimeProvider clock, IAuditLog audit)
 {
     public const int MaxQuantity = 999;
     public const decimal MaxUnitPrice = 9_999_999.99m;
@@ -82,6 +84,10 @@ public sealed class RecordSale(IAppDbContext db, TimeProvider clock)
             db.StockMovements.Add(StockLedger.Entry(item.ProductId, -quantity, StockReason.Sold, SaleNotes.Sold(inquiry.Id), by, now));
         }
         db.Sales.Add(sale);
+        audit.Record(new AuditRecord(
+            AuditAreas.Sales, "sale.recorded",
+            $"Recorded a sale of {AuditText.Money(chosen.Sum(c => c.Quantity * c.UnitPrice))} to {inquiry.CustomerName}",
+            "Sale", sale.Id.ToString(), inquiry.CustomerName), user);
         // The inquiry was read before the lock; a status change that committed in between must not leave it open, so the
         // UPDATE is always written even when the tracked value already says Closed.
         inquiry.Status = InquiryStatus.Closed;

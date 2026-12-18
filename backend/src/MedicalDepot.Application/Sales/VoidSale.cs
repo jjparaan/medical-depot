@@ -1,6 +1,8 @@
 using MedicalDepot.Application.Abstractions;
+using MedicalDepot.Application.Audit;
 using MedicalDepot.Application.Common;
 using MedicalDepot.Application.Inventory;
+using MedicalDepot.Domain.Audit;
 using MedicalDepot.Domain.Inventory;
 using MedicalDepot.Domain.Sales;
 using Microsoft.EntityFrameworkCore;
@@ -10,7 +12,7 @@ namespace MedicalDepot.Application.Sales;
 public record VoidSaleRequest(string? Reason);
 
 /// <summary>Cancels a sale recorded by mistake: the stock goes back (Returned movements) and the sale drops out of every total.</summary>
-public sealed class VoidSale(IAppDbContext db, TimeProvider clock)
+public sealed class VoidSale(IAppDbContext db, TimeProvider clock, IAuditLog audit)
 {
     public const int MaxReasonLength = 500;
 
@@ -41,6 +43,9 @@ public sealed class VoidSale(IAppDbContext db, TimeProvider clock)
         sale.VoidedAt = now;
         sale.VoidedBy = by;
         sale.VoidReason = reason;
+        var customer = await db.Inquiries.Where(i => i.Id == sale.InquiryId).Select(i => i.CustomerName).FirstOrDefaultAsync() ?? "";
+        audit.Record(new AuditRecord(
+            AuditAreas.Sales, "sale.voided", $"Voided the sale to {customer}: {reason}", "Sale", sale.Id.ToString(), customer), user);
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
 

@@ -1,5 +1,7 @@
 using MedicalDepot.Application.Abstractions;
+using MedicalDepot.Application.Audit;
 using MedicalDepot.Application.Common;
+using MedicalDepot.Domain.Audit;
 using MedicalDepot.Domain.Inquiries;
 using MedicalDepot.Domain.Sales;
 using Microsoft.EntityFrameworkCore;
@@ -11,9 +13,10 @@ public record UpdateInquiriesStatusRequest(List<Guid> Ids, InquiryStatus Status)
 public record UpdateInquiriesStatusResult(int Updated);
 
 /// <summary>Moves several inquiries to one status in a single save (for example everything a customer asked, once contacted).</summary>
-public sealed class UpdateInquiriesStatus(IAppDbContext db)
+public sealed class UpdateInquiriesStatus(IAppDbContext db, IAuditLog audit)
 {
     public const int MaxIds = 200;
+    private const int NamesListed = 10;
 
     public async Task<Result<UpdateInquiriesStatusResult>> ExecuteAsync(UpdateInquiriesStatusRequest request)
     {
@@ -38,13 +41,27 @@ public sealed class UpdateInquiriesStatus(IAppDbContext db)
                 return Result<UpdateInquiriesStatusResult>.Conflict($"{sold} of the selected inquiries are sold. Void their sales before reopening.");
         }
 
+        // Only the inquiries whose status really changes are reported; if none do, nothing is recorded.
+        var changed = inquiries.Where(i => i.Status != request.Status).ToList();
         foreach (var inquiry in inquiries)
         {
             inquiry.Status = request.Status;
             if (request.Status == InquiryStatus.Closed) inquiry.FollowUpOn = null;
         }
+        if (changed.Count > 0) audit.Record(BulkEntry(changed, request.Status));
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
         return new UpdateInquiriesStatusResult(inquiries.Count);
+    }
+
+    /// <summary>One entry for the whole bulk: how many, the new status, and the customers (oldest inquiry first, each name once).</summary>
+    private static AuditRecord BulkEntry(List<Inquiry> changed, InquiryStatus status)
+    {
+        var names = changed.OrderBy(i => i.CreatedAt).ThenBy(i => i.CustomerName, StringComparer.Ordinal).ThenBy(i => i.Id)
+            .Select(i => i.CustomerName).Distinct().ToList();
+        var listed = string.Join(", ", names.Take(NamesListed));
+        var more = names.Count > NamesListed ? $" and {names.Count - NamesListed} more" : "";
+        return new AuditRecord(
+            AuditAreas.Inquiries, "inquiry.status_changed", $"Marked {changed.Count} inquiries as {status}: {listed}{more}");
     }
 }

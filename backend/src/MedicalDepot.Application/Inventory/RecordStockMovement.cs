@@ -1,5 +1,7 @@
 using MedicalDepot.Application.Abstractions;
+using MedicalDepot.Application.Audit;
 using MedicalDepot.Application.Common;
+using MedicalDepot.Domain.Audit;
 using MedicalDepot.Domain.Inventory;
 using Microsoft.EntityFrameworkCore;
 
@@ -10,13 +12,14 @@ public record StockMovementRequest(int QuantityChange, StockReason Reason, strin
 /// <summary>
 /// Adds a line to a product's stock ledger. The sign must suit the reason, and stock on hand may never go below zero.
 /// </summary>
-public sealed class RecordStockMovement(IAppDbContext db, TimeProvider clock)
+public sealed class RecordStockMovement(IAppDbContext db, TimeProvider clock, IAuditLog audit)
 {
     public async Task<Result<StockMovementDto>> ExecuteAsync(Guid productId, StockMovementRequest request, CurrentUser user)
     {
         var errors = Validate(request);
         if (errors.Any) return errors;
-        if (!await db.Products.AnyAsync(p => p.Id == productId)) return Result<StockMovementDto>.NotFound();
+        var productName = await db.Products.Where(p => p.Id == productId).Select(p => p.Name).FirstOrDefaultAsync();
+        if (productName is null) return Result<StockMovementDto>.NotFound();
 
         // Lock the product row so concurrent movements for the same product are serialised:
         // the on-hand check below then always sees every committed movement.
@@ -30,6 +33,11 @@ public sealed class RecordStockMovement(IAppDbContext db, TimeProvider clock)
         var movement = StockLedger.Entry(
             productId, request.QuantityChange, request.Reason, request.Note, user.Name ?? user.Username ?? "unknown", clock.GetUtcNow());
         db.StockMovements.Add(movement);
+        audit.Record(new AuditRecord(
+            AuditAreas.Stock, "stock.moved",
+            $"{request.Reason}: {(request.QuantityChange > 0 ? "+" : "")}{request.QuantityChange} × {productName}",
+            "Product", productId.ToString(), productName,
+            new ChangeSet().Add("Stock on hand", onHand, onHand + request.QuantityChange).ToList()), user);
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
 
