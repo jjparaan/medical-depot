@@ -248,6 +248,44 @@ describe('NotificationBell panel', () => {
     expect(api.callsTo(READ_ALL)).toHaveLength(1)
   })
 
+  it('moves focus to the panel heading when Mark all as read is used, so it does not fall to the page', async () => {
+    const user = userEvent.setup()
+    renderBell()
+    await user.click(await screen.findByRole('button', { name: 'Notifications, 3 unread' }))
+
+    await user.click(screen.getByRole('button', { name: 'Mark all as read' }))
+
+    expect(await screen.findByRole('button', { name: 'Mark all as read' })).toBeDisabled()
+    expect(within(panel()).getByRole('heading', { name: 'Notifications' })).toHaveFocus()
+  })
+
+  it('sends one request when Mark all as read is clicked again while the first is still pending', async () => {
+    const user = userEvent.setup()
+    let release: () => void = () => {}
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const { api, server } = renderBell(feed([expired, soon, low, followUp]), 'Owner', {
+      [READ_ALL]: async () => {
+        await held
+        server.set(feed([expired, soon, low, followUp].map((i) => ({ ...i, read: true }))))
+        return new Response(null, { status: 204 })
+      },
+    })
+    await user.click(await screen.findByRole('button', { name: 'Notifications, 3 unread' }))
+    const markAll = screen.getByRole('button', { name: 'Mark all as read' })
+
+    await user.click(markAll)
+    await user.click(markAll)
+    await user.click(markAll)
+
+    expect(api.callsTo(READ_ALL)).toHaveLength(1)
+    expect(markAll).toBeDisabled()
+    release()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Notifications' })).toBeInTheDocument())
+    expect(api.callsTo(READ_ALL)).toHaveLength(1)
+  })
+
   it('disables Mark all as read when nothing is unread', async () => {
     const user = userEvent.setup()
     const { api } = renderBell(feed([followUp]))

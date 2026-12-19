@@ -59,6 +59,7 @@ export function NotificationBell() {
   const [open, setOpen] = useState(false)
   const buttonRef = useRef<HTMLButtonElement>(null)
   const rootRef = useRef<HTMLDivElement>(null)
+  const headingRef = useRef<HTMLHeadingElement>(null)
   const queryClient = useQueryClient()
   const query = useQuery({
     queryKey: NOTIFICATIONS_KEY,
@@ -109,6 +110,12 @@ export function NotificationBell() {
   if (!allowed || !data) return null
   const { items, unreadCount, totalCount } = data
 
+  // Mark all disables itself as it works, which would drop focus to the page: it moves to the panel's heading first.
+  function markAll() {
+    headingRef.current?.focus()
+    markAllRead.mutate()
+  }
+
   function follow(item: NotificationItem) {
     if (!item.read) markRead.mutate({ kind: item.kind, subjectId: item.subjectId })
     setOpen(false)
@@ -136,8 +143,8 @@ export function NotificationBell() {
       {open && (
         <div id={PANEL_ID} className="bell__panel" role="region" aria-label="Notifications">
           <div className="bell__head">
-            <h2 className="bell__title">Notifications</h2>
-            <button type="button" className="bell__mark-all" disabled={unreadCount === 0} onClick={() => markAllRead.mutate()}>
+            <h2 className="bell__title" ref={headingRef} tabIndex={-1}>Notifications</h2>
+            <button type="button" className="bell__mark-all" disabled={unreadCount === 0 || markAllRead.isPending} onClick={markAll}>
               Mark all as read
             </button>
           </div>
