@@ -56,6 +56,9 @@ export function SystemConfigPage() {
     mutationFn: (items: SettingUpdate[]) => settingsApi.updateSettings(items),
     onSuccess: (updated, items) => {
       queryClient.setQueryData(SETTINGS_KEY, updated)
+      // A setting can change what the bell shows (the read retention, the expiry window): refresh it now, not within a minute.
+      // The key is named, not imported: the settings slice may not import the notifications slice.
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'notifications'] })
       setDrafts({})
       setRowErrors({})
       setFormError(null)

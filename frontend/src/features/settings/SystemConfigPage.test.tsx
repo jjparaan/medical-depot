@@ -160,6 +160,19 @@ describe('SystemConfigPage', () => {
     expect(await screen.findByText('Saved 1 setting.')).toBeInTheDocument()
   })
 
+  it('refreshes the notification bell after a save, since a setting can change what it shows', async () => {
+    const user = userEvent.setup()
+    const api = mockApi(settingsServer().routes)
+    await openPage()
+    await waitFor(() => expect(api.callsTo('GET /api/notifications')).toHaveLength(1))
+
+    await replace(user, valueInput('stock_history_rows'), '50')
+    await user.click(save())
+
+    expect(await screen.findByText('Saved 1 setting.')).toBeInTheDocument()
+    await waitFor(() => expect(api.callsTo('GET /api/notifications')).toHaveLength(2))
+  })
+
   it('saves when Enter is pressed in any input', async () => {
     const user = userEvent.setup()
     const api = mockApi(settingsServer().routes)

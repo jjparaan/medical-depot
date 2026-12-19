@@ -1,26 +1,74 @@
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Link } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { NotificationBell } from './NotificationBell'
-import type { Notifications } from './types'
+import type { NotificationItem, NotificationKey, Notifications } from './types'
 import { signedIn } from '@/shared/test/auth'
 import { mockApi } from '@/shared/test/mockApi'
+import type { MockRequest } from '@/shared/test/mockApi'
 import { renderRoute } from '@/shared/test/render'
 
 const NOTIFICATIONS = 'GET /api/notifications'
+const READ = 'POST /api/notifications/read'
+const READ_ALL = 'POST /api/notifications/read-all'
 
-const counts = (overrides: Partial<Notifications> = {}): Notifications => ({
-  expired: 3,
-  expiringSoon: 5,
-  lowStock: 4,
-  followUpsDue: 2,
-  expiryAlertDays: 90,
+const item = (overrides: Partial<NotificationItem> = {}): NotificationItem => ({
+  kind: 'low-stock',
+  subjectId: 'p3',
+  read: false,
+  productId: 'p3',
+  productName: 'Vitamin C',
+  lotNumber: null,
+  days: null,
+  quantity: 4,
+  reorderLevel: 10,
+  customerName: null,
   ...overrides,
 })
 
-function renderBell(data: Notifications | (() => Notifications) = counts(), role: Parameters<typeof signedIn>[0] = 'Owner') {
-  const api = mockApi({ ...signedIn(role), [NOTIFICATIONS]: () => (typeof data === 'function' ? data() : data) })
+const expired = item({ kind: 'batch-expired', subjectId: 'b1', productId: 'p1', productName: 'Paracetamol', lotNumber: 'PCM-1', days: 3, quantity: 40, reorderLevel: null })
+const soon = item({ kind: 'batch-soon', subjectId: 'b2', productId: 'p2', productName: 'Amoxicillin', lotNumber: 'AMX-9', days: 0, quantity: 20, reorderLevel: null })
+const low = item({ kind: 'low-stock', subjectId: 'p3', productId: 'p3', productName: 'Vitamin C', quantity: 0, reorderLevel: 10 })
+const followUp = item({
+  kind: 'follow-up', subjectId: 'i1', read: true, productId: null, productName: null, quantity: null, reorderLevel: null, customerName: 'Maria Santos', days: 2,
+})
+
+function feed(items: NotificationItem[], overrides: Partial<Notifications> = {}): Notifications {
+  return { items, unreadCount: items.filter((i) => !i.read).length, totalCount: items.length, ...overrides }
+}
+
+/** An in-memory bell API: GET answers the current list and the two POSTs mark items read the way the server does. */
+function bellServer(initial: Notifications) {
+  let data = initial
+  const sameKey = (i: NotificationItem, k: NotificationKey) => i.kind === k.kind && i.subjectId === k.subjectId
+  return {
+    set: (next: Notifications) => {
+      data = next
+    },
+    routes: {
+      [NOTIFICATIONS]: () => data,
+      [READ]: (request: MockRequest) => {
+        const keys = (request.body as { items: NotificationKey[] }).items
+        const items = data.items.map((i) => (keys.some((k) => sameKey(i, k)) ? { ...i, read: true } : i))
+        data = { ...data, items, unreadCount: items.filter((i) => !i.read).length }
+        return new Response(null, { status: 204 })
+      },
+      [READ_ALL]: () => {
+        data = { ...data, items: data.items.map((i) => ({ ...i, read: true })), unreadCount: 0 }
+        return new Response(null, { status: 204 })
+      },
+    },
+  }
+}
+
+function renderBell(
+  initial: Notifications = feed([expired, soon, low, followUp]),
+  role: Parameters<typeof signedIn>[0] = 'Owner',
+  extra: Parameters<typeof mockApi>[0] = {},
+) {
+  const server = bellServer(initial)
+  const api = mockApi({ ...signedIn(role), ...server.routes, ...extra })
   renderRoute(
     <>
       <NotificationBell />
@@ -29,64 +77,46 @@ function renderBell(data: Notifications | (() => Notifications) = counts(), role
     </>,
     { path: '*', url: '/' },
   )
-  return api
+  return { api, server }
 }
+
+const panel = () => screen.getByRole('region', { name: 'Notifications' })
 
 afterEach(() => {
   vi.useRealTimers()
 })
 
 describe('NotificationBell button', () => {
-  it('is named with the real alert count and shows the total as a badge', async () => {
+  it('is named with the unread count and shows it as the badge', async () => {
     renderBell()
 
-    const button = await screen.findByRole('button', { name: 'Notifications, 14 alerts' })
+    const button = await screen.findByRole('button', { name: 'Notifications, 3 unread' })
 
-    expect(button).toHaveTextContent('14')
+    expect(button).toHaveTextContent('3')
     expect(button).toHaveAttribute('type', 'button')
     expect(button).toHaveAttribute('aria-expanded', 'false')
     expect(button).toHaveAttribute('aria-controls', 'notifications-panel')
   })
 
-  it('says "1 alert" in the singular', async () => {
-    renderBell(counts({ expired: 1, expiringSoon: 0, lowStock: 0, followUpsDue: 0 }))
-
-    expect(await screen.findByRole('button', { name: 'Notifications, 1 alert' })).toBeInTheDocument()
-  })
-
   it('caps the badge at 99+ while the name keeps the real count', async () => {
-    renderBell(counts({ expired: 60, expiringSoon: 50, lowStock: 4, followUpsDue: 2 }))
+    renderBell(feed([expired], { unreadCount: 120, totalCount: 120 }))
 
-    const button = await screen.findByRole('button', { name: 'Notifications, 116 alerts' })
+    const button = await screen.findByRole('button', { name: 'Notifications, 120 unread' })
 
     expect(button).toHaveTextContent('99+')
-    expect(button).not.toHaveTextContent('116')
+    expect(button).not.toHaveTextContent('120')
   })
 
-  it('hides the badge and drops the count from the name when there are no alerts', async () => {
-    renderBell(counts({ expired: 0, expiringSoon: 0, lowStock: 0, followUpsDue: 0 }))
+  it('has no badge and no count in its name when nothing is unread', async () => {
+    renderBell(feed([followUp]))
 
     const button = await screen.findByRole('button', { name: 'Notifications' })
 
     expect(button.textContent).toBe('')
   })
 
-  it('adds only the groups the user may see to the total', async () => {
-    renderBell(counts({ expired: null, expiringSoon: null, lowStock: 4, followUpsDue: 2 }))
-
-    expect(await screen.findByRole('button', { name: 'Notifications, 6 alerts' })).toBeInTheDocument()
-  })
-
-  it('is not rendered when every group is null', async () => {
-    const api = renderBell(counts({ expired: null, expiringSoon: null, lowStock: null, followUpsDue: null }))
-
-    await waitFor(() => expect(api.callsTo(NOTIFICATIONS)).toHaveLength(1))
-
-    expect(screen.queryByRole('button', { name: /Notifications/ })).not.toBeInTheDocument()
-  })
-
   it('is not rendered, and asks for nothing, without the products or inquiries permission', async () => {
-    const api = renderBell(counts(), 'Investor')
+    const { api } = renderBell(feed([low]), 'Investor')
 
     await screen.findByText('Page text')
     await waitFor(() => expect(api.callsTo('GET /api/auth/me')).toHaveLength(1))
@@ -97,71 +127,174 @@ describe('NotificationBell button', () => {
 })
 
 describe('NotificationBell panel', () => {
-  it('opens a region with one link per alert group, pointing at the filtered page', async () => {
+  it('lists one row per notification, in the order sent, each linking to its page', async () => {
     const user = userEvent.setup()
     renderBell()
 
-    const button = await screen.findByRole('button', { name: 'Notifications, 14 alerts' })
+    const button = await screen.findByRole('button', { name: 'Notifications, 3 unread' })
     expect(screen.queryByRole('region', { name: 'Notifications' })).not.toBeInTheDocument()
     await user.click(button)
 
-    const panel = screen.getByRole('region', { name: 'Notifications' })
     expect(button).toHaveAttribute('aria-expanded', 'true')
-    expect(panel).toHaveAttribute('id', 'notifications-panel')
-    expect(screen.getByRole('link', { name: '3 batches expired' })).toHaveAttribute('href', '/admin/products?expiry=expired')
-    expect(screen.getByRole('link', { name: '5 batches expiring within 90 days' })).toHaveAttribute('href', '/admin/products?expiry=soon')
-    expect(screen.getByRole('link', { name: '4 products low on stock' })).toHaveAttribute('href', '/admin/products?lowStock=1')
-    expect(screen.getByRole('link', { name: '2 follow-ups due' })).toHaveAttribute('href', '/admin/inquiries?followUp=due')
+    expect(panel()).toHaveAttribute('id', 'notifications-panel')
+    expect(within(panel()).getByRole('heading', { name: 'Notifications' })).toBeInTheDocument()
+    expect(within(panel()).getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
+      '/admin/products/p1',
+      '/admin/products/p2',
+      '/admin/products/p3',
+      '/admin/inquiries?followUp=due',
+    ])
+    expect(screen.getByRole('link', { name: 'Paracetamol: lot PCM-1 expired 3 days ago (unread)' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Amoxicillin: lot AMX-9 expires today (unread)' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Vitamin C: out of stock (unread)' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Call back Maria Santos, 2 days overdue' })).toBeInTheDocument()
   })
 
-  it('uses the singular for a count of one and the configured alert window', async () => {
+  it('uses the singular and the other wordings', async () => {
     const user = userEvent.setup()
-    renderBell(counts({ expired: 1, expiringSoon: 1, lowStock: 1, followUpsDue: 1, expiryAlertDays: 30 }))
-
-    await user.click(await screen.findByRole('button', { name: 'Notifications, 4 alerts' }))
-
-    expect(screen.getByRole('link', { name: '1 batch expired' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: '1 batch expiring within 30 days' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: '1 product low on stock' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: '1 follow-up due' })).toBeInTheDocument()
-  })
-
-  it('hides a row whose count is zero', async () => {
-    const user = userEvent.setup()
-    renderBell(counts({ expired: 0, followUpsDue: 0 }))
-
-    await user.click(await screen.findByRole('button', { name: 'Notifications, 9 alerts' }))
-
-    expect(screen.getAllByRole('link')).toHaveLength(3) // two alert rows + the "Elsewhere" link outside the bell
-    expect(screen.queryByRole('link', { name: /expired/ })).not.toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: /follow-up/ })).not.toBeInTheDocument()
-  })
-
-  it('does not show a group the user may not see', async () => {
-    const user = userEvent.setup()
-    renderBell(counts({ expired: null, expiringSoon: null }))
-
-    await user.click(await screen.findByRole('button', { name: 'Notifications, 6 alerts' }))
-
-    expect(screen.queryByRole('link', { name: /batch/ })).not.toBeInTheDocument()
-    expect(screen.getByRole('link', { name: '4 products low on stock' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: '2 follow-ups due' })).toBeInTheDocument()
-  })
-
-  it('says everything is fine when every count is zero', async () => {
-    const user = userEvent.setup()
-    renderBell(counts({ expired: 0, expiringSoon: 0, lowStock: 0, followUpsDue: 0 }))
+    renderBell(
+      feed([
+        item({ kind: 'batch-expired', subjectId: 'b1', productId: 'p1', productName: 'Paracetamol', lotNumber: 'PCM-1', days: 1, read: true }),
+        item({ kind: 'batch-soon', subjectId: 'b2', productId: 'p2', productName: 'Amoxicillin', lotNumber: 'AMX-9', days: 1, read: true }),
+        item({ kind: 'batch-soon', subjectId: 'b3', productId: 'p2', productName: 'Amoxicillin', lotNumber: 'AMX-10', days: 30, read: true }),
+        item({ kind: 'low-stock', subjectId: 'p3', productId: 'p3', productName: 'Vitamin C', quantity: 4, reorderLevel: 10, read: true }),
+        item({ kind: 'follow-up', subjectId: 'i1', productId: null, productName: null, customerName: 'Juan Dela Cruz', days: 0, read: true }),
+        item({ kind: 'follow-up', subjectId: 'i2', productId: null, productName: null, customerName: 'Ana Reyes', days: 1, read: true }),
+      ]),
+    )
 
     await user.click(await screen.findByRole('button', { name: 'Notifications' }))
 
-    expect(screen.getByText("You're all caught up.")).toBeInTheDocument()
-    expect(screen.getByRole('region', { name: 'Notifications' }).querySelector('a')).toBeNull()
+    expect(screen.getByRole('link', { name: 'Paracetamol: lot PCM-1 expired 1 day ago' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Amoxicillin: lot AMX-9 expires in 1 day' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Amoxicillin: lot AMX-10 expires in 30 days' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Vitamin C: 4 left (reorder at 10)' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Call back Juan Dela Cruz, due today' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Call back Ana Reyes, 1 day overdue' })).toBeInTheDocument()
+  })
+
+  it('shades unread rows and leaves read rows plain', async () => {
+    const user = userEvent.setup()
+    renderBell()
+
+    await user.click(await screen.findByRole('button', { name: 'Notifications, 3 unread' }))
+
+    const unread = screen.getByRole('link', { name: 'Vitamin C: out of stock (unread)' }).closest('li')
+    const read = screen.getByRole('link', { name: 'Call back Maria Santos, 2 days overdue' }).closest('li')
+    expect(unread).toHaveClass('bell__item', 'bell__item--unread')
+    expect(unread?.querySelector('.bell__dot')).not.toBeNull()
+    expect(read).toHaveClass('bell__item')
+    expect(read).not.toHaveClass('bell__item--unread')
+  })
+
+  it('marks a clicked row read at once, before the server answers, posts it and closes', async () => {
+    const user = userEvent.setup()
+    let answer: (response: Response) => void = () => {}
+    const { api } = renderBell(undefined, 'Owner', {
+      [READ]: () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve
+        }),
+    })
+    await user.click(await screen.findByRole('button', { name: 'Notifications, 3 unread' }))
+    const row = screen.getByRole('link', { name: 'Vitamin C: out of stock (unread)' })
+    expect(row).toHaveAttribute('href', '/admin/products/p3')
+
+    await user.click(row)
+
+    expect(await screen.findByRole('button', { name: 'Notifications, 2 unread' })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Notifications' })).not.toBeInTheDocument()
+    expect(api.callsTo(READ)).toHaveLength(1)
+    expect(api.callsTo(READ)[0].body).toEqual({ items: [{ kind: 'low-stock', subjectId: 'p3' }] })
+    answer(new Response(null, { status: 204 }))
+    await waitFor(() => expect(api.callsTo(NOTIFICATIONS)).toHaveLength(2)) // synced with the server once it answered
+  })
+
+  it('shows a clicked row as read when the bell is opened again', async () => {
+    const user = userEvent.setup()
+    const { api } = renderBell()
+    const button = await screen.findByRole('button', { name: 'Notifications, 3 unread' })
+    await user.click(button)
+    await user.click(screen.getByRole('link', { name: 'Vitamin C: out of stock (unread)' }))
+    await waitFor(() => expect(api.callsTo(NOTIFICATIONS)).toHaveLength(2))
+
+    await user.click(button)
+
+    expect(screen.getByRole('link', { name: 'Vitamin C: out of stock' }).closest('li')).not.toHaveClass('bell__item--unread')
+    expect(button).toHaveAccessibleName('Notifications, 2 unread')
+  })
+
+  it('posts nothing for a row that is already read, and still follows it', async () => {
+    const user = userEvent.setup()
+    const { api } = renderBell()
+    await user.click(await screen.findByRole('button', { name: 'Notifications, 3 unread' }))
+
+    await user.click(screen.getByRole('link', { name: 'Call back Maria Santos, 2 days overdue' }))
+
+    expect(screen.queryByRole('region', { name: 'Notifications' })).not.toBeInTheDocument()
+    expect(api.callsTo(READ)).toHaveLength(0)
+  })
+
+  it('Mark all as read marks every row read, clears the badge, calls the API once and keeps the panel open', async () => {
+    const user = userEvent.setup()
+    const { api } = renderBell()
+    await user.click(await screen.findByRole('button', { name: 'Notifications, 3 unread' }))
+
+    await user.click(screen.getByRole('button', { name: 'Mark all as read' }))
+
+    expect(await screen.findByRole('button', { name: 'Notifications' })).toHaveAttribute('aria-expanded', 'true')
+    expect(panel().querySelector('.bell__item--unread')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Mark all as read' })).toBeDisabled()
+    expect(api.callsTo(READ_ALL)).toHaveLength(1)
+  })
+
+  it('disables Mark all as read when nothing is unread', async () => {
+    const user = userEvent.setup()
+    const { api } = renderBell(feed([followUp]))
+    await user.click(await screen.findByRole('button', { name: 'Notifications' }))
+
+    const markAll = screen.getByRole('button', { name: 'Mark all as read' })
+    expect(markAll).toBeDisabled()
+    await user.click(markAll)
+    expect(api.callsTo(READ_ALL)).toHaveLength(0)
+  })
+
+  it('says "No new notifications" under a slashed-eye icon when there is nothing', async () => {
+    const user = userEvent.setup()
+    renderBell(feed([]))
+
+    await user.click(await screen.findByRole('button', { name: 'Notifications' }))
+
+    expect(within(panel()).getByText('No new notifications')).toBeInTheDocument()
+    expect(panel().querySelector('svg.bell__empty-icon')).not.toBeNull()
+    expect(panel().querySelector('a')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Mark all as read' })).toBeDisabled()
+  })
+
+  it('says how many it is not showing when the server capped the list', async () => {
+    const user = userEvent.setup()
+    const many = Array.from({ length: 50 }, (_, n) => item({ subjectId: `p${n}`, productId: `p${n}`, productName: `Product ${n}` }))
+    renderBell(feed(many, { unreadCount: 75, totalCount: 75 }))
+
+    await user.click(await screen.findByRole('button', { name: 'Notifications, 75 unread' }))
+
+    expect(screen.getByText('Showing the first 50 of 75')).toBeInTheDocument()
+    expect(within(panel()).getAllByRole('listitem')).toHaveLength(50)
+  })
+
+  it('has no such note when every notification is listed', async () => {
+    const user = userEvent.setup()
+    renderBell()
+
+    await user.click(await screen.findByRole('button', { name: 'Notifications, 3 unread' }))
+
+    expect(screen.queryByText(/Showing the first/)).not.toBeInTheDocument()
   })
 
   it('closes on Escape and gives focus back to the bell', async () => {
     const user = userEvent.setup()
     renderBell()
-    const button = await screen.findByRole('button', { name: 'Notifications, 14 alerts' })
+    const button = await screen.findByRole('button', { name: 'Notifications, 3 unread' })
     await user.click(button)
 
     await user.keyboard('{Escape}')
@@ -174,10 +307,10 @@ describe('NotificationBell panel', () => {
   it('closes when the user presses outside it, but not when pressing inside', async () => {
     const user = userEvent.setup()
     renderBell()
-    await user.click(await screen.findByRole('button', { name: 'Notifications, 14 alerts' }))
+    await user.click(await screen.findByRole('button', { name: 'Notifications, 3 unread' }))
 
-    await user.click(screen.getByRole('region', { name: 'Notifications' }))
-    expect(screen.getByRole('region', { name: 'Notifications' })).toBeInTheDocument()
+    await user.click(panel())
+    expect(panel()).toBeInTheDocument()
 
     await user.click(screen.getByText('Page text'))
     expect(screen.queryByRole('region', { name: 'Notifications' })).not.toBeInTheDocument()
@@ -186,37 +319,26 @@ describe('NotificationBell panel', () => {
   it('closes when the bell is pressed again', async () => {
     const user = userEvent.setup()
     renderBell()
-    const button = await screen.findByRole('button', { name: 'Notifications, 14 alerts' })
+    const button = await screen.findByRole('button', { name: 'Notifications, 3 unread' })
 
     await user.click(button)
     await user.click(button)
-
-    expect(screen.queryByRole('region', { name: 'Notifications' })).not.toBeInTheDocument()
-  })
-
-  it('closes when a link is followed', async () => {
-    const user = userEvent.setup()
-    renderBell()
-    await user.click(await screen.findByRole('button', { name: 'Notifications, 14 alerts' }))
-
-    await user.click(screen.getByRole('link', { name: '4 products low on stock' }))
 
     expect(screen.queryByRole('region', { name: 'Notifications' })).not.toBeInTheDocument()
   })
 })
 
 describe('NotificationBell refresh', () => {
-  it('asks again every 60 seconds and shows the new numbers', async () => {
-    let current = counts({ expired: 1, expiringSoon: 0, lowStock: 0, followUpsDue: 0 })
+  it('asks again every 60 seconds and shows the new count', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
-    const api = renderBell(() => current)
-    await screen.findByRole('button', { name: 'Notifications, 1 alert' })
+    const { api, server } = renderBell(feed([low]))
+    await screen.findByRole('button', { name: 'Notifications, 1 unread' })
     expect(api.callsTo(NOTIFICATIONS)).toHaveLength(1)
 
-    current = counts({ expired: 4, expiringSoon: 0, lowStock: 0, followUpsDue: 0 })
+    server.set(feed([expired, soon, low]))
     await vi.advanceTimersByTimeAsync(60_000)
 
-    expect(await screen.findByRole('button', { name: 'Notifications, 4 alerts' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Notifications, 3 unread' })).toBeInTheDocument()
     expect(api.callsTo(NOTIFICATIONS)).toHaveLength(2)
   })
 })
