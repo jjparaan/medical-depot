@@ -37,10 +37,14 @@ a System Setting) and then goes away, and an empty bell says "No new notificatio
    - a record read that long ago or longer: hidden, and it **stays hidden** while the problem lasts (the record is kept as the marker).
    "Less than N hours ago" means `ReadAt > now - N hours`. The setting is applied when the list is built, so changing it
    affects notifications that were already read.
-5. **A fixed problem disappears now, and a recurrence is new.** When the list is built, the user's records of a kind they may
-   see whose `(kind, subject)` is no longer in the live set are deleted. So a fixed problem vanishes (it is no longer in the live
-   set), and if it happens again it has no record and shows as unread. This is best-effort housekeeping inside the list request:
-   a concurrent request deleting the same rows is ignored.
+5. **A fixed problem disappears now, and a recurrence is new, for everyone.** When the list is built, the records of **all
+   users** of a kind the caller may see (the kinds whose live set was computed) whose `(kind, subject)` is no longer in the live
+   set are deleted. The live set is global, not per person, so this is safe, and it means the cleanup does not depend on each
+   user polling: a problem that is fixed and recurs while someone is signed out or in a background tab still shows to them as
+   new, because whoever with the permission loaded the bell in between cleared their old record. A fixed problem vanishes (it is
+   no longer in the live set), and if it happens again it has no record and shows as unread. Kinds the caller did not compute
+   are never touched. This is best-effort housekeeping inside the list request: a concurrent request deleting the same rows is
+   ignored (the save rolls back as a whole and the next request retries).
 6. **Marking read.** Two calls, both for the signed-in user only and both idempotent:
    - read these items: ignores any item that is not currently in that user's live, permitted set, and never moves the `ReadAt`
      of an item already read (so reading again does not extend its retention);
@@ -79,7 +83,8 @@ a System Setting) and then goes away, and an empty bell says "No new notificatio
 
 - Table `NotificationReads`: `UserId` text, `Kind` text (up to 20), `SubjectId` uuid, `ReadAt` timestamptz; primary key
   `(UserId, Kind, SubjectId)`. No foreign key to users (identity ids are strings and users are deactivated, not deleted); a stale
-  record is harmless and is removed by the housekeeping in decision 5 when its problem clears.
+  record is harmless and is removed by the housekeeping in decision 5 (for all users, by whoever loads the bell) when its
+  problem clears.
 - EF migration `AddNotificationReads`. Setting seeded on startup like the others.
 
 ## API
@@ -109,7 +114,8 @@ Errors: an unknown `kind` in the read call or an empty or oversized list is a 40
 - API tests (real Postgres, one database per class), one class `NotificationReadTests`: new items are unread; reading one marks only
   it and is per person (a second user still sees it unread); a read item stays in the list inside the retention window and is
   hidden after it (use a changed `notification_read_retention_hours` of 1 and a clock or a stored `ReadAt` set in the past) and
-  stays hidden; a fixed problem disappears (read and unread) and its record is deleted, and the recurrence is unread; mark all
+  stays hidden; a fixed problem disappears (read and unread) and its record is deleted, also when a different user loads the bell, and the recurrence is unread; records of kinds the
+  caller may not see are never cleared; mark all
   marks only what the user may see; items outside the user's permissions or not currently live are ignored; reading twice keeps
   the first `ReadAt`; the setting's range and default; ordering and the 50-item cap with true counts; a batch moving from soon to
   expired is a new unread item. `NotificationsTests` is rewritten for the new shape.
