@@ -1,7 +1,9 @@
 using System.Net;
+using MedicalDepot.Domain.Inquiries;
 using MedicalDepot.Application.Sales;
 using MedicalDepot.Domain.Auth;
 using MedicalDepot.Domain.Inventory;
+using Microsoft.EntityFrameworkCore;
 
 namespace MedicalDepot.Api.Tests;
 
@@ -113,6 +115,60 @@ public class SaleBatchTests(ApiFactory factory) : IClassFixture<ApiFactory>
         await owner.PostJsonAsync($"/api/admin/sales/{sale.Id}/void", new VoidSaleRequest("Mistake"));
 
         Assert.Equal(10, (await BatchSupport.BalancesAsync(factory, product.Id))["OPENING"]);
+    }
+
+    [Fact]
+    public async Task Voiding_a_sale_of_everything_sold_before_tracking_creates_the_opening_batch_for_the_returned_units()
+    {
+        var staff = await factory.ClientAsync(Roles.Staff);
+        var owner = await factory.ClientAsync(Roles.Owner);
+        var product = await BatchSupport.TrackedProductAsync(staff, tracks: false);
+        await TestData.AddStockAsync(factory, product.Id, 4);
+        var (inquiryId, itemId) = await BatchSupport.InquiryForAsync(factory, product.Id, 4);
+        var sale = await (await BatchSupport.SellAsync(staff, inquiryId, itemId, 4)).ReadAsAsync<SaleDto>(); // 0 left
+        var request = new MedicalDepot.Application.Catalog.ProductRequest(
+            product.Sku, product.Name, product.GenericName, product.Manufacturer, product.Description, product.CategoryId, product.ProductType,
+            product.Price, product.CostPrice, product.IsPrescriptionOnly, product.IsPublished, product.ImageUrl, product.ReorderLevel, true);
+        await staff.PutJsonAsync($"/api/admin/products/{product.Id}", request); // no stock, so no OPENING batch yet
+        Assert.Empty(await BatchSupport.BalancesAsync(factory, product.Id));
+
+        var voided = await owner.PostJsonAsync($"/api/admin/sales/{sale.Id}/void", new VoidSaleRequest("Mistake"));
+
+        Assert.Equal(HttpStatusCode.OK, voided.StatusCode);
+        Assert.Equal(new Dictionary<string, int> { ["OPENING"] = 4 }, await BatchSupport.BalancesAsync(factory, product.Id));
+        Assert.Equal(4, await SalesSupport.OnHandAsync(staff, product.Id));
+    }
+
+    [Fact]
+    public async Task Voiding_a_sale_with_two_lines_of_one_untracked_era_product_adds_the_opening_batch_once()
+    {
+        var staff = await factory.ClientAsync(Roles.Staff);
+        var owner = await factory.ClientAsync(Roles.Owner);
+        var product = await BatchSupport.TrackedProductAsync(staff, tracks: false);
+        await TestData.AddStockAsync(factory, product.Id, 5);
+        // The public API merges repeated products, so two lines of one product only exist when inserted directly.
+        var inquiry = new Inquiry { CustomerName = "Maria Santos", Phone = "0917 123 4567", CreatedAt = DateTimeOffset.UtcNow };
+        inquiry.Items.Add(new InquiryItem { ProductId = product.Id, ProductName = product.Name, Quantity = 2 });
+        inquiry.Items.Add(new InquiryItem { ProductId = product.Id, ProductName = product.Name, Quantity = 3 });
+        await factory.WithDbAsync(async db =>
+        {
+            db.Inquiries.Add(inquiry);
+            await db.SaveChangesAsync();
+        });
+        var items = inquiry.Items;
+        var sold = await staff.PostJsonAsync($"/api/admin/inquiries/{inquiry.Id}/sale",
+            new RecordSaleRequest(items.Select(i => new SaleLineRequest(i.Id, i.Quantity, 6.00m)).ToList()));
+        Assert.Equal(HttpStatusCode.Created, sold.StatusCode);
+        var sale = await sold.ReadAsAsync<SaleDto>(); // 0 left, two lines, no allocations
+        var request = new MedicalDepot.Application.Catalog.ProductRequest(
+            product.Sku, product.Name, product.GenericName, product.Manufacturer, product.Description, product.CategoryId, product.ProductType,
+            product.Price, product.CostPrice, product.IsPrescriptionOnly, product.IsPublished, product.ImageUrl, product.ReorderLevel, true);
+        await staff.PutJsonAsync($"/api/admin/products/{product.Id}", request);
+
+        var voided = await owner.PostJsonAsync($"/api/admin/sales/{sale.Id}/void", new VoidSaleRequest("Mistake"));
+
+        Assert.Equal(HttpStatusCode.OK, voided.StatusCode);
+        Assert.Equal(new Dictionary<string, int> { ["OPENING"] = 5 }, await BatchSupport.BalancesAsync(factory, product.Id));
     }
 
     [Fact]

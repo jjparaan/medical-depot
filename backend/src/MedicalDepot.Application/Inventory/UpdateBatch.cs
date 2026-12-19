@@ -14,7 +14,12 @@ public sealed class UpdateBatch(IAppDbContext db, ISystemSettings settings, Time
     public async Task<Result<BatchDto>> ExecuteAsync(Guid productId, Guid batchId, BatchRequest request, CurrentUser user)
     {
         var productName = await db.Products.Where(p => p.Id == productId).Select(p => p.Name).FirstOrDefaultAsync();
-        var batch = productName is null ? null : await db.StockBatches.FirstOrDefaultAsync(b => b.Id == batchId && b.ProductId == productId);
+        if (productName is null) return Result<BatchDto>.NotFound();
+
+        // The product lock serialises this edit with receiving and other edits, so the lot check below is exact.
+        await using var transaction = await db.BeginTransactionAsync();
+        await db.LockProductAsync(productId);
+        var batch = await db.StockBatches.FirstOrDefaultAsync(b => b.Id == batchId && b.ProductId == productId);
         if (batch is null) return Result<BatchDto>.NotFound();
 
         var errors = new ValidationErrors();
@@ -41,10 +46,11 @@ public sealed class UpdateBatch(IAppDbContext db, ISystemSettings settings, Time
         try { await db.SaveChangesAsync(); }
         catch (DbUpdateException ex) when (DbErrors.IsUniqueViolation(ex))
         {
-            return errors.Add("lotNumber", $"Lot {lot} already exists for this product."); // lost a race with another edit
+            return errors.Add("lotNumber", $"Lot {lot} already exists for this product."); // backstop: the product lock should prevent this
         }
 
         var quantity = await StockLedger.BatchOnHandAsync(db, batch.Id);
+        await transaction.CommitAsync();
         var status = ExpiryRules.StatusOf(batch.ExpiryDate, ExpiryRules.Today(clock), settings.GetInt(SettingNames.ExpiryAlertDays));
         return new BatchDto(batch.Id, batch.LotNumber, batch.ExpiryDate, quantity, status);
     }

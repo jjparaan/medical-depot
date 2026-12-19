@@ -37,6 +37,9 @@ internal static class StockLedger
     public static async Task<StockBatch> GetOrCreateOpeningAsync(IAppDbContext db, Guid productId, DateTimeOffset at)
     {
         var key = StockBatch.KeyOf(StockBatch.OpeningLot);
+        // An opening batch added earlier in this unit of work is not in the database yet.
+        var pending = db.StockBatches.Local.FirstOrDefault(b => b.ProductId == productId && b.LotKey == key);
+        if (pending is not null) return pending;
         var existing = await db.StockBatches.FirstOrDefaultAsync(b => b.ProductId == productId && b.LotKey == key);
         if (existing is not null) return existing;
         var batch = new StockBatch { ProductId = productId, LotNumber = StockBatch.OpeningLot, LotKey = key, CreatedAt = at };

@@ -64,7 +64,7 @@ public sealed class UpdateProduct(IAppDbContext db, TimeProvider clock, ISystemS
         if (openingUnits > 0) changes.Add("Opening batch", null, $"{openingUnits} units");
         if (changes.Any)
             audit.Record(new AuditRecord(
-                AuditAreas.Products, "product.updated", $"Edited product {product.Name}", "Product", product.Id.ToString(), product.Name, changes.ToList()));
+                AuditAreas.Products, "product.updated", $"Edited product {product.Name}", "Product", product.Id.ToString(), product.Name, changes.ToList()), user);
         product.UpdatedAt = now;
         try
         {

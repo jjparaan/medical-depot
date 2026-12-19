@@ -29,7 +29,7 @@ internal static class ExpiryRules
         var rows = await (
             from b in db.StockBatches.AsNoTracking()
             join p in db.Products.AsNoTracking() on b.ProductId equals p.Id
-            where b.ExpiryDate != null && b.ExpiryDate <= horizon
+            where p.TracksExpiry && b.ExpiryDate != null && b.ExpiryDate <= horizon
             let quantity = db.StockMovements.Where(m => m.BatchId == b.Id).Sum(m => (int?)m.QuantityChange) ?? 0
             where quantity > 0
             select new FlaggedBatch(b.Id, p.Id, p.Name, p.Sku, b.LotNumber, b.ExpiryDate!.Value, quantity))

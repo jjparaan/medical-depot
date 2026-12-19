@@ -19,7 +19,7 @@ public class StockMovement
     public Guid ProductId { get; set; }
     public Product? Product { get; set; }
 
-    /// <summary>The batch the movement belongs to; set for every movement of a product that tracks expiry, null otherwise.</summary>
+    /// <summary>The batch the movement belongs to; set for every movement of a product that tracks expiry (except the unbatched half of the opening move made when tracking is turned on), null otherwise.</summary>
     public Guid? BatchId { get; set; }
     public StockBatch? Batch { get; set; }
     public int QuantityChange { get; set; }
