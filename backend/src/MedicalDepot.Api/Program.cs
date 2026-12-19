@@ -3,6 +3,7 @@ using MedicalDepot.Api.Common;
 using MedicalDepot.Api.Composition;
 using MedicalDepot.Api.Endpoints;
 using MedicalDepot.Application;
+using MedicalDepot.Application.Abstractions;
 using MedicalDepot.Infrastructure;
 using MedicalDepot.Infrastructure.Seeding;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -12,6 +13,8 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<ICurrentActor, HttpCurrentActor>();
 builder.Services.AddJwtAuthentication();
 builder.Services.AddPermissionPolicies();
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
@@ -59,6 +62,7 @@ app.MapInquiries();
 app.MapSales();
 app.MapDashboard();
 app.MapReports();
+app.MapAudit();
 
 app.Run();
 

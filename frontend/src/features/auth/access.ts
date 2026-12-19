@@ -9,6 +9,7 @@ export const modulePaths: { permission: PermissionKey; path: string; label: stri
   { permission: 'users', path: '/admin/users', label: 'Users' },
   { permission: 'system_config', path: '/admin/system-config', label: 'System Config' },
   { permission: 'roles', path: '/admin/roles', label: 'Roles' },
+  { permission: 'audit', path: '/admin/audit', label: 'Audit log' },
 ]
 
 /** Where a user with no module at all is sent (inside the admin layout, so Sign out still works). */

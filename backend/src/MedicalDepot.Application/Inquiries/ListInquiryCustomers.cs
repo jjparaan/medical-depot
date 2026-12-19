@@ -1,11 +1,12 @@
 using MedicalDepot.Application.Abstractions;
 using MedicalDepot.Application.Common;
+using MedicalDepot.Application.Reports;
 using MedicalDepot.Domain.Inquiries;
 using Microsoft.EntityFrameworkCore;
 
 namespace MedicalDepot.Application.Inquiries;
 
-public record InquiryCustomerQuery(InquiryStatus? Status, string? Search, int Page, int PageSize);
+public record InquiryCustomerQuery(InquiryStatus? Status, string? Search, int Page, int PageSize, bool FollowUpDue = false);
 
 /// <summary>
 /// One customer (inquiries that share a phone number or an email). The counts cover the whole history of the customer;
@@ -19,9 +20,9 @@ public record InquiryCustomerDto(
 /// <summary>
 /// The inbox grouped by customer, one page of customers at a time, most recently active first. Customers are the connected
 /// components of "same phone or same email" over every inquiry; a customer is listed when at least one of their inquiries
-/// matches the filter. Grouping reads a light projection of all inquiries (no items) and loads the items only for the page.
+/// matches the filter (with <c>FollowUpDue</c>, the due inquiries are the matching set). Grouping reads a light projection of all inquiries (no items) and loads the items only for the page.
 /// </summary>
-public sealed class ListInquiryCustomers(IAppDbContext db, ITextSearch search)
+public sealed class ListInquiryCustomers(IAppDbContext db, ITextSearch search, TimeProvider clock)
 {
     private sealed record Row(Guid Id, string CustomerName, string Phone, string? Email, InquiryStatus Status, DateTimeOffset CreatedAt);
 
@@ -35,6 +36,7 @@ public sealed class ListInquiryCustomers(IAppDbContext db, ITextSearch search)
 
         var matching = db.Inquiries.AsNoTracking().AsQueryable();
         if (request.Status is { } s) matching = matching.Where(i => i.Status == s);
+        if (request.FollowUpDue) matching = matching.DueOn(PhilippineTime.DateOf(clock.GetUtcNow()));
         if (!string.IsNullOrWhiteSpace(request.Search))
             matching = search.WhereAnyContains(matching, request.Search.Trim(), i => i.CustomerName, i => i.Phone, i => i.Email);
         var matchingIds = (await matching.Select(i => i.Id).ToListAsync()).ToHashSet();
@@ -51,6 +53,7 @@ public sealed class ListInquiryCustomers(IAppDbContext db, ITextSearch search)
         var loaded = (await db.Inquiries.AsNoTracking().WithItemsAndSale()
                 .Where(i => pageIds.Contains(i.Id)).ToListAsync())
             .ToDictionary(i => i.Id);
+        var notes = await InquiryQueries.NotesFor(db, loaded.Keys.ToList());
 
         var items = pageGroups.Select(g =>
         {
@@ -68,7 +71,7 @@ public sealed class ListInquiryCustomers(IAppDbContext db, ITextSearch search)
                 ContactedCount: ordered.Count(r => r.Status == InquiryStatus.Contacted),
                 ClosedCount: ordered.Count(r => r.Status == InquiryStatus.Closed),
                 LatestAt: g.Latest,
-                Inquiries: ordered.Where(r => loaded.ContainsKey(r.Id)).Select(r => InquiryDto.From(loaded[r.Id])).ToList());
+                Inquiries: ordered.Where(r => loaded.ContainsKey(r.Id)).Select(r => InquiryDto.From(loaded[r.Id], notes[r.Id])).ToList());
         }).ToList();
 
         return new PagedResult<InquiryCustomerDto>(items, groups.Count, page, pageSize);

@@ -23,6 +23,9 @@ describe('canOpenAdminPath', () => {
     ['/admin/roles', ['system_config'], false],
     ['/admin/roles/anything', ['roles'], true],
     ['/admin/roles', ['roles'], true],
+    ['/admin/audit', ['audit'], true],
+    ['/admin/audit', ['roles', 'users'], false],
+    ['/admin/audit/anything', ['audit'], true],
     ['/adminfoo', ['roles'], false],
     ['/admin/login', ['roles'], false],
     ['/products/abc', ['products'], false],
@@ -34,6 +37,10 @@ describe('canOpenAdminPath', () => {
     expect(canOpenAdminPath('/admin/system-config', defaultPermissions.Owner)).toBe(false)
     expect(canOpenAdminPath('/admin/roles', defaultPermissions.Owner)).toBe(false)
     expect(canOpenAdminPath('/admin/users', defaultPermissions.Owner)).toBe(true)
+    expect(canOpenAdminPath('/admin/audit', defaultPermissions.Owner)).toBe(true)
+    expect(canOpenAdminPath('/admin/audit', defaultPermissions.SuperAdmin)).toBe(true)
+    expect(canOpenAdminPath('/admin/audit', defaultPermissions.Staff)).toBe(false)
+    expect(canOpenAdminPath('/admin/audit', defaultPermissions.Investor)).toBe(false)
     expect(canOpenAdminPath('/admin/system-config', defaultPermissions.SuperAdmin)).toBe(true)
     expect(canOpenAdminPath('/admin/roles', defaultPermissions.SuperAdmin)).toBe(true)
   })
@@ -51,6 +58,8 @@ describe('defaultAdminPath', () => {
     [['dashboard', 'reports'], '/admin/dashboard'],
     [['system_config'], '/admin/system-config'],
     [['roles'], '/admin/roles'],
+    [['audit'], '/admin/audit'],
+    [['audit', 'roles'], '/admin/roles'], // menu order puts Audit log last
     [['roles', 'system_config', 'users'], '/admin/users'], // menu order, not the order they are listed in
     [[], '/admin/no-access'],
   ] as const)('%j lands on %s', (permissions, expected) => {

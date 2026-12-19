@@ -67,8 +67,8 @@ const sidebar = () => document.getElementById('admin-sidebar')!
 
 describe('admin sidebar on a wide screen', () => {
   it.each([
-    ['SuperAdmin', ['Dashboard', 'Products', 'Inquiries', 'Reports', 'Users', 'System Config', 'Roles', 'View shop']],
-    ['Owner', ['Dashboard', 'Products', 'Inquiries', 'Reports', 'Users', 'View shop']],
+    ['SuperAdmin', ['Dashboard', 'Products', 'Inquiries', 'Reports', 'Users', 'System Config', 'Roles', 'Audit log', 'View shop']],
+    ['Owner', ['Dashboard', 'Products', 'Inquiries', 'Reports', 'Users', 'Audit log', 'View shop']],
     ['Staff', ['Products', 'Inquiries', 'View shop']],
     ['Investor', ['Dashboard', 'Reports', 'View shop']],
   ] as const)('shows exactly the links a %s may use, in order, and a Sign out button', async (role, expected) => {

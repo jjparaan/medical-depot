@@ -7,6 +7,7 @@ import { AdminHome } from './pages/AdminHome'
 import { DashboardPage } from '@/features/dashboard'
 import { InquiriesPage } from '@/features/inquiries'
 import { ProductFormPage, ProductsPage } from '@/features/products'
+import { AuditLogPage } from '@/features/audit'
 import { ReportsPage } from '@/features/reports'
 import { RolesPage } from '@/features/roles'
 import { SystemConfigPage } from '@/features/settings'
@@ -51,6 +52,9 @@ export function App() {
           </Route>
           <Route element={<ProtectedRoute permission="roles" />}>
             <Route path="roles" element={<RolesPage />} />
+          </Route>
+          <Route element={<ProtectedRoute permission="audit" />}>
+            <Route path="audit" element={<AuditLogPage />} />
           </Route>
         </Route>
       </Route>

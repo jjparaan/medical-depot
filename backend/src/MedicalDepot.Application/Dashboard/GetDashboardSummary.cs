@@ -1,5 +1,7 @@
 using MedicalDepot.Application.Abstractions;
 using MedicalDepot.Application.Common;
+using MedicalDepot.Application.Inquiries;
+using MedicalDepot.Application.Reports;
 using MedicalDepot.Domain.Inquiries;
 using MedicalDepot.Domain.Settings;
 using Microsoft.EntityFrameworkCore;
@@ -17,10 +19,11 @@ public record DashboardSummary(
     int LowStockCount,
     int OutOfStockCount,
     int OpenInquiries,
+    int FollowUpsDue,
     IReadOnlyList<LowStockItem> LowStock);
 
 /// <summary>Stock and inquiry figures for the dashboard, plus the products furthest below their reorder level.</summary>
-public sealed class GetDashboardSummary(IAppDbContext db, ISystemSettings settings)
+public sealed class GetDashboardSummary(IAppDbContext db, ISystemSettings settings, TimeProvider clock)
 {
     // Aggregation happens in memory after one projected query. That is plenty for a shop-sized catalogue;
     // revisit with SQL aggregation or a materialised view if the catalogue grows into the tens of thousands.
@@ -34,6 +37,7 @@ public sealed class GetDashboardSummary(IAppDbContext db, ISystemSettings settin
             })
             .ToListAsync();
         var openInquiries = await db.Inquiries.CountAsync(i => i.Status != InquiryStatus.Closed);
+        var followUpsDue = await db.Inquiries.DueOn(PhilippineTime.DateOf(clock.GetUtcNow())).CountAsync();
 
         var low = rows.Where(r => r.Stock <= r.ReorderLevel).ToList();
         return new DashboardSummary(
@@ -45,6 +49,7 @@ public sealed class GetDashboardSummary(IAppDbContext db, ISystemSettings settin
             LowStockCount: low.Count,
             OutOfStockCount: rows.Count(r => r.Stock <= 0),
             OpenInquiries: openInquiries,
+            FollowUpsDue: followUpsDue,
             LowStock: low
                 .OrderBy(r => r.Stock - r.ReorderLevel).ThenBy(r => r.Name)
                 .Take(settings.GetInt(SettingNames.DashboardLowStockListSize))

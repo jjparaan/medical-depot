@@ -7,6 +7,13 @@ export interface InquiryLine {
   quantity: number
   isPrescriptionOnly: boolean
 }
+export interface InquiryNote {
+  id: string
+  text: string
+  /** ISO timestamp. */
+  createdAt: string
+  authorName: string
+}
 export interface Inquiry {
   id: string
   customerName: string
@@ -18,6 +25,10 @@ export interface Inquiry {
   items: InquiryLine[]
   /** The sale made from this inquiry, or null when it has none (a voided sale is not returned). */
   sale: Sale | null
+  /** The day to call this customer back (yyyy-MM-dd, Philippine calendar day), or null. Always null once Closed. */
+  followUpOn: string | null
+  /** Append-only remarks, newest first. */
+  notes: InquiryNote[]
 }
 
 /** One customer as the staff inbox sees them: inquiries grouped server-side by matching phone number or email. */

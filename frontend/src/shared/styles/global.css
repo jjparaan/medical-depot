@@ -29,7 +29,9 @@ p { margin: 0; }
 ul { margin: 0; padding: 0; list-style: none; }
 
 /* ---- layout ---- */
-.container { width: 100%; max-width: 1100px; margin: 0 auto; padding: 0 1rem; }
+/* The shop and the admin area both use the full width of the window; only the side padding grows on a wide one. */
+.container { width: 100%; padding: 0 1rem; }
+@media (min-width: 900px) { .container { padding: 0 1.5rem; } }
 .page { padding-top: 1rem; padding-bottom: 2rem; min-height: 70vh; }
 .site-header { background: var(--color-primary); color: #fff; }
 .site-header__inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.25rem 1rem; padding-top: 0.5rem; padding-bottom: 0.5rem; }
@@ -51,6 +53,9 @@ ul { margin: 0; padding: 0; list-style: none; }
 .grid { display: grid; gap: 0.75rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (min-width: 640px) { .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (min-width: 960px) { .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+/* The shop's product grid keeps adding columns as the window widens, so a card stays about the same size. */
+@media (min-width: 1400px) { .grid { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+@media (min-width: 1800px) { .grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
 .grid--stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (min-width: 640px) { .grid--stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (min-width: 960px) { .grid--stats { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
@@ -157,12 +162,59 @@ input[type='checkbox']:disabled { opacity: 0.55; cursor: not-allowed; }
 .inquiry-row { display: flex; flex-direction: column; gap: 0.25rem; padding: 0.5rem 0; border-top: 1px solid var(--color-border); }
 .inquiry-row__items { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; }
 .inquiry-row__message { margin: 0; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+/* Follow-up + notes sit in one tinted box; the status buttons get their own bar under it. */
+.inquiry-row__track { display: flex; flex-direction: column; gap: 0.5rem; margin: 0.25rem 0; padding: 0.5rem 0.75rem; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-bg); }
+.inquiry-row__actions { margin-top: 0.25rem; padding-top: 0.5rem; border-top: 1px dashed var(--color-border); }
+.followup, .inquiry-notes { display: flex; flex-direction: column; gap: 0.5rem; }
+.followup__form { display: flex; flex-direction: column; gap: 0.5rem; max-width: 22rem; }
+.inquiry-notes__panel { display: flex; flex-direction: column; gap: 0.5rem; }
+/* The history is a short scrolling box (about four notes) so a long thread never stretches the page. */
+.inquiry-notes__list { margin: 0; padding: 0; list-style: none; max-height: 9rem; overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-surface); }
+.inquiry-notes__list li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 0.75rem; padding: 0.35rem 0.6rem; font-size: 0.9rem; }
+.inquiry-notes__list li + li { border-top: 1px solid var(--color-border); }
+.inquiry-notes__text { flex: 1 1 12rem; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.inquiry-notes__meta { flex: none; color: var(--color-muted); font-size: 0.75rem; }
+/* Text box and Add note side by side; the label is read by screen readers only. */
+.inquiry-notes__form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.5rem; }
+.inquiry-notes__field { flex: 1 1 14rem; }
+.field .inquiry-notes__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.field.inquiry-notes__field textarea { min-height: 44px; resize: vertical; }
+.inquiry-notes__error { flex: 1 1 100%; }
 .customer-card .inquiry-row:first-child { border-top: 0; }
+
+/* ---- themed date picker (the browser's own calendar popup cannot be styled) ---- */
+.datepicker { display: flex; flex-direction: column; gap: 0.5rem; }
+.datepicker__button { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; width: 100%; min-height: 44px; padding: 0.5rem 0.75rem; border: 1px solid var(--color-border); border-radius: 8px; background: #fff; color: var(--color-text); font: inherit; text-align: left; cursor: pointer; }
+.datepicker__button:hover, .datepicker__button[aria-expanded='true'] { border-color: var(--color-primary); }
+.datepicker__icon { flex: none; color: var(--color-primary); }
+.datepicker__popup { padding: 0.75rem; border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-surface); box-shadow: 0 6px 18px rgba(20, 32, 43, 0.1); }
+.datepicker__head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.25rem; }
+.datepicker__title { font-weight: 700; }
+.datepicker__nav { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: 0; border-radius: 999px; background: transparent; color: var(--color-primary-dark); font: inherit; font-size: 1.5rem; line-height: 1; cursor: pointer; }
+.datepicker__nav:hover:not(:disabled) { background: #e6f2f0; }
+.datepicker__nav:disabled { color: var(--color-muted); opacity: 0.4; cursor: not-allowed; }
+.datepicker__grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.datepicker__weekday { padding: 0.25rem 0; text-align: center; color: var(--color-muted); font-size: 0.75rem; font-weight: 600; }
+.datepicker__day { min-height: 40px; border: 1px solid transparent; border-radius: 999px; background: transparent; color: var(--color-text); font: inherit; cursor: pointer; }
+.datepicker__day:hover:not(:disabled) { background: #e6f2f0; }
+.datepicker__day--today { border-color: var(--color-primary); font-weight: 700; }
+.datepicker__day[aria-pressed='true'] { background: var(--color-primary); border-color: var(--color-primary); color: #fff; font-weight: 700; }
+.datepicker__day[aria-pressed='true']:hover:not(:disabled) { background: var(--color-primary-dark); }
+.datepicker__day:disabled { color: var(--color-muted); opacity: 0.35; cursor: not-allowed; }
+.datepicker__button:focus-visible, .datepicker__nav:focus-visible, .datepicker__day:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
 
 /* ---- toolbars and two-column lists ---- */
 .filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.75rem 1rem; }
 .filters .field { min-width: 0; }
 .filters__select { flex: 0 1 16rem; }
+.filters__search { flex: 1 1 14rem; }
+/* A day filter is compact, with a small clear button beside it; its calendar floats under it at the width a month needs. */
+.filters__date { flex: 0 1 13rem; }
+.filters__date-control { display: flex; align-items: flex-start; gap: 0.5rem; }
+.filters__date-control .datepicker { position: relative; flex: 1 1 0; min-width: 0; }
+.filters__date .datepicker__popup { position: absolute; top: calc(100% + 0.25rem); left: 0; z-index: 30; box-sizing: border-box; width: 21rem; max-width: calc(100vw - 2rem); }
+.filters__date--end .datepicker__popup { left: auto; right: 0; }
+.filters__clear { flex: none; width: 44px; padding: 0; }
 .filters .field--check { padding-bottom: 0; }
 /* One column on phones, two from tablet width up. */
 .list-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
@@ -293,7 +345,8 @@ input[type='checkbox']:disabled { opacity: 0.55; cursor: not-allowed; }
 .admin-shell { --admin-topbar-height: 56px; --admin-sidebar-width: 232px; }
 .admin-topbar { position: sticky; top: 0; z-index: 40; display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; height: var(--admin-topbar-height); padding: 0 1rem; background: #0b3b38; color: #fff; }
 .admin-topbar .brand { min-width: 0; }
-.admin-menu-button { flex: none; min-width: 44px; min-height: 44px; padding: 0.5rem 1rem; border: 1px solid rgba(255, 255, 255, 0.55); border-radius: 8px; background: rgba(255, 255, 255, 0.12); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+.admin-menu-button, .admin-sidebar__close { display: inline-flex; align-items: center; justify-content: center; width: 44px; padding: 0; }
+.admin-menu-button { flex: none; min-width: 44px; min-height: 44px; padding: 0; border: 1px solid rgba(255, 255, 255, 0.55); border-radius: 8px; background: rgba(255, 255, 255, 0.12); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
 .admin-menu-button:hover { background: rgba(255, 255, 255, 0.22); }
 .admin-menu-button:focus-visible, .admin-topbar .brand:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 
@@ -305,7 +358,7 @@ input[type='checkbox']:disabled { opacity: 0.55; cursor: not-allowed; }
 .admin-sidebar[hidden] { display: none; } /* the display above would otherwise win over the browser's [hidden] rule */
 .admin-sidebar__head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.5rem 0.75rem 0.5rem 1rem; border-bottom: 1px solid var(--color-border); }
 .admin-sidebar__title { font-weight: 700; }
-.admin-sidebar__close { min-height: 44px; padding: 0.5rem 0.75rem; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-surface); color: var(--color-text); font: inherit; font-weight: 600; cursor: pointer; }
+.admin-sidebar__close { min-height: 44px; padding: 0; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-surface); color: var(--color-text); font: inherit; font-weight: 600; cursor: pointer; }
 .admin-sidebar__close:hover { background: #eef2f4; }
 .admin-nav { display: flex; flex: 1; flex-direction: column; gap: 0.25rem; padding: 0.75rem; }
 .admin-nav__list { display: flex; flex-direction: column; gap: 0.25rem; }
@@ -329,7 +382,7 @@ input[type='checkbox']:disabled { opacity: 0.55; cursor: not-allowed; }
 @keyframes admin-drawer-in { from { transform: translateX(-100%); } to { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .admin-sidebar { animation: none; } }
 
-/* 900px and up: a fixed-width sidebar beside the content, sticky beneath the top bar; the page keeps its 1100px max width. */
+/* 900px and up: a fixed-width sidebar beside the content, sticky beneath the top bar; the content fills the rest of the width. */
 @media (min-width: 900px) {
   .admin-body { display: flex; align-items: flex-start; }
   .admin-sidebar { position: sticky; top: var(--admin-topbar-height); flex: none; width: var(--admin-sidebar-width); height: calc(100vh - var(--admin-topbar-height)); height: calc(100dvh - var(--admin-topbar-height)); overflow-y: auto; }
@@ -375,3 +428,67 @@ input[type='checkbox']:disabled { opacity: 0.55; cursor: not-allowed; }
 .sale-line { border: 1px solid var(--color-border); border-radius: 8px; padding: 0.5rem 0.75rem 0.75rem; margin: 0; min-width: 0; }
 .sale-line legend { font-weight: 600; padding: 0 0.25rem; }
 .sale-line__total { margin: 0.5rem 0 0; text-align: right; }
+
+/* ---- audit log: filter bar, entry rows and the before/after table ---- */
+/* The filter bar uses the shared .filters sizes (day 13rem, dropdowns 16rem, search grows from 14rem), so it matches the other
+   modules; the open calendar floats under its day field, so a day field can stay small. On a phone every field is full width. */
+.audit-filters { align-items: flex-start; }
+@media (max-width: 719px) {
+  .audit-filters .field { flex: 1 1 100%; }
+  .filters__date--end .datepicker__popup { left: 0; right: auto; }
+}
+.audit-filters + * { margin-top: 1.25rem; }
+.audit-grid { width: 100%; border-collapse: separate; border-spacing: 0; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius); overflow: hidden; }
+.audit-grid thead th { padding: 0.625rem 0.75rem; text-align: left; font-size: 0.875rem; color: var(--color-muted); background: #eef2f4; border-bottom: 1px solid var(--color-border); }
+.audit-grid td { padding: 0.5rem 0.75rem; vertical-align: middle; border-bottom: 1px solid var(--color-border); overflow-wrap: anywhere; }
+.audit-entry:last-child td { border-bottom: 0; }
+.audit-entry__row:hover td { background: #f9fbfb; }
+.audit-entry[data-open] > .audit-entry__row td { background: #f3f8f8; }
+/* Narrow content: small side columns (the time wraps onto two lines) so the summary keeps the room; wide content: roomier ones. */
+.audit-entry__when { width: 7.5rem; color: var(--color-muted); font-size: 0.875rem; }
+.audit-entry__area { width: 6.5rem; }
+.audit-entry__person { width: 8rem; color: var(--color-muted); font-size: 0.9375rem; }
+.audit-entry__toggle { width: 4.5rem; text-align: right; }
+@media (min-width: 1200px) {
+  .audit-entry__when { width: 11rem; white-space: nowrap; }
+  .audit-entry__area { width: 8rem; }
+  .audit-entry__person { width: 12rem; }
+}
+.audit-toggle { width: 44px; padding: 0; }
+.audit-toggle[aria-expanded='true'] { background: #e3f0ef; border-color: var(--color-primary); color: var(--color-primary-dark); }
+/* The opened details sit in a tinted row spanning the table. */
+.audit-entry__details td { padding: 0.75rem 1rem 1rem; background: var(--color-bg); }
+.audit-facts { margin: 0 0 0.75rem; display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; }
+.audit-facts:last-child { margin-bottom: 0; }
+.audit-facts dt { color: var(--color-muted); font-size: 0.875rem; font-weight: 600; }
+.audit-facts dd { margin: 0; overflow-wrap: anywhere; }
+.audit-table { width: 100%; table-layout: fixed; border-collapse: collapse; background: var(--color-surface); border: 1px solid var(--color-border); }
+.audit-table th, .audit-table td { padding: 0.375rem 0.5rem; text-align: left; vertical-align: top; border-bottom: 1px solid var(--color-border); overflow-wrap: anywhere; }
+.audit-table thead th { font-size: 0.875rem; color: var(--color-muted); background: #eef2f4; }
+.audit-table tbody th { font-weight: 600; }
+/* Phones: each entry is a card: time and area on top, the summary, then who and the Details toggle. */
+@media (max-width: 719px) {
+  .audit-grid, .audit-grid tbody { display: block; }
+  .audit-grid { border: 0; border-radius: 0; background: transparent; overflow: visible; }
+  .audit-grid thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .audit-entry { margin-bottom: 0.75rem; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius); overflow: hidden; }
+  .audit-entry__row { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'when area' 'summary summary' 'person toggle'; align-items: center; gap: 0.25rem 0.75rem; padding: 0.75rem 1rem; }
+  .audit-grid .audit-entry__row td { display: block; width: auto; padding: 0; border: 0; background: none; }
+  .audit-grid .audit-entry[data-open] > .audit-entry__row td { background: none; }
+  .audit-entry[data-open] > .audit-entry__row { background: #f3f8f8; }
+  .audit-entry__when { grid-area: when; }
+  .audit-entry__area { grid-area: area; }
+  .audit-entry__summary { grid-area: summary; }
+  .audit-entry__person { grid-area: person; }
+  .audit-entry__toggle { grid-area: toggle; }
+  .audit-entry__details, .audit-grid .audit-entry__details td { display: block; }
+  .audit-grid .audit-entry__details td { padding: 0.5rem 0.75rem 0.75rem; border-top: 1px solid var(--color-border); border-bottom: 0; }
+}
+/* Phones: each change becomes a small card with a label above each value (same pattern as the other tables). */
+@media (max-width: 719px) {
+  .audit-table, .audit-table tbody, .audit-table tr, .audit-table th, .audit-table td { display: block; width: 100%; }
+  .audit-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .audit-table tbody tr { margin-bottom: 0.5rem; border: 1px solid var(--color-border); border-radius: 8px; overflow: hidden; }
+  .audit-table th, .audit-table td { border-bottom: 0; }
+  .audit-table td[data-label]::before { content: attr(data-label); display: block; font-size: 0.875rem; font-weight: 600; color: var(--color-muted); }
+}

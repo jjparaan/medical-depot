@@ -1,5 +1,6 @@
 using System.Net;
 using MedicalDepot.Application.Dashboard;
+using MedicalDepot.Application.Reports;
 using MedicalDepot.Domain.Auth;
 using MedicalDepot.Domain.Catalog;
 using MedicalDepot.Domain.Inquiries;
@@ -35,10 +36,11 @@ public class DashboardSummaryTests(ApiFactory factory) : IClassFixture<ApiFactor
             db.Products.AddRange(a, b, c);
             db.StockMovements.AddRange(Stock(a, 12), Stock(a, -2), Stock(b, 5));
 
+            var today = PhilippineTime.DateOf(now);
             db.Inquiries.AddRange(
-                new Inquiry { CustomerName = "n1", Phone = "1", Status = InquiryStatus.New, CreatedAt = now },
-                new Inquiry { CustomerName = "n2", Phone = "2", Status = InquiryStatus.Contacted, CreatedAt = now },
-                new Inquiry { CustomerName = "n3", Phone = "3", Status = InquiryStatus.Closed, CreatedAt = now });
+                new Inquiry { CustomerName = "n1", Phone = "1", Status = InquiryStatus.New, CreatedAt = now, FollowUpOn = today.AddDays(-1) },
+                new Inquiry { CustomerName = "n2", Phone = "2", Status = InquiryStatus.Contacted, CreatedAt = now, FollowUpOn = today.AddDays(1) },
+                new Inquiry { CustomerName = "n3", Phone = "3", Status = InquiryStatus.Closed, CreatedAt = now, FollowUpOn = today.AddDays(-1) });
             await db.SaveChangesAsync();
         });
         var owner = await factory.ClientAsync(Roles.Owner);
@@ -55,6 +57,7 @@ public class DashboardSummaryTests(ApiFactory factory) : IClassFixture<ApiFactor
         Assert.Equal(2, summary.LowStockCount);
         Assert.Equal(1, summary.OutOfStockCount);
         Assert.Equal(2, summary.OpenInquiries);
+        Assert.Equal(1, summary.FollowUpsDue); // n1 is overdue; n2 is tomorrow; n3 is closed
         Assert.Equal(new[] { "C", "B" }, summary.LowStock.Select(l => l.Sku)); // C: 0-2 = -2, B: 5-5 = 0
         Assert.Equal(0, summary.LowStock[0].StockOnHand);
         Assert.Equal(2, summary.LowStock[0].ReorderLevel);
@@ -85,6 +88,7 @@ public class DashboardEmptyTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal(0, summary.UnitsOnHand);
         Assert.Equal(0m, summary.InventoryCostValue);
         Assert.Equal(0, summary.OpenInquiries);
+        Assert.Equal(0, summary.FollowUpsDue);
         Assert.Empty(summary.LowStock);
     }
 }

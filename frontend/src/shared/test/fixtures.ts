@@ -1,3 +1,5 @@
+import type { AuditEntry, AuditFilters } from '@/features/audit'
+import type { Inquiry, InquiryNote } from '@/features/inquiries'
 import type { AdminProduct, Category } from '@/features/products'
 import type { RolesMatrix } from '@/features/roles'
 import type { SystemSetting } from '@/features/settings'
@@ -92,10 +94,11 @@ export function rolesMatrix(): RolesMatrix {
       { key: 'users', label: 'Users', description: 'Staff and investor accounts.', superAdminOnly: false, ownerOrAbove: true },
       { key: 'system_config', label: 'System Config', description: 'System settings that tune the shop.', superAdminOnly: true, ownerOrAbove: false },
       { key: 'roles', label: 'Roles', description: 'Which modules each role can open.', superAdminOnly: true, ownerOrAbove: false },
+      { key: 'audit', label: 'Audit log', description: 'Who did what, and when.', superAdminOnly: false, ownerOrAbove: false },
     ],
     roles: [
-      { name: 'SuperAdmin', locked: true, builtIn: true, permissions: ['dashboard', 'products', 'inquiries', 'reports', 'users', 'system_config', 'roles'], userCount: 1 },
-      { name: 'Owner', locked: false, builtIn: true, permissions: ['dashboard', 'products', 'inquiries', 'reports', 'users'], userCount: 1 },
+      { name: 'SuperAdmin', locked: true, builtIn: true, permissions: ['dashboard', 'products', 'inquiries', 'reports', 'users', 'system_config', 'roles', 'audit'], userCount: 1 },
+      { name: 'Owner', locked: false, builtIn: true, permissions: ['dashboard', 'products', 'inquiries', 'reports', 'users', 'audit'], userCount: 1 },
       { name: 'Staff', locked: false, builtIn: true, permissions: ['products', 'inquiries'], userCount: 3 },
       { name: 'Investor', locked: false, builtIn: true, permissions: ['dashboard', 'reports'], userCount: 1 },
     ],
@@ -130,6 +133,61 @@ export function saleDraft(overrides: Partial<SaleDraft> = {}): SaleDraft {
       { inquiryItemId: 'ii1', productId: 'p1', productName: 'Digital BP Monitor', quantity: 1, unitPrice: 1200, onHand: 5 },
       { inquiryItemId: 'ii2', productId: 'p2', productName: 'Amoxicillin 500mg', quantity: 2, unitPrice: 12.5, onHand: 1 },
     ],
+    ...overrides,
+  }
+}
+
+export function inquiryNote(overrides: Partial<InquiryNote> = {}): InquiryNote {
+  return { id: 'n1', text: 'Called, will decide on Friday.', createdAt: '2026-03-02T09:00:00Z', authorName: 'Test Staff', ...overrides }
+}
+
+/** An inquiry as the staff API returns it: open, no sale, no follow-up and no notes unless given. */
+export function inquiry(overrides: Partial<Inquiry> = {}): Inquiry {
+  return {
+    id: 'i1',
+    customerName: 'Maria Santos',
+    phone: '0917 123 4567',
+    email: 'maria@example.com',
+    message: 'Is it available today?',
+    status: 'New',
+    createdAt: '2026-03-01T10:00:00Z',
+    items: [{ productId: 'p1', productName: 'Digital BP Monitor', quantity: 1, isPrescriptionOnly: false }],
+    sale: null,
+    followUpOn: null,
+    notes: [],
+    ...overrides,
+  }
+}
+
+/** An audit entry as the API returns it: a product edit by the Owner, no details beyond one change unless given. */
+export function auditEntry(overrides: Partial<AuditEntry> = {}): AuditEntry {
+  return {
+    id: 'e1',
+    at: '2026-12-18T02:30:00Z',
+    actorId: 'u1',
+    actorName: 'Test Owner',
+    area: 'Products',
+    action: 'product.updated',
+    summary: 'Edited product Paracetamol 500mg Tablet',
+    targetType: 'Product',
+    targetId: '00000000-0000-4000-8000-0000000000a1',
+    targetLabel: 'Paracetamol 500mg Tablet',
+    changes: [],
+    username: null,
+    ipAddress: null,
+    ...overrides,
+  }
+}
+
+/** What the audit filters offer: two people and the eight areas, in the server's order. */
+export function auditFilters(overrides: Partial<AuditFilters> = {}): AuditFilters {
+  return {
+    actors: [
+      { id: 'u1', name: 'Test Owner', roles: ['Owner'] },
+      { id: 'u2', name: 'Sam Santos', roles: ['Staff'] },
+    ],
+    roles: ['Owner', 'Staff'],
+    areas: ['Sales', 'Stock', 'Products', 'Users', 'Roles', 'Settings', 'Inquiries', 'SignIn'],
     ...overrides,
   }
 }

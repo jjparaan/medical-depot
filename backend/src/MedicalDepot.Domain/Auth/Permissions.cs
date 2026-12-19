@@ -24,6 +24,7 @@ public static class Permissions
     public const string Users = "users";
     public const string SystemConfig = "system_config";
     public const string Roles = "roles";
+    public const string Audit = "audit";
 
     public static readonly IReadOnlyList<PermissionDefinition> All =
     [
@@ -35,6 +36,7 @@ public static class Permissions
         new(Users, "Users", "Staff and investor accounts.", OwnerOrAbove: true),
         new(SystemConfig, "System Config", "System settings that tune the shop.", SuperAdminOnly: true),
         new(Roles, "Roles", "Which modules each role can open.", SuperAdminOnly: true),
+        new(Audit, "Audit log", "Who did what, and when."),
     ];
 
     public static bool IsKnown(string key) => All.Any(p => p.Key == key);

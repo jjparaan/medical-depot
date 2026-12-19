@@ -5,12 +5,19 @@ import { useAuth } from '@/features/auth'
 import { SalesSummarySection } from '@/features/sales'
 import { formatMoney } from '@/shared/lib/format'
 
-function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
+function Stat({ label, value, hint, link }: { label: string; value: string; hint?: string; link?: { to: string; text: string } }) {
   return (
     <section aria-label={label} className="card">
       <div className="muted">{label}</div>
       <div className="stat-value">{value}</div>
       {hint && <div className="muted">{hint}</div>}
+      {link && (
+        <div className="muted">
+          <Link to={link.to} className="tap-link">
+            {link.text}
+          </Link>
+        </div>
+      )}
     </section>
   )
 }
@@ -31,6 +38,8 @@ export function DashboardPage() {
   const data = summary.data
   // Product links need the products module (an investor sees the dashboard but not the product pages).
   const canOpenProducts = can('products')
+  // The follow-ups card links to the filtered inquiries list for someone who can open it, and only when something is due.
+  const followUpLink = can('inquiries') && data.followUpsDue > 0 ? { to: '/admin/inquiries?followUp=due', text: 'View' } : undefined
 
   return (
     <div className="stack">
@@ -44,6 +53,7 @@ export function DashboardPage() {
         <Stat label="Low stock" value={String(data.lowStockCount)} />
         <Stat label="Out of stock" value={String(data.outOfStockCount)} />
         <Stat label="Open inquiries" value={String(data.openInquiries)} />
+        <Stat label="Follow-ups due" value={String(data.followUpsDue)} link={followUpLink} />
       </div>
 
       <SalesSummarySection />

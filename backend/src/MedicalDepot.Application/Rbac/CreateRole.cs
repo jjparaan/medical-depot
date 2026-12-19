@@ -1,5 +1,7 @@
 using MedicalDepot.Application.Abstractions;
+using MedicalDepot.Application.Audit;
 using MedicalDepot.Application.Common;
+using MedicalDepot.Domain.Audit;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -12,7 +14,7 @@ public record CreateRoleRequest(string? Name);
 /// the name (left behind when a matrix save raced a delete) are removed in the same transaction, so a new role never
 /// starts with modules nobody gave it.
 /// </summary>
-public sealed class CreateRole(IAppDbContext db, IIdentityService identity, IPermissionStore permissions, ILogger<CreateRole> logger)
+public sealed class CreateRole(IAppDbContext db, IIdentityService identity, IPermissionStore permissions, IAuditLog audit, ILogger<CreateRole> logger)
 {
     public async Task<Result<RolesResponse>> ExecuteAsync(CreateRoleRequest request)
     {
@@ -43,6 +45,10 @@ public sealed class CreateRole(IAppDbContext db, IIdentityService identity, IPer
         {
             return Result<RolesResponse>.Conflict(RoleMessages.Conflict);
         }
+
+        // The role exists in the identity store now (and the transaction above is closed); the entry is a separate save.
+        await audit.TryRecordAndSaveAsync(logger, new AuditRecord(
+            AuditAreas.Roles, "role.created", $"Created role {name}", "Role", name, name));
 
         await permissions.RefreshAfterWriteAsync(db, logger);
         return await GetRoleMatrix.LoadAsync(db, identity);

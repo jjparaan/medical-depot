@@ -7,7 +7,7 @@ export interface MockRequest {
   headers: Headers
 }
 
-type Handler = (request: MockRequest) => unknown
+type Handler = (request: MockRequest) => unknown | Promise<unknown>
 
 export function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -40,7 +40,7 @@ export function mockApi(routes: Record<string, Handler>) {
     }
     calls.push(request)
 
-    const result = handler(request)
+    const result = await handler(request)
     return result instanceof Response ? result : jsonResponse(200, result)
   })
 

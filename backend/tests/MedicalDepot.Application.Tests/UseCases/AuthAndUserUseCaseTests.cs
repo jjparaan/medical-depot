@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging.Abstractions;
 using MedicalDepot.Application.Abstractions;
 using MedicalDepot.Application.Auth;
 using MedicalDepot.Application.Common;
@@ -11,7 +12,7 @@ public class LoginTests
     private readonly FakeIdentityService _identity = new();
     private readonly FakePermissionStore _permissions = new(new() { [Roles.Staff] = [Permissions.Products, Permissions.Inquiries] });
 
-    private Login NewLogin() => new(_identity, new FakeTokenService(), _permissions);
+    private Login NewLogin() => new(_identity, new FakeTokenService(), _permissions, TestAudit.Log(), NullLogger<Login>.Instance);
 
     [Fact]
     public async Task Blank_credentials_are_a_validation_error_and_never_reach_the_store()
@@ -100,7 +101,7 @@ public class UserUseCaseTests
     [InlineData(null)]
     public async Task Only_staff_and_investor_accounts_can_be_created(string? role)
     {
-        var result = await new CreateUser(_identity, _permissions).ExecuteAsync(new CreateUserRequest("new", "New User", "Passw0rd!", role!), Owner);
+        var result = await new CreateUser(_identity, _permissions, TestAudit.Log(), NullLogger<CreateUser>.Instance).ExecuteAsync(new CreateUserRequest("new", "New User", "Passw0rd!", role!), Owner);
 
         Assert.Equal(["That role is not available to you."],result.Errors.ToDictionary()["role"]);
         Assert.Empty(_identity.Users);
@@ -112,7 +113,7 @@ public class UserUseCaseTests
         _identity.NextCreateFailures.Add(new IdentityFailure("PasswordTooShort", "Too short."));
         _identity.NextCreateFailures.Add(new IdentityFailure("DuplicateUserName", "Taken."));
 
-        var result = await new CreateUser(_identity, _permissions).ExecuteAsync(new CreateUserRequest("new", "New", "x", Roles.Staff), Owner);
+        var result = await new CreateUser(_identity, _permissions, TestAudit.Log(), NullLogger<CreateUser>.Instance).ExecuteAsync(new CreateUserRequest("new", "New", "x", Roles.Staff), Owner);
 
         var errors = result.Errors.ToDictionary();
         Assert.Equal(["Too short."], errors["password"]);
@@ -122,7 +123,7 @@ public class UserUseCaseTests
     [Fact]
     public async Task A_created_user_is_returned_trimmed_with_its_one_role()
     {
-        var result = await new CreateUser(_identity, _permissions).ExecuteAsync(new CreateUserRequest("  ana ", " Ana Lopez ", "Passw0rd!", Roles.Investor), Owner);
+        var result = await new CreateUser(_identity, _permissions, TestAudit.Log(), NullLogger<CreateUser>.Instance).ExecuteAsync(new CreateUserRequest("  ana ", " Ana Lopez ", "Passw0rd!", Roles.Investor), Owner);
 
         Assert.Equal(("ana", "Ana Lopez"), (result.Value.Username, result.Value.FullName));
         Assert.Equal([Roles.Investor], result.Value.Roles);

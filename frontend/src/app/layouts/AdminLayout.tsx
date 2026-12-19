@@ -10,6 +10,20 @@ const DESKTOP_QUERY = '(min-width: 900px)'
 const SIDEBAR_ID = 'admin-sidebar'
 const focusable = 'a[href], button:not([disabled])'
 
+/** The three-bar icon of the Menu button (icon only: the button's aria-label names it). */
+const MenuIcon = () => (
+  <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
+    <path d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" fill="none" />
+  </svg>
+)
+
+/** The cross of the Close menu button (icon only: the button's aria-label names it). */
+const CloseIcon = () => (
+  <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
+    <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" fill="none" />
+  </svg>
+)
+
 /**
  * The admin area always navigates from a left sidebar, whatever the role. From 900px up it is a fixed column beside the
  * content; on narrower screens it is a drawer that a Menu button in the top bar slides in over a dimmed backdrop.
@@ -87,9 +101,11 @@ export function AdminLayout() {
             className="admin-menu-button"
             aria-expanded={open}
             aria-controls={SIDEBAR_ID}
+            aria-label="Menu"
+            title="Menu"
             onClick={() => setOpenedOn(open ? null : pathname)}
           >
-            Menu
+            <MenuIcon />
           </button>
         )}
       </header>
@@ -108,8 +124,8 @@ export function AdminLayout() {
           {!isDesktop && (
             <div className="admin-sidebar__head">
               <span className="admin-sidebar__title">Menu</span>
-              <button type="button" className="admin-sidebar__close" onClick={closeMenu}>
-                Close menu
+              <button type="button" className="admin-sidebar__close" aria-label="Close menu" title="Close menu" onClick={closeMenu}>
+                <CloseIcon />
               </button>
             </div>
           )}

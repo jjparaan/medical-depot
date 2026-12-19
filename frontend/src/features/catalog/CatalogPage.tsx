@@ -41,29 +41,32 @@ export function CatalogPage() {
     <div className="stack">
       <h1>Medicines &amp; medical equipment</h1>
 
-      <form role="search" className="row row--end" onSubmit={onSearch}>
-        <div className="field" style={{ flex: '1 1 14rem' }}>
-          <label htmlFor="catalog-search">Search products</label>
-          <input
-            id="catalog-search"
-            type="search"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Name, generic name or brand"
-          />
-        </div>
-        <button type="submit" className="btn btn-primary">
-          Search
-        </button>
-      </form>
+      {/* Search and Type share one row (Type drops below on a narrow screen), sized like the other modules' filters. */}
+      <div className="filters">
+        <form role="search" className="row row--end" style={{ flex: '1 1 22rem' }} onSubmit={onSearch}>
+          <div className="field" style={{ flex: '1 1 14rem' }}>
+            <label htmlFor="catalog-search">Search products</label>
+            <input
+              id="catalog-search"
+              type="search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Name, generic name or brand"
+            />
+          </div>
+          <button type="submit" className="btn btn-primary">
+            Search
+          </button>
+        </form>
 
-      <div className="field">
-        <label htmlFor="catalog-type">Type</label>
-        <select id="catalog-type" value={type} onChange={(event) => update({ type: event.target.value || null })}>
-          <option value="">All types</option>
-          <option value="Pharmacy">Medicines</option>
-          <option value="MedicalEquipment">Medical equipment</option>
-        </select>
+        <div className="field filters__select">
+          <label htmlFor="catalog-type">Type</label>
+          <select id="catalog-type" value={type} onChange={(event) => update({ type: event.target.value || null })}>
+            <option value="">All types</option>
+            <option value="Pharmacy">Medicines</option>
+            <option value="MedicalEquipment">Medical equipment</option>
+          </select>
+        </div>
       </div>
 
       <div className="chips" role="group" aria-label="Categories">
