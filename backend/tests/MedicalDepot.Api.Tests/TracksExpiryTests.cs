@@ -27,7 +27,7 @@ public class TracksExpiryTests(ApiFactory factory) : IClassFixture<ApiFactory>
     }
 
     [Fact]
-    public async Task Turning_tracking_on_moves_the_stock_on_hand_into_an_opening_batch_without_changing_it()
+    public async Task Turning_tracking_on_moves_the_stock_into_an_opening_batch_with_two_opposite_adjustments_and_keeps_stock_on_hand()
     {
         var staff = await factory.ClientAsync(Roles.Staff);
         var product = await BatchSupport.TrackedProductAsync(staff, tracks: false);
@@ -39,39 +39,11 @@ public class TracksExpiryTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var updated = await response.ReadAsAsync<AdminProductDto>();
         Assert.True(updated.TracksExpiry);
         Assert.Equal(12, updated.StockOnHand);
-        var batch = Assert.Single(await BatchSupport.BatchesAsync(staff, product.Id));
-        Assert.Equal("OPENING", batch.LotNumber);
-        Assert.Null(batch.ExpiryDate);
-        Assert.Equal(12, batch.Quantity);
-        Assert.Equal(BatchStatus.Ok, batch.Status);
-    }
-
-    [Fact]
-    public async Task Turning_tracking_on_with_no_stock_creates_no_batch()
-    {
-        var staff = await factory.ClientAsync(Roles.Staff);
-        var product = await BatchSupport.TrackedProductAsync(staff, tracks: false);
-
-        await staff.PutJsonAsync($"/api/admin/products/{product.Id}", AsRequest(product, true));
-
-        Assert.Empty(await BatchSupport.BatchesAsync(staff, product.Id));
-    }
-
-    // Ledger-level checks of the same behaviour, which do not need the batches endpoint (Task 3).
-
-    [Fact]
-    public async Task Turning_tracking_on_writes_two_opposite_adjustments_and_keeps_stock_on_hand()
-    {
-        var staff = await factory.ClientAsync(Roles.Staff);
-        var product = await BatchSupport.TrackedProductAsync(staff, tracks: false);
-        await TestData.AddStockAsync(factory, product.Id, 12);
-
-        var response = await staff.PutJsonAsync($"/api/admin/products/{product.Id}", AsRequest(product, true));
-
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var updated = await response.ReadAsAsync<AdminProductDto>();
-        Assert.True(updated.TracksExpiry);
-        Assert.Equal(12, updated.StockOnHand);
+        var listed = Assert.Single(await BatchSupport.BatchesAsync(staff, product.Id));
+        Assert.Equal("OPENING", listed.LotNumber);
+        Assert.Null(listed.ExpiryDate);
+        Assert.Equal(12, listed.Quantity);
+        Assert.Equal(BatchStatus.Ok, listed.Status);
         Assert.Equal(new Dictionary<string, int> { ["OPENING"] = 12 }, await BatchSupport.BalancesAsync(factory, product.Id));
         var batch = await factory.WithDbAsync(db => db.StockBatches.SingleAsync(b => b.ProductId == product.Id));
         Assert.Null(batch.ExpiryDate);
@@ -92,6 +64,7 @@ public class TracksExpiryTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var response = await staff.PutJsonAsync($"/api/admin/products/{product.Id}", AsRequest(product, true));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Empty(await BatchSupport.BatchesAsync(staff, product.Id));
         Assert.Empty(await BatchSupport.BalancesAsync(factory, product.Id));
         Assert.Equal(0, await factory.WithDbAsync(db => db.StockMovements.CountAsync(m => m.ProductId == product.Id)));
     }
