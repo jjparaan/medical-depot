@@ -36,7 +36,7 @@ describe('BatchesTable', () => {
     const grid = await screen.findByRole('table', { name: 'Batches' })
     const [expired, soon] = within(grid).getAllByRole('row').slice(1)
     expect(expired).toHaveTextContent('A1')
-    expect(expired).toHaveTextContent('Dec 1')
+    expect(expired).toHaveTextContent('Dec 1, 2026')
     expect(expired).toHaveTextContent('4')
     expect(within(expired).getByText('Expired')).toHaveClass('badge--bad')
     expect(soon).toHaveTextContent('B2')

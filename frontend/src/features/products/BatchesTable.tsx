@@ -4,7 +4,7 @@ import { productsApi } from './api'
 import { ApiError } from '@/shared/api/client'
 import type { AdminProduct, Batch, BatchStatus } from './types'
 import { CheckField, Field, firstError } from '@/shared/components/Field'
-import { formatDateOnly } from '@/shared/lib/format'
+import { formatExpiryDate } from '@/shared/lib/format'
 
 const statusBadge: Partial<Record<BatchStatus, { label: string; className: string }>> = {
   Expired: { label: 'Expired', className: 'badge badge--bad' },
@@ -155,7 +155,7 @@ export function BatchesTable({ product }: { product: AdminProduct }) {
                   </th>
                   <td data-label="Expires">
                     <span className="row">
-                      <span>{batch.expiryDate ? formatDateOnly(batch.expiryDate) : <span className="muted">No expiry date</span>}</span>
+                      <span>{batch.expiryDate ? formatExpiryDate(batch.expiryDate) : <span className="muted">No expiry date</span>}</span>
                       {badge && <span className={badge.className}>{badge.label}</span>}
                     </span>
                   </td>
