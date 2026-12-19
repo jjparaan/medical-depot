@@ -5,6 +5,7 @@ using MedicalDepot.Application.Catalog;
 using MedicalDepot.Application.Dashboard;
 using MedicalDepot.Application.Inquiries;
 using MedicalDepot.Application.Inventory;
+using MedicalDepot.Application.Notifications;
 using MedicalDepot.Application.Rbac;
 using MedicalDepot.Application.Reports;
 using MedicalDepot.Application.Sales;
@@ -37,6 +38,7 @@ public static class DependencyInjection
         services.AddScoped<ListCategories>();
         services.AddScoped<CreateCategory>();
         services.AddScoped<ListProducts>();
+        services.AddScoped<GetNotifications>();
         services.AddScoped<GetProduct>();
         services.AddScoped<CreateProduct>();
         services.AddScoped<UpdateProduct>();

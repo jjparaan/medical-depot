@@ -63,6 +63,7 @@ app.MapSales();
 app.MapDashboard();
 app.MapReports();
 app.MapAudit();
+app.MapNotifications();
 
 app.Run();
 
