@@ -12,12 +12,16 @@ public class AuditGuardTests
     // Read-only use cases are recognised by name: Get..., List... or Is...
     private static readonly string[] ReadPrefixes = ["Get", "List", "Is"];
 
-    // The only use case allowed to write without an audit entry. Each entry needs a reason; adding one is a design decision.
+    // The use cases allowed to write without an audit entry. Each entry needs a reason; adding one is a design decision.
     private static readonly Dictionary<string, string> Exempt = new()
     {
         // A customer's public inquiry submission is anonymous: there is no signed-in actor to record, and the
         // inquiry itself is the record. Every later staff action on it (status, notes, follow-up, sale) is audited.
         ["SubmitInquiry"] = "public, anonymous submission: no signed-in actor",
+        // Which bell notifications a person has read is personal screen state, not a business change: nobody needs to know
+        // who read what, and an entry per bell click would bury the real changes.
+        ["MarkNotificationsRead"] = "personal screen state (notification read marks), not a business change",
+        ["MarkAllNotificationsRead"] = "personal screen state (notification read marks), not a business change",
     };
 
     // A whole word, not just a prefix: GetSaleDraft and IsOverdue read, but IssueRefund, Isolate and Getaway do not.

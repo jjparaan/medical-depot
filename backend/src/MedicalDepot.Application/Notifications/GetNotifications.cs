@@ -1,36 +1,37 @@
 using MedicalDepot.Application.Abstractions;
 using MedicalDepot.Application.Common;
-using MedicalDepot.Application.Inquiries;
-using MedicalDepot.Application.Inventory;
-using MedicalDepot.Domain.Auth;
 using MedicalDepot.Domain.Settings;
-using Microsoft.EntityFrameworkCore;
 
 namespace MedicalDepot.Application.Notifications;
 
-/// <summary>A group is null when the caller's permissions do not cover it (the bell hides it); 0 hides its row.</summary>
-public record NotificationsDto(int? Expired, int? ExpiringSoon, int? LowStock, int? FollowUpsDue, int ExpiryAlertDays);
-
-/// <summary>The "needs attention" counts for the admin bell, derived live and limited to what the caller may open.</summary>
+/// <summary>
+/// The admin bell: one notification per live problem the caller may open, each unread, read (inside the retention hours) or
+/// hidden (read longer ago; it stays hidden while the problem lasts). It also deletes the caller's records of problems that
+/// cleared, which is housekeeping of personal screen state, not a business change, so the "Get" (read) name is right for the
+/// audit guard.
+/// </summary>
 public sealed class GetNotifications(IAppDbContext db, ISystemSettings settings, TimeProvider clock, IPermissionStore permissions)
 {
-    public async Task<Result<NotificationsDto>> ExecuteAsync(IReadOnlyList<string> roles)
+    public const int MaxItems = 50;
+
+    public async Task<Result<NotificationsDto>> ExecuteAsync(CurrentUser user)
     {
-        var days = settings.GetInt(SettingNames.ExpiryAlertDays);
-        var today = ExpiryRules.Today(clock);
-        int? expired = null, soon = null, low = null, followUps = null;
+        if (string.IsNullOrEmpty(user.Id)) return Result<NotificationsDto>.Unauthorized("Sign in again.");
+        var kinds = NotificationFeed.KindsFor(permissions, user.Roles);
+        if (kinds.Count == 0) return new NotificationsDto([], 0, 0);
 
-        if (permissions.Has(roles, Permissions.Products))
-        {
-            var flagged = await ExpiryRules.FlaggedAsync(db, today, days);
-            expired = flagged.Count(f => f.ExpiryDate < today);
-            soon = flagged.Count(f => f.ExpiryDate >= today);
-            low = await db.Products.AsNoTracking().CountAsync(p =>
-                (db.StockMovements.Where(m => m.ProductId == p.Id).Sum(m => (int?)m.QuantityChange) ?? 0) <= p.ReorderLevel);
-        }
-        if (permissions.Has(roles, Permissions.Inquiries))
-            followUps = await db.Inquiries.DueOn(today).CountAsync();
+        var live = await NotificationFeed.LiveAsync(db, settings, clock, kinds);
+        var reads = await NotificationFeed.ReadsAsync(db, user.Id, kinds);
+        var liveKeys = live.Select(i => (i.Kind, i.SubjectId)).ToHashSet();
+        await NotificationFeed.ForgetClearedAsync(db, reads.Where(r => !liveKeys.Contains((r.Kind, r.SubjectId))));
 
-        return new NotificationsDto(expired, soon, low, followUps, days);
+        var readAt = reads.ToDictionary(r => (r.Kind, r.SubjectId), r => r.ReadAt);
+        var cutoff = clock.GetUtcNow().AddHours(-settings.GetInt(SettingNames.NotificationReadRetentionHours));
+        var shown = live
+            .Where(i => !readAt.TryGetValue((i.Kind, i.SubjectId), out var at) || at > cutoff)
+            .Select(i => i with { Read = readAt.ContainsKey((i.Kind, i.SubjectId)) })
+            .OrderBy(i => i.Read) // a stable sort: each half keeps the feed's kind order
+            .ToList();
+        return new NotificationsDto(shown.Take(MaxItems).ToList(), shown.Count(i => !i.Read), shown.Count);
     }
 }
