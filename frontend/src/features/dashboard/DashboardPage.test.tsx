@@ -1,6 +1,8 @@
 import { screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import type { DashboardSummary } from './types'
+import userEvent from '@testing-library/user-event'
+import { waitFor } from '@testing-library/react'
+import type { DashboardSummary, ExpiryListItem } from './types'
 import type { SalesSummary } from '@/features/sales'
 import { signedIn } from '@/shared/test/auth'
 import { jsonResponse, mockApi } from '@/shared/test/mockApi'
@@ -33,8 +35,60 @@ const summary = (overrides: Partial<DashboardSummary> = {}): DashboardSummary =>
     { productId: 'pc', sku: 'C', name: 'Product C', stockOnHand: 0, reorderLevel: 2 },
     { productId: 'pb', sku: 'B', name: 'Product B', stockOnHand: 5, reorderLevel: 5 },
   ],
+  expiredBatches: 0,
+  expiredUnits: 0,
+  expiringSoonBatches: 0,
+  expiringSoonUnits: 0,
+  expiryList: [],
   ...overrides,
 })
+
+const expiryItems = (): ExpiryListItem[] => [
+  {
+    productId: 'pa',
+    productName: 'Paracetamol 500mg',
+    sku: 'PARA',
+    batchId: 'b1',
+    lotNumber: 'L1',
+    expiryDate: '2026-12-17',
+    quantity: 4,
+    daysLeft: -2,
+  },
+  {
+    productId: 'pa',
+    productName: 'Paracetamol 500mg',
+    sku: 'PARA',
+    batchId: 'b2',
+    lotNumber: 'L2',
+    expiryDate: '2026-12-19',
+    quantity: 3,
+    daysLeft: 0,
+  },
+  {
+    productId: 'pb',
+    productName: 'Product B',
+    sku: 'B',
+    batchId: 'b3',
+    lotNumber: 'L3',
+    expiryDate: '2027-01-10',
+    quantity: 2,
+    daysLeft: 5,
+  },
+  {
+    productId: 'pc',
+    productName: 'Product C',
+    sku: 'C',
+    batchId: 'b4',
+    lotNumber: 'L4',
+    expiryDate: '2027-01-06',
+    quantity: 1,
+    daysLeft: 1,
+  },
+]
+
+const flagged = () =>
+  summary({ expiredBatches: 2, expiredUnits: 9, expiringSoonBatches: 1, expiringSoonUnits: 3, expiryList: expiryItems() })
+const MOVEMENTS = 'POST /api/admin/products/pa/stock-movements'
 
 const stat = (label: string) => within(screen.getByRole('region', { name: label }))
 
@@ -139,6 +193,126 @@ describe('DashboardPage', () => {
     expect(await screen.findByRole('region', { name: 'Follow-ups due' })).toBeInTheDocument()
     expect(stat('Follow-ups due').getByText('3')).toBeInTheDocument()
     expect(stat('Follow-ups due').queryByRole('link')).not.toBeInTheDocument()
+  })
+
+  it('shows the expired and expiring-soon cards', async () => {
+    mockApi({ ...signedIn('Owner'), [SUMMARY]: () => flagged(), [SALES]: salesSummary })
+
+    renderApp('/admin/dashboard')
+
+    expect(await screen.findByRole('region', { name: 'Expired' })).toBeInTheDocument()
+    expect(stat('Expired').getByText('2 batches')).toBeInTheDocument()
+    expect(stat('Expired').getByText('9 units')).toBeInTheDocument()
+    expect(stat('Expiring soon').getByText('1 batch')).toBeInTheDocument()
+    expect(stat('Expiring soon').getByText('3 units')).toBeInTheDocument()
+  })
+
+  it('lists the flagged lots with their dates, quantities and how long is left', async () => {
+    mockApi({ ...signedIn('Owner'), [SUMMARY]: () => flagged(), [SALES]: salesSummary })
+
+    renderApp('/admin/dashboard')
+
+    expect(await screen.findByRole('heading', { name: 'Expiring and expired stock' })).toBeInTheDocument()
+    const list = screen.getByRole('list', { name: 'Expiring stock' })
+    const rows = within(list).getAllByRole('listitem')
+    expect(rows).toHaveLength(4)
+    expect(within(rows[0]).getByRole('link', { name: 'Paracetamol 500mg' })).toHaveAttribute('href', '/admin/products/pa')
+    expect(within(rows[0]).getByText(/Lot L1/)).toHaveTextContent('Lot L1 · Dec 17, 2026 · 4 units')
+    expect(within(rows[0]).getByText('Expired')).toBeInTheDocument()
+    expect(within(rows[0]).getByText('expired 2 days ago')).toBeInTheDocument()
+    expect(within(rows[1]).getByText('Expiring soon')).toBeInTheDocument()
+    expect(within(rows[1]).getByText('expires today')).toBeInTheDocument()
+    expect(within(rows[2]).getByText('5 days left')).toBeInTheDocument()
+    expect(within(rows[3]).getByText('1 day left')).toBeInTheDocument()
+  })
+
+  it('says when no stock is expiring soon', async () => {
+    mockApi({ ...signedIn('Owner'), [SUMMARY]: () => summary(), [SALES]: salesSummary })
+
+    renderApp('/admin/dashboard')
+
+    expect(await screen.findByText('No stock is expiring soon.')).toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: 'Expiring stock' })).not.toBeInTheDocument()
+  })
+
+  it('offers Write off on expired lots only, and asks before doing it', async () => {
+    const user = userEvent.setup()
+    mockApi({ ...signedIn('Owner'), [SUMMARY]: () => flagged(), [SALES]: salesSummary })
+
+    renderApp('/admin/dashboard')
+
+    const list = await screen.findByRole('list', { name: 'Expiring stock' })
+    expect(within(list).getAllByRole('button', { name: /Write off/ })).toHaveLength(1)
+    await user.click(within(list).getByRole('button', { name: 'Write off lot L1 of Paracetamol 500mg' }))
+
+    const group = within(list).getByRole('group')
+    expect(group).toHaveTextContent('Write off 4 units of lot L1?')
+    expect(within(group).getByRole('button', { name: 'Confirm' })).toBeInTheDocument()
+
+    await user.click(within(group).getByRole('button', { name: 'Cancel' }))
+    expect(within(list).queryByRole('group')).not.toBeInTheDocument()
+    expect(within(list).getByRole('button', { name: 'Write off lot L1 of Paracetamol 500mg' })).toBeInTheDocument()
+  })
+
+  it('writes the lot off and refreshes the dashboard', async () => {
+    const user = userEvent.setup()
+    let written = false
+    const api = mockApi({
+      ...signedIn('Owner'),
+      [SUMMARY]: () => (written ? summary() : flagged()),
+      [SALES]: salesSummary,
+      [MOVEMENTS]: () => {
+        written = true
+        return { id: 'm1' }
+      },
+    })
+
+    renderApp('/admin/dashboard')
+
+    await user.click(await screen.findByRole('button', { name: 'Write off lot L1 of Paracetamol 500mg' }))
+    await user.click(screen.getByRole('button', { name: 'Confirm' }))
+
+    await waitFor(() => expect(api.callsTo(MOVEMENTS)).toHaveLength(1))
+    expect(api.callsTo(MOVEMENTS)[0].body).toEqual({
+      quantityChange: -4,
+      reason: 'Expired',
+      note: 'Written off: expired lot L1',
+      batchId: 'b1',
+    })
+    expect(await screen.findByText('No stock is expiring soon.')).toBeInTheDocument()
+    expect(api.callsTo(SUMMARY).length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('shows the server message on the row when the write-off fails', async () => {
+    const user = userEvent.setup()
+    mockApi({
+      ...signedIn('Owner'),
+      [SUMMARY]: () => flagged(),
+      [SALES]: salesSummary,
+      [MOVEMENTS]: () => jsonResponse(400, { title: 'Validation failed', errors: { quantityChange: ['That lot has only 2 units left.'] } }),
+    })
+
+    renderApp('/admin/dashboard')
+
+    await user.click(await screen.findByRole('button', { name: 'Write off lot L1 of Paracetamol 500mg' }))
+    await user.click(screen.getByRole('button', { name: 'Confirm' }))
+
+    const rows = within(screen.getByRole('list', { name: 'Expiring stock' })).getAllByRole('listitem')
+    expect(await within(rows[0]).findByRole('alert')).toHaveTextContent('That lot has only 2 units left.')
+    expect(within(rows[1]).queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('shows an investor the expiry cards and rows without Write off or product links', async () => {
+    mockApi({ ...signedIn('Investor'), [SUMMARY]: () => flagged() })
+
+    renderApp('/admin/dashboard')
+
+    const list = await screen.findByRole('list', { name: 'Expiring stock' })
+    expect(stat('Expired').getByText('2 batches')).toBeInTheDocument()
+    expect(within(list).getAllByText('Paracetamol 500mg')).toHaveLength(2)
+    expect(within(list).getAllByText('expired 2 days ago')).toHaveLength(1)
+    expect(within(list).queryByRole('button')).not.toBeInTheDocument()
+    expect(within(list).queryByRole('link')).not.toBeInTheDocument()
   })
 
   it('says when nothing needs restocking', async () => {

@@ -19,7 +19,7 @@ const SLICES = {
   audit: [],
   auth: [],
   catalog: ['inquiry-cart'],
-  dashboard: ['auth', 'sales'],
+  dashboard: ['auth', 'products', 'sales'],
   inquiries: ['sales'],
   'inquiry-cart': [],
   products: [],

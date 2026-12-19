@@ -221,6 +221,10 @@ input[type='checkbox']:disabled { opacity: 0.55; cursor: not-allowed; }
 .list-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
 @media (min-width: 720px) { .list-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .list-grid > li { margin: 0; }
+.expiry-row { display: grid; gap: 0.5rem; }
+.expiry-row__what { min-width: 0; overflow-wrap: anywhere; }
+.expiry-row__lot { display: block; }
+.expiry-row__status { display: inline-flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
 
 /* Dropdowns: draw our own caret so it sits a comfortable distance from the right edge (the native one hugs it). */
 .field select {
