@@ -82,6 +82,7 @@ A **SuperAdmin-only** page by default (`/admin/system-config`, permission `syste
 | `report_range_days` | `7,30,90` | 1 to 6 whole numbers of days (1 to 3,650), separated by commas | Day ranges offered on the Reports page; All time is always offered. Saved sorted and without duplicates (`90, 7,30,30` becomes `7,30,90`). |
 | `expiry_alert_days` | 90 | whole number 1-730 | Lots with stock that expire within this many days (today included) count as **expiring soon**: the dashboard, the Products expiry filter, the batch badges and the notification bell all read it (see [Batches and expiry](#batches-and-expiry)) |
 | `dashboard_expiry_list_size` | 10 | whole number 1-100 | Rows in the dashboard's expiring and expired stock list (the Expired and Expiring soon counts are unaffected) |
+| `notification_read_retention_hours` | 48 | whole number 1-720 | Hours a notification you have read stays in the bell (plain, not shaded) before it is removed; it then stays removed while the same problem lasts. Changing it also applies to notifications already read |
 
 **Naming.** Setting names are lowercase snake_case grouped by an area prefix (`shop_`, `admin_`, `inquiry_`, ...). A new name is trimmed and lower-cased by the server (so `Shop_Foo` is stored as `shop_foo`), then must match `^[a-z][a-z0-9_]*$` and be at most 100 characters; names are unique regardless of case.
 
@@ -237,16 +238,22 @@ Medicines expire, so a product can keep its stock in **batches** (a lot number a
 - **Stock counts are unchanged.** Stock on hand, Low stock and the shop's availability still count every unit, expired ones included, until they are written off (physical stock is physical stock). The dashboard flags them until then; leaving expired stock out of the shop is not done yet.
 - **Demo data** (with `Seed__DemoData=true`): Paracetamol, Ibuprofen, Amoxicillin, Multivitamin and Isopropyl alcohol start as tracked products whose lots add up to their stock: an expired lot (PCM500, `PCM-2301`, 40 units), lots expiring in 20, 45 and 60 days (`AMX-0907`, `PCM-2402`, `IBU-1108`) and lots that are fine, so the dashboard, the bell and a sale can be tried straight away. Vitamin C has no stock and stays untracked.
 
-**The notification bell.** A bell at the right end of the admin top bar (on every screen size, next to the Menu button on a phone) gathers what needs attention in one place, whatever page you are on. It is a **live summary, not an inbox**: nothing is stored, and there is no read state, dismissing or history; an alert disappears when its cause is fixed. The badge shows the total (hidden at 0, "99+" above 99) and the button is named "Notifications, {n} alerts". The panel lists one link per non-empty group, or "You're all caught up.":
+**The notification bell.** A bell at the right end of the admin top bar (on every screen size, next to the Menu button on a phone) lists what needs attention, **one notification per item**, whatever page you are on. Notifications are derived live from batches, stock and inquiries; the only thing stored is, per person, which ones they have read and when.
 
-| Group | Needs | Counts | Link |
-|---|---|---|---|
-| "{n} batches expired" | `products` | lots with stock that are expired | `/admin/products?expiry=expired` |
-| "{n} batches expiring within {days} days" | `products` | lots with stock expiring within `expiry_alert_days` | `/admin/products?expiry=soon` |
-| "{n} products low on stock" | `products` | products at or below their reorder level | `/admin/products?lowStock=1` |
-| "{n} follow-ups due" | `inquiries` | inquiries due today or overdue (see [Inquiry follow-up](#inquiry-follow-up)) | `/admin/inquiries?followUp=due` |
+| Kind | Needs | One per | Text | Link |
+|---|---|---|---|---|
+| Expired lot | `products` | lot with stock whose expiry date is before today | "{Product}: lot {Lot} expired {n} day(s) ago" | the product page, `/admin/products/{id}` |
+| Expiring lot | `products` | lot with stock expiring from today to today + `expiry_alert_days` | "{Product}: lot {Lot} expires in {n} day(s)", or "expires today" | the product page |
+| Low stock | `products` | product at or below its reorder level | "{Product}: {q} left (reorder at {r})", or "{Product}: out of stock" | the product page |
+| Follow-up | `inquiries` | inquiry due today or overdue (see [Inquiry follow-up](#inquiry-follow-up)) | "Call back {Customer}, due today", or "Call back {Customer}, {n} day(s) overdue" | `/admin/inquiries?followUp=due` |
 
-The bell shows only the groups the signed-in user may open and is hidden when none apply (an Investor, who holds neither Products nor Inquiries, never sees it). Escape or a click outside closes the panel and returns focus to the bell; on a phone the panel is a full-width sheet under the top bar. The bell refreshes every 60 seconds, when the window regains focus and after any change made in the app that can move a count, so a change made elsewhere (another person, or an `expiry_alert_days` edit) can take up to a minute to show. The Products page opens already filtered from these links: `?expiry=expired|soon` and `?lowStock=1` set the **Expiry** select (Any, Expired, Expiring soon) and **Low stock only**, and changing either filter updates the address.
+- **Unread and read.** A notification you have not read is shaded (a tinted row, bold text and a dot; screen readers hear "(unread)"). The badge counts unread notifications only (hidden at 0, "99+" above 99) and the button is named "Notifications, {n} unread". Clicking a row marks it read at once and follows its link. **Mark all as read** in the panel's header (disabled when nothing is unread) marks every unread notification, including any past the first 50. Read state is per person: what you read does not change anyone else's bell.
+- **How long a read notification stays.** It stays in the list, plain, for `notification_read_retention_hours` (default 48) after you read it, then it is removed and stays removed while the same problem lasts.
+- **A fixed problem disappears at once**, read or not (the lot is written off or sold, the product restocked, the follow-up handled). If it comes back later it is a new, unread notification. A lot that passes its expiry date turns from "expires in" into a new, unread "expired" notification. Lowering `expiry_alert_days` works the same way: expiring-lot notifications beyond the new window count as fixed, so they disappear and their read records are deleted, and raising the setting again shows those lots as new, unread notifications.
+- **Order and size.** Unread first, then read; within each, expired lots, expiring lots, low stock, then follow-ups; lots by expiry date, low stock by units on hand (fewest first), follow-ups by date (oldest first). At most 50 are listed, and the panel then says "Showing the first 50 of {n}"; the list scrolls inside the panel. With nothing to show the panel says **No new notifications** under a slashed-eye icon.
+- **Who sees it, and when it refreshes.** Only the kinds the signed-in user may open; the bell is hidden for a user who holds neither Products nor Inquiries (an Investor). Escape or a click outside closes the panel and returns focus to the bell; on a phone the panel is a full-width sheet under the top bar. It refreshes every 60 seconds, when the window regains focus, after any change made in the app that can move it and after a System Config save, so a change made elsewhere (another person) can take up to a minute to show. Reading notifications is not recorded in the audit log: it is personal screen state.
+
+The Products page can also open already filtered (for a bookmark or a shared link): `?expiry=expired|soon` and `?lowStock=1` set the **Expiry** select (Any, Expired, Expiring soon) and **Low stock only**, and changing either filter updates the address.
 
 | Route | Needs | What it does |
 |---|---|---|
@@ -255,11 +262,15 @@ The bell shows only the groups the signed-in user may open and is hidden when no
 | `POST /api/admin/products/{id}/stock-movements` | `products` | the existing body plus `batchId`, `lotNumber`, `expiryDate` (as above). Errors keyed `batchId` ("Choose a batch.", "Batch not found for this product.", "This product does not track expiry."), `lotNumber`, `expiryDate` and `quantityChange`; `409` if the product's tracking was switched while the request ran. Movements in the list and in the response carry `batchId` and `lotNumber` |
 | `GET /api/admin/products` | `products` | gains `expiry=expired\|soon` (anything else is ignored) next to `lowStockOnly`; a product matches when it has a qualifying lot. The admin product JSON gains `tracksExpiry`, and `POST` and `PUT` take it |
 | `GET /api/admin/dashboard/summary` | `dashboard` | gains `expiredBatches`, `expiredUnits`, `expiringSoonBatches`, `expiringSoonUnits` and `expiryList` (`{ productId, productName, sku, batchId, lotNumber, expiryDate, quantity, daysLeft }`, `daysLeft` negative for expired) |
-| `GET /api/notifications` | any signed-in user | `{ expired, expiringSoon, lowStock, followUpsDue, expiryAlertDays }`: each group's count, or `null` for a group the caller's permissions do not cover (`0` hides the row but keeps the bell). It sits outside `/api/admin` on purpose: the admin routes each need exactly one module permission, and this one mixes two |
+| `GET /api/notifications` | any signed-in user | `{ items, unreadCount, totalCount }`: at most 50 items, unread first; each is `{ kind, subjectId, read, productId, productName, lotNumber, days, quantity, reorderLevel, customerName }` with `kind` one of `batch-expired`, `batch-soon`, `low-stock`, `follow-up`; `days` is days since expiry, days left, or days overdue (0 = due today); `quantity` is the lot's units or the product's units on hand. Only the kinds the caller's permissions cover; the counts cover every notification. It sits outside `/api/admin` on purpose: the admin routes each need exactly one module permission, and this one mixes two |
+| `POST /api/notifications/read` | any signed-in user | `{ items: [{ kind, subjectId }] }` (1 to 100) marks those read for the caller and answers 204. An item that is not live for the caller is ignored, and one already read keeps its first read time. 400 keyed `items` ("Choose at least one notification.", "Mark at most 100 notifications at a time.") or `items[i].kind` ("Unknown notification kind.") |
+| `POST /api/notifications/read-all` | any signed-in user | marks every unread notification of the caller read; 204 |
 
 The public catalogue API is unchanged.
 
 **Upgrading:** one migration (`AddStockBatches`) adds the `StockBatches` and `SaleLineAllocations` tables, `StockMovements.BatchId` and `Products.TracksExpiry` (false for every existing product, so nothing changes until someone turns tracking on); the two settings are created at startup. Run the API as usual (migrations apply on startup in development), or `dotnet ef database update` for another database.
+
+**Upgrading (notification read state):** one migration (`AddNotificationReads`) adds the `NotificationReads` table (who read which notification, and when); the setting `notification_read_retention_hours` is created at startup. Nobody has read anything yet, so after the upgrade every notification starts unread.
 
 ## Audit log
 
@@ -300,7 +311,7 @@ An entry holds the time (stored in UTC), the person (id and name, copied when it
 
 An item is `{ id, at, actorId, actorName, area, action, summary, targetType, targetId, targetLabel, changes: [{ field, before, after }], username, ipAddress }`. The group has no POST, PUT or DELETE.
 
-**Guard tests.** A future write action cannot forget the log: `AuditGuardTests` (Architecture tests) fails unless every use case that writes takes `IAuditLog`, and `AuditWriteRouteGuardTests` (Api tests) lists every non-GET route and fails when a route is added or removed without the list being edited. The only exemption is the public inquiry submission (`SubmitInquiry`, `POST /api/inquiries`), which has no signed-in actor; each further exemption needs a written reason.
+**Guard tests.** A future write action cannot forget the log: `AuditGuardTests` (Architecture tests) fails unless every use case that writes takes `IAuditLog`, and `AuditWriteRouteGuardTests` (Api tests) lists every non-GET route and fails when a route is added or removed without the list being edited. The exemptions are the public inquiry submission (`SubmitInquiry`, `POST /api/inquiries`), which has no signed-in actor, and marking notifications read (`MarkNotificationsRead` and `MarkAllNotificationsRead`, `POST /api/notifications/read` and `/read-all`), which is personal screen state; each further exemption needs a written reason.
 
 **Known limitations.**
 
