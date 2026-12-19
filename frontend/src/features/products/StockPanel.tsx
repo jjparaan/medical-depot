@@ -6,7 +6,7 @@ import { productsApi } from './api'
 import { ApiError } from '@/shared/api/client'
 import type { AdminProduct, StockMovementInput, StockReason } from './types'
 import { Field, firstError } from '@/shared/components/Field'
-import { formatDateTime, todayInManila } from '@/shared/lib/format'
+import { formatDateTime, formatExpiryDate, todayInManila } from '@/shared/lib/format'
 
 /** sign: +1 adds stock, -1 removes it, 0 means the user chooses (adjustments). */
 const reasons: { value: StockReason; sign: 1 | -1 | 0 }[] = [
@@ -73,6 +73,7 @@ export function StockPanel({ product }: { product: AdminProduct }) {
   })
 
   const fixedSign = reasons.find((r) => r.value === reason)!.sign
+  const sign = fixedSign !== 0 ? fixedSign : direction === 'increase' ? 1 : -1
   const low = product.stockOnHand <= product.reorderLevel
   const receivingByLot = product.tracksExpiry && reason === 'Received'
   const pickingBatch = product.tracksExpiry && reason !== 'Received'
@@ -84,7 +85,6 @@ export function StockPanel({ product }: { product: AdminProduct }) {
       setErrors({ quantityChange: [`Enter a whole number between 1 and ${MAX_QUANTITY}.`] })
       return
     }
-    const sign = fixedSign !== 0 ? fixedSign : direction === 'increase' ? 1 : -1
     setErrors({})
     const input: StockMovementInput = { quantityChange: sign * amount, reason, note: note.trim() || null }
     if (product.tracksExpiry) {
@@ -118,7 +118,14 @@ export function StockPanel({ product }: { product: AdminProduct }) {
         )}
         <div className="form-grid form-grid--2">
           <Field id="stock-reason" label="Reason" error={firstError(errors, 'reason')}>
-            <select id="stock-reason" value={reason} onChange={(e) => setReason(e.target.value as StockReason)}>
+            <select
+              id="stock-reason"
+              value={reason}
+              onChange={(e) => {
+                setReason(e.target.value as StockReason)
+                setBatchId('') // the lots on offer depend on the reason
+              }}
+            >
               {reasons.map((r) => (
                 <option key={r.value} value={r.value}>
                   {r.value}
@@ -131,7 +138,10 @@ export function StockPanel({ product }: { product: AdminProduct }) {
               <select
                 id="stock-direction"
                 value={direction}
-                onChange={(e) => setDirection(e.target.value as 'increase' | 'decrease')}
+                onChange={(e) => {
+                  setDirection(e.target.value as 'increase' | 'decrease')
+                  setBatchId('')
+                }}
               >
                 <option value="increase">Increase</option>
                 <option value="decrease">Decrease</option>
@@ -159,10 +169,11 @@ export function StockPanel({ product }: { product: AdminProduct }) {
               <select id="stock-batch" value={batchId} onChange={(e) => setBatchId(e.target.value)}>
                 <option value="">Choose a batch</option>
                 {(batches.data ?? [])
-                  .filter((b) => b.quantity > 0)
+                  // An empty lot can still take stock back (a return, an increase), but nothing can leave it.
+                  .filter((b) => b.quantity > 0 || sign > 0)
                   .map((b) => (
                     <option key={b.id} value={b.id}>
-                      {`${b.lotNumber} · ${b.expiryDate ?? 'no expiry'} · ${b.quantity} on hand${b.status === 'Expired' ? ' (expired)' : ''}`}
+                      {`${b.lotNumber} · ${b.expiryDate ? formatExpiryDate(b.expiryDate) : 'no expiry'} · ${b.quantity} on hand${b.status === 'Expired' ? ' (expired)' : ''}`}
                     </option>
                   ))}
               </select>

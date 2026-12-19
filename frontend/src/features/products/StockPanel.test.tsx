@@ -311,10 +311,10 @@ describe('StockPanel for a product that tracks expiry', () => {
     await waitFor(() => expect(within(select).getAllByRole('option')).toHaveLength(3))
     const options = within(select).getAllByRole('option')
     expect(options[0]).toHaveTextContent('Choose a batch')
-    expect(options[1]).toHaveTextContent('A1 · 2026-12-01 · 4 on hand (expired)')
-    expect(options[2]).toHaveTextContent('B2 · 2027-01-10 · 3 on hand')
+    expect(options[1]).toHaveTextContent('A1 · Dec 1, 2026 · 4 on hand (expired)')
+    expect(options[2]).toHaveTextContent('B2 · Jan 10, 2027 · 3 on hand')
 
-    await user.selectOptions(select, 'B2 · 2027-01-10 · 3 on hand')
+    await user.selectOptions(select, 'B2 · Jan 10, 2027 · 3 on hand')
     await user.type(screen.getByLabelText('Quantity'), '2')
     await user.click(screen.getByRole('button', { name: 'Record movement' }))
 
@@ -326,6 +326,31 @@ describe('StockPanel for a product that tracks expiry', () => {
       note: null,
     })
     await waitFor(() => expect(screen.getByLabelText('Batch')).toHaveValue(''))
+  })
+
+  it('offers empty batches only for movements that add stock', async () => {
+    const user = userEvent.setup()
+    tracked()
+    trackedPanel()
+
+    await screen.findByRole('table', { name: 'Batches' })
+    const optionsFor = async () => {
+      const select = await screen.findByLabelText('Batch')
+      await waitFor(() => expect(within(select).getAllByRole('option').length).toBeGreaterThan(1))
+      return within(select).getAllByRole('option').map((o) => o.textContent)
+    }
+    const empty = 'C3 · Jun 30, 2027 · 0 on hand'
+
+    await user.selectOptions(screen.getByLabelText('Reason'), 'Returned')
+    expect(await optionsFor()).toContain(empty)
+
+    await user.selectOptions(screen.getByLabelText('Reason'), 'Damaged')
+    expect(await optionsFor()).not.toContain(empty)
+
+    await user.selectOptions(screen.getByLabelText('Reason'), 'Adjustment')
+    expect(await optionsFor()).toContain(empty) // the direction starts on Increase
+    await user.selectOptions(screen.getByLabelText('Direction'), 'decrease')
+    expect(await optionsFor()).not.toContain(empty)
   })
 
   it('shows the server error on the batch field when no batch was chosen', async () => {

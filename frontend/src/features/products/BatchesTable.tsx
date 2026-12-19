@@ -29,7 +29,7 @@ export function BatchesTable({ product }: { product: AdminProduct }) {
   })
 
   const save = useMutation({
-    mutationFn: ({ id, ...input }: { id: string; lotNumber: string; expiryDate: string }) =>
+    mutationFn: ({ id, ...input }: { id: string; lotNumber: string; expiryDate: string | null }) =>
       productsApi.updateBatch(product.id, id, input),
     onSuccess: async () => {
       setEditing(null)
@@ -130,7 +130,7 @@ export function BatchesTable({ product }: { product: AdminProduct }) {
                           disabled={save.isPending}
                           onClick={() => {
                             setErrors({})
-                            save.mutate({ id: batch.id, lotNumber: lotNumber.trim(), expiryDate })
+                            save.mutate({ id: batch.id, lotNumber: lotNumber.trim(), expiryDate: expiryDate || null })
                           }}
                         >
                           Save

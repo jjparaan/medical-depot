@@ -74,5 +74,5 @@ export interface Batch {
 }
 export interface BatchInput {
   lotNumber: string
-  expiryDate: string
+  expiryDate: string | null
 }

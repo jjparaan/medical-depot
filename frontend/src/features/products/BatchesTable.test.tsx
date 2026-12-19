@@ -131,6 +131,23 @@ describe('BatchesTable', () => {
     expect(screen.getByLabelText('Lot number')).toHaveAccessibleDescription('Another batch already uses this lot number.')
   })
 
+  it('sends no date, not an empty string, when an undated lot is saved without one, and shows the server message by the date', async () => {
+    const user = userEvent.setup()
+    const api = mockApi({
+      [`GET ${BATCHES_PATH}`]: () => [batch({ id: 'b9', lotNumber: 'OPENING', expiryDate: null, status: 'Ok' })],
+      [`PUT ${BATCHES_PATH}/b9`]: () =>
+        jsonResponse(400, { title: 'Invalid', errors: { expiryDate: ['Expiry date is required.'] } }),
+    })
+    table()
+
+    await user.click(await screen.findByRole('button', { name: 'Edit lot OPENING' }))
+    await user.click(screen.getByRole('button', { name: 'Save lot OPENING' }))
+
+    expect(await screen.findByText('Expiry date is required.')).toBeInTheDocument()
+    expect(screen.getByLabelText('Expiry date')).toHaveAccessibleDescription('Expiry date is required.')
+    expect(api.callsTo(`PUT ${BATCHES_PATH}/b9`)[0].body).toEqual({ lotNumber: 'OPENING', expiryDate: null })
+  })
+
   it('shows an alert when the list cannot be loaded', async () => {
     mockApi({ [`GET ${BATCHES_PATH}`]: () => jsonResponse(500, {}) })
 
