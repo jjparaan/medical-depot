@@ -60,15 +60,49 @@ public static class DemoDataSeeder
         Add("CRUTCH-AL", "Aluminum Crutches (pair)", null, "CareMove", "Mobility Aids", Device, 1450.00m, 980.00m, false, 4, 9, "Adjustable height. Not yet listed.", published: false);
 
         db.Products.AddRange(catalogue.Select(c => c.Product));
-        db.StockMovements.AddRange(catalogue.Where(c => c.Stock > 0).Select(c => new StockMovement
+
+        // Pharmacy products that expire get batches: one already expired, one expiring soon, the rest comfortably ahead.
+        var today = DateOnly.FromDateTime(now.ToOffset(TimeSpan.FromHours(8)).DateTime);
+        var batchPlan = new Dictionary<string, (string Lot, int Days, int Quantity)[]>
         {
-            ProductId = c.Product.Id,
-            QuantityChange = c.Stock,
-            Reason = StockReason.Received,
-            Note = "Demo opening stock",
-            CreatedBy = "Demo data",
-            CreatedAt = now,
-        }));
+            ["PCM500"] = [("PCM-2301", -20, 40), ("PCM-2402", 45, 160), ("PCM-2503", 300, 200)],
+            ["IBU200"] = [("IBU-1108", 60, 30)],
+            ["AMX500"] = [("AMX-0907", 20, 20), ("AMX-1204", 400, 100)],
+            ["MULTI30"] = [("MV-5521", 500, 25)],
+            ["ALC500"] = [("ALC-7710", 200, 80)],
+            ["VITC500"] = [],
+        };
+
+        foreach (var (product, stock) in catalogue)
+        {
+            if (batchPlan.TryGetValue(product.Sku, out var lots))
+            {
+                if (lots.Sum(l => l.Quantity) != stock)
+                    throw new InvalidOperationException($"Demo batches for {product.Sku} must add up to its stock ({stock}).");
+                product.TracksExpiry = true;
+                foreach (var (lot, days, quantity) in lots)
+                {
+                    var batch = new StockBatch
+                    {
+                        ProductId = product.Id, LotNumber = lot, LotKey = StockBatch.KeyOf(lot), ExpiryDate = today.AddDays(days), CreatedAt = now,
+                    };
+                    db.StockBatches.Add(batch);
+                    db.StockMovements.Add(new StockMovement
+                    {
+                        ProductId = product.Id, QuantityChange = quantity, Reason = StockReason.Received, Note = "Demo opening stock",
+                        CreatedBy = "Demo data", CreatedAt = now, BatchId = batch.Id,
+                    });
+                }
+            }
+            else if (stock > 0)
+            {
+                db.StockMovements.Add(new StockMovement
+                {
+                    ProductId = product.Id, QuantityChange = stock, Reason = StockReason.Received, Note = "Demo opening stock",
+                    CreatedBy = "Demo data", CreatedAt = now,
+                });
+            }
+        }
 
         Product Find(string sku) => catalogue.Single(c => c.Product.Sku == sku).Product;
         InquiryItem Line(string sku, int qty) => new()
