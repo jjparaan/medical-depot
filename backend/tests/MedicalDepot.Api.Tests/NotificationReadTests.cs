@@ -139,6 +139,43 @@ public class NotificationReadTests(ApiFactory factory) : IClassFixture<ApiFactor
     }
 
     [Fact]
+    public async Task A_fixed_problem_clears_everyones_records_when_anyone_loads_the_bell_so_a_recurrence_is_new_for_all()
+    {
+        var (alice, aliceId) = await UserAsync();
+        var (bob, _) = await UserAsync();
+        var product = await LowStockProductAsync();
+        await ReadAsync(alice, (NotificationKinds.LowStock, product));
+        await TestData.AddStockAsync(factory, product, 20); // fixed while Alice is away
+        Assert.Single(await RecordsAsync(aliceId), r => r.SubjectId == product);
+
+        await ListAsync(bob); // someone else opens the bell
+
+        Assert.DoesNotContain(await RecordsAsync(aliceId), r => r.SubjectId == product);
+        await TestData.AddStockAsync(factory, product, -15, StockReason.Adjustment); // low again before Alice looks
+        var recurred = Find(await ListAsync(alice), NotificationKinds.LowStock, product);
+        Assert.NotNull(recurred);
+        Assert.False(recurred.Read);
+    }
+
+    [Fact]
+    public async Task Records_of_kinds_the_caller_may_not_see_are_never_cleared_by_their_list()
+    {
+        var (alice, aliceId) = await UserAsync();
+        var product = await LowStockProductAsync();
+        await ReadAsync(alice, (NotificationKinds.LowStock, product));
+        await TestData.AddStockAsync(factory, product, 20); // cleared, but only a products reader computes low stock
+        var role = await factory.CreateCustomRoleAsync(null, Permissions.Inquiries);
+        var (inquiriesOnly, _) = await UserAsync(role);
+
+        await ListAsync(inquiriesOnly);
+
+        Assert.Single(await RecordsAsync(aliceId), r => r.SubjectId == product); // untouched
+
+        await ListAsync(alice); // someone who computes low stock clears it
+        Assert.DoesNotContain(await RecordsAsync(aliceId), r => r.SubjectId == product);
+    }
+
+    [Fact]
     public async Task Mark_all_marks_every_unread_item_the_user_may_see_and_nothing_else()
     {
         var product = await LowStockProductAsync();

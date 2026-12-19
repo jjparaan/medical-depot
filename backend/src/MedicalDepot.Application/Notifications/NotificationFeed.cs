@@ -79,8 +79,27 @@ internal static class NotificationFeed
         db.NotificationReads.AsNoTracking().Where(r => r.UserId == userId && kinds.Contains(r.Kind)).ToListAsync();
 
     /// <summary>
-    /// Deletes records whose problem has cleared, so the notification disappears and a recurrence is unread. Best effort: if a
-    /// concurrent list request deleted the same rows first, nothing is lost and the next request retries whatever is left.
+    /// Every person's records of <paramref name="kinds"/> whose problem is not in <paramref name="live"/> any more, tracked for
+    /// deletion. The live set is global (the same for everyone), so a cleared problem is cleared for all; kinds the caller did not
+    /// compute are not touched, because their problems are unknown here. Matching is per kind: a batch that moved from soon to
+    /// expired clears its batch-soon record while the batch is still live as batch-expired.
+    /// </summary>
+    public static async Task<List<NotificationRead>> ClearedAsync(IAppDbContext db, IReadOnlyCollection<string> kinds, IReadOnlyCollection<NotificationItem> live)
+    {
+        var cleared = new List<NotificationRead>();
+        foreach (var kind in kinds)
+        {
+            // One array parameter per kind: the live set is small, so there is no need to batch it.
+            var liveIds = live.Where(i => i.Kind == kind).Select(i => i.SubjectId).ToList();
+            cleared.AddRange(await db.NotificationReads.Where(r => r.Kind == kind && !liveIds.Contains(r.SubjectId)).ToListAsync());
+        }
+        return cleared;
+    }
+
+    /// <summary>
+    /// Deletes records whose problem has cleared, so the notification disappears and a recurrence is unread. Best effort: the rows
+    /// go in one save, so if a concurrent list request already deleted any one of them the whole batch rolls back and the rest
+    /// wait for the next request, which retries whatever is left.
     /// </summary>
     public static async Task ForgetClearedAsync(IAppDbContext db, IEnumerable<NotificationRead> cleared)
     {
@@ -93,7 +112,7 @@ internal static class NotificationFeed
         }
         catch (DbUpdateConcurrencyException)
         {
-            // Another request deleted them first.
+            // Another request deleted at least one of them first; the save rolled back and the next request retries.
         }
         finally
         {
