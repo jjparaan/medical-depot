@@ -201,6 +201,9 @@ namespace MedicalDepot.Infrastructure.Persistence.Migrations
                         .HasMaxLength(260)
                         .HasColumnType("character varying(260)");
 
+                    b.Property<bool>("TracksExpiry")
+                        .HasColumnType("boolean");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -322,10 +325,48 @@ namespace MedicalDepot.Infrastructure.Persistence.Migrations
                     b.ToTable("InquiryNotes");
                 });
 
+            modelBuilder.Entity("MedicalDepot.Domain.Inventory.StockBatch", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly?>("ExpiryDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("LotKey")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("LotNumber")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExpiryDate");
+
+                    b.HasIndex("ProductId", "LotKey")
+                        .IsUnique();
+
+                    b.ToTable("StockBatches");
+                });
+
             modelBuilder.Entity("MedicalDepot.Domain.Inventory.StockMovement", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("BatchId")
                         .HasColumnType("uuid");
 
                     b.Property<DateTimeOffset>("CreatedAt")
@@ -352,6 +393,8 @@ namespace MedicalDepot.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(20)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("BatchId");
 
                     b.HasIndex("ProductId");
 
@@ -435,6 +478,30 @@ namespace MedicalDepot.Infrastructure.Persistence.Migrations
                     b.HasIndex("SaleId");
 
                     b.ToTable("SaleLines");
+                });
+
+            modelBuilder.Entity("MedicalDepot.Domain.Sales.SaleLineAllocation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("BatchId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("SaleLineId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BatchId");
+
+                    b.HasIndex("SaleLineId");
+
+                    b.ToTable("SaleLineAllocations");
                 });
 
             modelBuilder.Entity("MedicalDepot.Domain.Settings.SystemSetting", b =>
@@ -712,13 +779,29 @@ namespace MedicalDepot.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("MedicalDepot.Domain.Inventory.StockBatch", b =>
+                {
+                    b.HasOne("MedicalDepot.Domain.Catalog.Product", null)
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("MedicalDepot.Domain.Inventory.StockMovement", b =>
                 {
+                    b.HasOne("MedicalDepot.Domain.Inventory.StockBatch", "Batch")
+                        .WithMany()
+                        .HasForeignKey("BatchId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("MedicalDepot.Domain.Catalog.Product", "Product")
                         .WithMany()
                         .HasForeignKey("ProductId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("Batch");
 
                     b.Navigation("Product");
                 });
@@ -743,6 +826,21 @@ namespace MedicalDepot.Infrastructure.Persistence.Migrations
                     b.HasOne("MedicalDepot.Domain.Sales.Sale", null)
                         .WithMany("Lines")
                         .HasForeignKey("SaleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("MedicalDepot.Domain.Sales.SaleLineAllocation", b =>
+                {
+                    b.HasOne("MedicalDepot.Domain.Inventory.StockBatch", null)
+                        .WithMany()
+                        .HasForeignKey("BatchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("MedicalDepot.Domain.Sales.SaleLine", null)
+                        .WithMany("Allocations")
+                        .HasForeignKey("SaleLineId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
@@ -810,6 +908,11 @@ namespace MedicalDepot.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("MedicalDepot.Domain.Sales.Sale", b =>
                 {
                     b.Navigation("Lines");
+                });
+
+            modelBuilder.Entity("MedicalDepot.Domain.Sales.SaleLine", b =>
+                {
+                    b.Navigation("Allocations");
                 });
 #pragma warning restore 612, 618
         }

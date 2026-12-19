@@ -13,6 +13,8 @@ public static class SettingNames
     public const string StockHistoryRows = "stock_history_rows";
     public const string ProductMaxRetailPrice = "product_max_retail_price";
     public const string ReportRangeDays = "report_range_days";
+    public const string ExpiryAlertDays = "expiry_alert_days";
+    public const string DashboardExpiryListSize = "dashboard_expiry_list_size";
 }
 
 public enum SettingKind
@@ -116,6 +118,10 @@ public static class SettingDefinitions
             "Highest retail/cost price (PHP) accepted when saving a product."),
         new(SettingNames.ReportRangeDays, "7,30,90", SettingKind.IntegerList, 1, 3650,
             "Day ranges offered on the Reports page, separated by commas. All time is always offered."),
+        new(SettingNames.ExpiryAlertDays, "90", SettingKind.Integer, 1, 730,
+            "Batches expiring within this many days are flagged as expiring soon."),
+        new(SettingNames.DashboardExpiryListSize, "10", SettingKind.Integer, 1, 100,
+            "How many expiring or expired batches the dashboard lists."),
     ];
 
     private static readonly Dictionary<string, SettingDefinition> ByName =

@@ -22,6 +22,7 @@ public class Product
     public decimal CostPrice { get; set; }
     public bool IsPrescriptionOnly { get; set; }
     public bool IsPublished { get; set; }
+    public bool TracksExpiry { get; set; }
     public string? ImageUrl { get; set; }
     public int ReorderLevel { get; set; }
     public DateTimeOffset CreatedAt { get; set; }

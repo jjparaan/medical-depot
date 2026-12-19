@@ -20,10 +20,12 @@ public interface IAppDbContext
     DbSet<Category> Categories { get; }
     DbSet<Product> Products { get; }
     DbSet<StockMovement> StockMovements { get; }
+    DbSet<StockBatch> StockBatches { get; }
     DbSet<Inquiry> Inquiries { get; }
     DbSet<InquiryNote> InquiryNotes { get; }
     DbSet<Sale> Sales { get; }
     DbSet<SaleLine> SaleLines { get; }
+    DbSet<SaleLineAllocation> SaleLineAllocations { get; }
     DbSet<SystemSetting> SystemSettings { get; }
     DbSet<RolePermission> RolePermissions { get; }
     DbSet<AuditEntry> AuditEntries { get; }
