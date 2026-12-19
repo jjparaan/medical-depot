@@ -24,6 +24,7 @@ interface FormValues {
   imageUrl: string
   isPrescriptionOnly: boolean
   isPublished: boolean
+  tracksExpiry: boolean
 }
 
 const emptyValues: FormValues = {
@@ -40,6 +41,7 @@ const emptyValues: FormValues = {
   imageUrl: '',
   isPrescriptionOnly: false,
   isPublished: false,
+  tracksExpiry: true,
 }
 
 const fromProduct = (p: AdminProduct): FormValues => ({
@@ -56,6 +58,7 @@ const fromProduct = (p: AdminProduct): FormValues => ({
   imageUrl: p.imageUrl ?? '',
   isPrescriptionOnly: p.isPrescriptionOnly,
   isPublished: p.isPublished,
+  tracksExpiry: p.tracksExpiry,
 })
 
 const blankToNull = (text: string) => text.trim() || null
@@ -99,6 +102,7 @@ const toInput = (v: FormValues): ProductInput => ({
   isPublished: v.isPublished,
   imageUrl: blankToNull(v.imageUrl),
   reorderLevel: Number(v.reorderLevel),
+  tracksExpiry: v.tracksExpiry,
 })
 
 export function ProductFormPage() {
@@ -151,6 +155,11 @@ function ProductForm({ product }: { product?: AdminProduct }) {
       else navigate(`/admin/products/${result.id}`, { replace: true, state: { flash: 'Product created.' } })
     },
     onError: (error) => {
+      // A conflict carries the server's own sentence (for example "Move or write off the stock in its batches first.").
+      if (error instanceof ApiError && error.status === 409) {
+        setErrors({ form: [error.message] })
+        return
+      }
       const { fieldErrors, formMessage } = splitErrors(error, fieldKeys, 'Could not save the product. Please try again.')
       setErrors(formMessage ? { ...fieldErrors, form: [formMessage] } : fieldErrors)
     },
@@ -223,6 +232,8 @@ function ProductForm({ product }: { product?: AdminProduct }) {
                 ...current,
                 productType,
                 isPrescriptionOnly: productType === 'Pharmacy' ? current.isPrescriptionOnly : false,
+                // A new medicine tracks expiry by default and new equipment does not; an existing product keeps its choice.
+                tracksExpiry: product ? current.tracksExpiry : productType === 'Pharmacy',
               }))
             }}
           >
@@ -284,6 +295,12 @@ function ProductForm({ product }: { product?: AdminProduct }) {
         onChange={(checked) => set('isPrescriptionOnly', checked)}
       />
       {error('isPrescriptionOnly') && <span className="field-error">{error('isPrescriptionOnly')}</span>}
+      <CheckField
+        id="tracksExpiry"
+        label="Tracks expiry (lot numbers and expiry dates)"
+        checked={values.tracksExpiry}
+        onChange={(checked) => set('tracksExpiry', checked)}
+      />
       <CheckField
         id="isPublished"
         label="Published (visible in the shop)"

@@ -15,6 +15,8 @@ const movement = (overrides: Partial<StockMovement> = {}): StockMovement => ({
   quantityChange: 10,
   reason: 'Received',
   note: 'Opening stock',
+  batchId: null,
+  lotNumber: null,
   createdBy: 'Sam Staff',
   createdAt: '2026-02-01T09:00:00Z',
   ...overrides,

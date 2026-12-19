@@ -24,6 +24,7 @@ export interface AdminProduct {
   imageUrl: string | null
   reorderLevel: number
   stockOnHand: number
+  tracksExpiry: boolean
   createdAt: string
   updatedAt: string
 }
@@ -41,12 +42,15 @@ export interface ProductInput {
   isPublished: boolean
   imageUrl: string | null
   reorderLevel: number
+  tracksExpiry: boolean
 }
 export interface StockMovement {
   id: string
   quantityChange: number
   reason: StockReason
   note: string | null
+  batchId: string | null
+  lotNumber: string | null
   createdBy: string
   createdAt: string
 }
@@ -54,4 +58,21 @@ export interface StockMovementInput {
   quantityChange: number
   reason: StockReason
   note: string | null
+  batchId?: string | null
+  lotNumber?: string | null
+  expiryDate?: string | null
+}
+
+export type BatchStatus = 'Ok' | 'ExpiringSoon' | 'Expired'
+export interface Batch {
+  id: string
+  lotNumber: string
+  /** yyyy-MM-dd, or null for an opening batch nobody has dated yet. */
+  expiryDate: string | null
+  quantity: number
+  status: BatchStatus
+}
+export interface BatchInput {
+  lotNumber: string
+  expiryDate: string
 }

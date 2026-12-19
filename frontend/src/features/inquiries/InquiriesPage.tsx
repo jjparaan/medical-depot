@@ -19,14 +19,26 @@ const filters: { label: string; value: InquiryStatus | '' }[] = [
 
 export function InquiriesPage() {
   const queryClient = useQueryClient()
-  // The dashboard card links here with ?followUp=due. It only sets the starting state; nothing is written back to the URL.
-  const [searchParams] = useSearchParams()
-  const [dueOnly, setDueOnly] = useState(() => searchParams.get('followUp') === 'due')
-  const [status, setStatus] = useState<InquiryStatus | ''>(() => (searchParams.get('followUp') === 'due' ? '' : 'New'))
+  // The follow-up chip follows the URL, so a link to ?followUp=due (the dashboard card, the bell) works while the page is open.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const dueOnly = searchParams.get('followUp') === 'due'
+  const [status, setStatus] = useState<InquiryStatus | ''>('New')
+  function setDueOnly(due: boolean) {
+    const next = new URLSearchParams(searchParams)
+    if (due) next.set('followUp', 'due')
+    else next.delete('followUp')
+    setSearchParams(next, { replace: true })
+  }
   const [searchInput, setSearchInput] = useState('')
   const [search, setSearch] = useState('')
   const [grouped, setGrouped] = useState(true)
   const [page, setPage] = useState(1)
+  // A link can switch the chip while the page is open on a later page; start the new view from page 1.
+  const [seenDueOnly, setSeenDueOnly] = useState(dueOnly)
+  if (seenDueOnly !== dueOnly) {
+    setSeenDueOnly(dueOnly)
+    setPage(1)
+  }
   // Explicit user choice per customer key; absent = default (open only when the customer shows a single inquiry).
   const [expansion, setExpansion] = useState<Record<string, boolean>>({})
 
@@ -41,7 +53,7 @@ export function InquiriesPage() {
   }, [searchInput, search])
 
   const params = {
-    status: status || undefined,
+    status: dueOnly ? undefined : status || undefined,
     followUp: dueOnly ? ('due' as const) : undefined,
     search: search || undefined,
     page,
@@ -110,7 +122,6 @@ export function InquiriesPage() {
           className="chip"
           aria-pressed={dueOnly}
           onClick={() => {
-            setStatus('')
             setDueOnly(true)
             setPage(1)
           }}
