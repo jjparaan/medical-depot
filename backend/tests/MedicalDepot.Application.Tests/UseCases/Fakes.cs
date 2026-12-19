@@ -4,6 +4,7 @@ using MedicalDepot.Domain.Auth;
 using MedicalDepot.Domain.Catalog;
 using MedicalDepot.Domain.Inquiries;
 using MedicalDepot.Domain.Inventory;
+using MedicalDepot.Domain.Notifications;
 using MedicalDepot.Domain.Sales;
 using MedicalDepot.Domain.Settings;
 using Microsoft.EntityFrameworkCore;
@@ -157,6 +158,7 @@ internal sealed class FakeAppDbContext : IAppDbContext
     public DbSet<SystemSetting> SystemSettings => throw new NotSupportedException();
     public DbSet<RolePermission> RolePermissions => throw new NotSupportedException();
     public DbSet<AuditEntry> AuditEntries => Audit;
+    public DbSet<NotificationRead> NotificationReads => throw new NotSupportedException();
     public ChangeTracker ChangeTracker => throw new NotSupportedException();
     public EntityEntry<TEntity> Entry<TEntity>(TEntity entity) where TEntity : class => throw new NotSupportedException();
     public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)

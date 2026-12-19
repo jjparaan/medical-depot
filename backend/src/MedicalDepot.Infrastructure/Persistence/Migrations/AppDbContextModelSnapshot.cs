@@ -401,6 +401,26 @@ namespace MedicalDepot.Infrastructure.Persistence.Migrations
                     b.ToTable("StockMovements");
                 });
 
+            modelBuilder.Entity("MedicalDepot.Domain.Notifications.NotificationRead", b =>
+                {
+                    b.Property<string>("UserId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Kind")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<Guid>("SubjectId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("ReadAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("UserId", "Kind", "SubjectId");
+
+                    b.ToTable("NotificationReads");
+                });
+
             modelBuilder.Entity("MedicalDepot.Domain.Sales.Sale", b =>
                 {
                     b.Property<Guid>("Id")

@@ -5,6 +5,7 @@ using MedicalDepot.Domain.Auth;
 using MedicalDepot.Domain.Catalog;
 using MedicalDepot.Domain.Inquiries;
 using MedicalDepot.Domain.Inventory;
+using MedicalDepot.Domain.Notifications;
 using MedicalDepot.Domain.Sales;
 using MedicalDepot.Domain.Settings;
 using MedicalDepot.Infrastructure.Identity;
@@ -29,6 +30,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();
     public DbSet<RolePermission> RolePermissions => Set<RolePermission>();
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
+    public DbSet<NotificationRead> NotificationReads => Set<NotificationRead>();
 
     private static readonly JsonSerializerOptions ChangesJson = new(JsonSerializerDefaults.Web);
 
@@ -171,6 +173,15 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             e.HasIndex(a => a.At).IsDescending();
             e.HasIndex(a => new { a.Area, a.At }).IsDescending(false, true);
             e.HasIndex(a => new { a.ActorId, a.At }).IsDescending(false, true);
+        });
+
+        builder.Entity<NotificationRead>(e =>
+        {
+            // One record per person and notification. No foreign keys (see NotificationRead): a stale record is harmless and
+            // the bell's housekeeping removes it when its problem clears.
+            e.HasKey(r => new { r.UserId, r.Kind, r.SubjectId });
+            e.Property(r => r.UserId).IsRequired();
+            e.Property(r => r.Kind).HasMaxLength(20).IsRequired();
         });
 
         builder.Entity<InquiryItem>(e =>
