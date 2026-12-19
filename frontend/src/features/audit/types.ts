@@ -22,8 +22,9 @@ export interface AuditEntry {
   ipAddress: string | null
 }
 
-/** What the filters offer: every account that appears in the log, and the areas. */
+/** What the filters offer: every account that appears in the log with the role(s) it holds now, those roles, and the areas. */
 export interface AuditFilters {
-  actors: { id: string; name: string }[]
+  actors: { id: string; name: string; roles: string[] }[]
+  roles: string[]
   areas: string[]
 }

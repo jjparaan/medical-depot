@@ -33,8 +33,9 @@ const lastParams = (api: ReturnType<typeof mockApi>) => {
   const calls = api.callsTo(LIST)
   return calls[calls.length - 1].url.searchParams
 }
-const entries = () => within(screen.getByRole('list', { name: 'Audit entries' })).getAllByRole('listitem')
-const rowOf = (summary: string) => screen.getByText(summary).closest('li')!
+// Each entry is its own tbody of the log table (its row, plus the details row once opened).
+const entries = () => Array.from(screen.getByRole('table', { name: 'Audit entries' }).querySelectorAll<HTMLElement>(':scope > tbody'))
+const rowOf = (summary: string) => screen.getByText(summary).closest('tbody')!
 
 const failedSignIn = () =>
   auditEntry({
@@ -80,7 +81,7 @@ describe('AuditLogPage list', () => {
 
     renderApp('/admin/audit')
 
-    const row = (await screen.findByText('Failed sign-in for "jdoe"')).closest('li')!
+    const row = (await screen.findByText('Failed sign-in for "jdoe"')).closest('tbody')!
     expect(row).toHaveTextContent('Unknown')
     expect(row).toHaveTextContent('"jdoe"')
     expect(within(row).getByText('Sign in')).toHaveClass('badge')
@@ -91,7 +92,7 @@ describe('AuditLogPage list', () => {
 
     renderApp('/admin/audit')
 
-    expect((await screen.findByText('Something happened')).closest('li')).toHaveTextContent('Unknown')
+    expect((await screen.findByText('Something happened')).closest('tbody')).toHaveTextContent('Unknown')
   })
 
   it('shows the empty state', async () => {
@@ -100,7 +101,7 @@ describe('AuditLogPage list', () => {
     renderApp('/admin/audit')
 
     expect(await screen.findByText('No entries match.')).toBeInTheDocument()
-    expect(screen.queryByRole('list', { name: 'Audit entries' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('table', { name: 'Audit entries' })).not.toBeInTheDocument()
   })
 
   it('shows an alert when the log cannot be loaded', async () => {
@@ -145,7 +146,7 @@ describe('AuditLogPage details', () => {
     renderApp('/admin/audit')
     const toggle = await screen.findByRole('button', { name: 'Details for Edited account maria' })
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+    expect(screen.queryByRole('table', { name: /^Changes to/ })).not.toBeInTheDocument()
 
     await user.click(toggle)
 
@@ -166,7 +167,7 @@ describe('AuditLogPage details', () => {
     await user.click(toggle)
 
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+    expect(screen.queryByRole('table', { name: /^Changes to/ })).not.toBeInTheDocument()
   })
 
   it('opens the sign-in details: username and IP address', async () => {
@@ -203,7 +204,7 @@ describe('AuditLogPage details', () => {
 
     expect(screen.getByRole('button', { name: 'Details for Edit A' })).toHaveAttribute('aria-expanded', 'false')
     expect(screen.getByRole('button', { name: 'Details for Edit B' })).toHaveAttribute('aria-expanded', 'true')
-    expect(screen.getAllByRole('table')).toHaveLength(1)
+    expect(screen.getAllByRole('table', { name: /^Changes to/ })).toHaveLength(1)
   })
 })
 
@@ -220,13 +221,18 @@ describe('AuditLogPage filters and paging', () => {
     return api
   }
 
-  it('offers the people and areas from the filters endpoint', async () => {
+  it('offers the roles, users and areas from the filters endpoint, Role first and each with an All choice', async () => {
     serve()
     renderApp('/admin/audit')
 
-    const person = await screen.findByRole('combobox', { name: 'Person' })
-    await waitFor(() => expect(within(person).getAllByRole('option')).toHaveLength(3))
-    expect(within(person).getAllByRole('option').map((o) => o.textContent)).toEqual(['All people', 'Test Owner', 'Sam Santos'])
+    const user = await screen.findByRole('combobox', { name: 'User' })
+    await waitFor(() => expect(within(user).getAllByRole('option')).toHaveLength(3))
+    expect(within(user).getAllByRole('option').map((o) => o.textContent)).toEqual(['All users', 'Test Owner', 'Sam Santos'])
+    const role = screen.getByRole('combobox', { name: 'Role' })
+    expect(within(role).getAllByRole('option').map((o) => o.textContent)).toEqual(['All roles', 'Owner', 'Staff'])
+    expect(screen.queryByRole('combobox', { name: 'Person' })).not.toBeInTheDocument()
+    // Role comes before User in the filter bar.
+    expect(role.compareDocumentPosition(user) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     const area = screen.getByRole('combobox', { name: 'Area' })
     expect(within(area).getAllByRole('option').map((o) => o.textContent)).toEqual([
       'All areas', 'Sales', 'Stock', 'Products', 'Users', 'Roles', 'Settings', 'Inquiries', 'Sign in',
@@ -254,14 +260,100 @@ describe('AuditLogPage filters and paging', () => {
     expect(screen.queryByRole('navigation', { name: 'Pagination' })).not.toBeInTheDocument()
   })
 
-  it('sends the person and returns to page 1', async () => {
+  it('sends the user and returns to page 1', async () => {
     const user = userEvent.setup()
     const api = await onPageTwo(user)
 
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Person' }), 'Sam Santos')
+    await user.selectOptions(screen.getByRole('combobox', { name: 'User' }), 'Sam Santos')
 
     await waitFor(() => expect(lastParams(api).get('actorId')).toBe('u2'))
     expect(lastParams(api).get('page')).toBe('1')
+  })
+
+  it('sends the role and returns to page 1', async () => {
+    const user = userEvent.setup()
+    const api = await onPageTwo(user)
+
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Role' }), 'Staff')
+
+    await waitFor(() => expect(lastParams(api).get('role')).toBe('Staff'))
+    expect(lastParams(api).get('page')).toBe('1')
+  })
+
+  describe('role and user narrow each other', () => {
+    const team = () =>
+      serve([auditEntry()], {
+        [FILTERS]: () =>
+          auditFilters({
+            actors: [
+              { id: 'u1', name: 'Test Owner', roles: ['Owner'] },
+              { id: 'u2', name: 'Sam Santos', roles: ['Staff'] },
+              { id: 'u3', name: 'Tess Tan', roles: ['Staff'] },
+            ],
+            roles: ['Owner', 'Staff'],
+          }),
+      })
+    const optionsOf = (name: string) => within(screen.getByRole('combobox', { name })).getAllByRole('option').map((o) => o.textContent)
+
+    it('a role leaves only the users who hold it', async () => {
+      const user = userEvent.setup()
+      team()
+      renderApp('/admin/audit')
+      await screen.findByRole('option', { name: 'Tess Tan' })
+
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Role' }), 'Staff')
+
+      expect(optionsOf('User')).toEqual(['All users', 'Sam Santos', 'Tess Tan'])
+      expect(optionsOf('Role')).toEqual(['All roles', 'Owner', 'Staff'])
+
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Role' }), '')
+
+      expect(optionsOf('User')).toEqual(['All users', 'Test Owner', 'Sam Santos', 'Tess Tan'])
+    })
+
+    it('a user leaves only the roles that user holds, and All brings them back', async () => {
+      const user = userEvent.setup()
+      team()
+      renderApp('/admin/audit')
+      await screen.findByRole('option', { name: 'Tess Tan' })
+
+      await user.selectOptions(screen.getByRole('combobox', { name: 'User' }), 'Tess Tan')
+
+      expect(optionsOf('Role')).toEqual(['All roles', 'Staff'])
+      expect(optionsOf('User')).toEqual(['All users', 'Test Owner', 'Sam Santos', 'Tess Tan'])
+
+      await user.selectOptions(screen.getByRole('combobox', { name: 'User' }), '')
+
+      expect(optionsOf('Role')).toEqual(['All roles', 'Owner', 'Staff'])
+    })
+
+    it('keeps a chosen user when a role they hold is chosen', async () => {
+      const user = userEvent.setup()
+      const api = team()
+      renderApp('/admin/audit')
+      await screen.findByRole('option', { name: 'Tess Tan' })
+      await user.selectOptions(screen.getByRole('combobox', { name: 'User' }), 'Sam Santos')
+      await waitFor(() => expect(lastParams(api).get('actorId')).toBe('u2'))
+
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Role' }), 'Staff')
+
+      await waitFor(() => expect(lastParams(api).get('role')).toBe('Staff'))
+      expect(lastParams(api).get('actorId')).toBe('u2')
+      expect(screen.getByRole('combobox', { name: 'User' })).toHaveValue('u2')
+    })
+
+    it('sends role and user together', async () => {
+      const user = userEvent.setup()
+      const api = team()
+      renderApp('/admin/audit')
+      await screen.findByRole('option', { name: 'Tess Tan' })
+
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Role' }), 'Staff')
+      await user.selectOptions(screen.getByRole('combobox', { name: 'User' }), 'Tess Tan')
+
+      await waitFor(() => expect(lastParams(api).get('actorId')).toBe('u3'))
+      expect(lastParams(api).get('role')).toBe('Staff')
+    })
   })
 
   it('sends the area and returns to page 1', async () => {
@@ -324,7 +416,7 @@ describe('AuditLogPage filters and paging', () => {
     renderApp('/admin/audit')
     await screen.findByRole('option', { name: 'Sam Santos' })
 
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Person' }), 'Sam Santos')
+    await user.selectOptions(screen.getByRole('combobox', { name: 'User' }), 'Sam Santos')
     await user.selectOptions(screen.getByRole('combobox', { name: 'Area' }), 'Users')
 
     await waitFor(() => expect(lastParams(api).get('area')).toBe('Users'))

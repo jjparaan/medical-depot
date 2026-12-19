@@ -9,19 +9,21 @@ namespace MedicalDepot.Application.Audit;
 
 /// <summary>
 /// The audit log's filters. <c>From</c> and <c>To</c> are Philippine calendar days written <c>yyyy-MM-dd</c>, both inclusive;
-/// <c>Area</c> is one of <see cref="AuditAreas.All"/>; <c>Search</c> matches the summary, target label or actor name.
+/// <c>Role</c> is a stored role name: only entries by accounts that hold it now (the log does not keep the role an entry was
+/// made under); <c>Area</c> is one of <see cref="AuditAreas.All"/>; <c>Search</c> matches the summary, target label or actor name.
 /// </summary>
-public record AuditQuery(string? From, string? To, string? ActorId, string? Area, string? Search, int Page = 1, int PageSize = 25);
+public record AuditQuery(string? From, string? To, string? ActorId, string? Role, string? Area, string? Search, int Page = 1, int PageSize = 25);
 
 /// <summary>
 /// One page of audit entries, newest first, narrowed by whichever filters are given. The clock is part of the constructor
 /// the design fixes (the other lists take it); reading a log needs no "now", so it is not used.
 /// </summary>
-public sealed class ListAuditEntries(IAppDbContext db, ITextSearch search, TimeProvider clock)
+public sealed class ListAuditEntries(IAppDbContext db, ITextSearch search, IIdentityService identity, TimeProvider clock)
 {
     private const string DateFormat = "yyyy-MM-dd";
     public const string DateInvalid = "Date is invalid.";
     public const string AreaInvalid = "Area is invalid.";
+    public const string RoleInvalid = "Role is invalid.";
 
     public async Task<Result<PagedResult<AuditEntryDto>>> ExecuteAsync(AuditQuery request)
     {
@@ -35,6 +37,13 @@ public sealed class ListAuditEntries(IAppDbContext db, ITextSearch search, TimeP
             area = AuditAreas.All.FirstOrDefault(a => a.Equals(request.Area.Trim(), StringComparison.OrdinalIgnoreCase));
             if (area is null) errors.Add("area", AreaInvalid);
         }
+
+        string? role = null;
+        if (!string.IsNullOrWhiteSpace(request.Role))
+        {
+            role = (await identity.ListRoleNamesAsync()).FirstOrDefault(r => r.Equals(request.Role.Trim(), StringComparison.OrdinalIgnoreCase));
+            if (role is null) errors.Add("role", RoleInvalid);
+        }
         if (errors.Any) return errors;
 
         var (page, pageSize) = Paging.Normalize(request.Page, request.PageSize);
@@ -43,6 +52,12 @@ public sealed class ListAuditEntries(IAppDbContext db, ITextSearch search, TimeP
         if (StartOf(from) is { } start) query = query.Where(a => a.At >= start);
         if (to is { } lastDay && EndOf(lastDay) is { } end) query = query.Where(a => a.At < end);
         if (!string.IsNullOrWhiteSpace(request.ActorId)) query = query.Where(a => a.ActorId == request.ActorId);
+        if (role is not null)
+        {
+            var holders = (await identity.ListUsersAsync())
+                .Where(u => u.Roles.Contains(role, StringComparer.OrdinalIgnoreCase)).Select(u => u.Id).ToList();
+            query = query.Where(a => a.ActorId != null && holders.Contains(a.ActorId));
+        }
         if (area is not null) query = query.Where(a => a.Area == area);
         if (!string.IsNullOrWhiteSpace(request.Search))
             query = search.WhereAnyContains(query, request.Search.Trim(), a => a.Summary, a => a.TargetLabel, a => a.ActorName);

@@ -183,9 +183,10 @@ export function auditEntry(overrides: Partial<AuditEntry> = {}): AuditEntry {
 export function auditFilters(overrides: Partial<AuditFilters> = {}): AuditFilters {
   return {
     actors: [
-      { id: 'u1', name: 'Test Owner' },
-      { id: 'u2', name: 'Sam Santos' },
+      { id: 'u1', name: 'Test Owner', roles: ['Owner'] },
+      { id: 'u2', name: 'Sam Santos', roles: ['Staff'] },
     ],
+    roles: ['Owner', 'Staff'],
     areas: ['Sales', 'Stock', 'Products', 'Users', 'Roles', 'Settings', 'Inquiries', 'SignIn'],
     ...overrides,
   }

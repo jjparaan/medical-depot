@@ -29,7 +29,9 @@ p { margin: 0; }
 ul { margin: 0; padding: 0; list-style: none; }
 
 /* ---- layout ---- */
-.container { width: 100%; max-width: 1100px; margin: 0 auto; padding: 0 1rem; }
+/* The shop and the admin area both use the full width of the window; only the side padding grows on a wide one. */
+.container { width: 100%; padding: 0 1rem; }
+@media (min-width: 900px) { .container { padding: 0 1.5rem; } }
 .page { padding-top: 1rem; padding-bottom: 2rem; min-height: 70vh; }
 .site-header { background: var(--color-primary); color: #fff; }
 .site-header__inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.25rem 1rem; padding-top: 0.5rem; padding-bottom: 0.5rem; }
@@ -51,6 +53,9 @@ ul { margin: 0; padding: 0; list-style: none; }
 .grid { display: grid; gap: 0.75rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (min-width: 640px) { .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (min-width: 960px) { .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+/* The shop's product grid keeps adding columns as the window widens, so a card stays about the same size. */
+@media (min-width: 1400px) { .grid { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+@media (min-width: 1800px) { .grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
 .grid--stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (min-width: 640px) { .grid--stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (min-width: 960px) { .grid--stats { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
@@ -202,6 +207,14 @@ input[type='checkbox']:disabled { opacity: 0.55; cursor: not-allowed; }
 .filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.75rem 1rem; }
 .filters .field { min-width: 0; }
 .filters__select { flex: 0 1 16rem; }
+.filters__search { flex: 1 1 14rem; }
+/* A day filter is compact, with a small clear button beside it; its calendar floats under it at the width a month needs. */
+.filters__date { flex: 0 1 13rem; }
+.filters__date-control { display: flex; align-items: flex-start; gap: 0.5rem; }
+.filters__date-control .datepicker { position: relative; flex: 1 1 0; min-width: 0; }
+.filters__date .datepicker__popup { position: absolute; top: calc(100% + 0.25rem); left: 0; z-index: 30; box-sizing: border-box; width: 21rem; max-width: calc(100vw - 2rem); }
+.filters__date--end .datepicker__popup { left: auto; right: 0; }
+.filters__clear { flex: none; width: 44px; padding: 0; }
 .filters .field--check { padding-bottom: 0; }
 /* One column on phones, two from tablet width up. */
 .list-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
@@ -332,7 +345,8 @@ input[type='checkbox']:disabled { opacity: 0.55; cursor: not-allowed; }
 .admin-shell { --admin-topbar-height: 56px; --admin-sidebar-width: 232px; }
 .admin-topbar { position: sticky; top: 0; z-index: 40; display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; height: var(--admin-topbar-height); padding: 0 1rem; background: #0b3b38; color: #fff; }
 .admin-topbar .brand { min-width: 0; }
-.admin-menu-button { flex: none; min-width: 44px; min-height: 44px; padding: 0.5rem 1rem; border: 1px solid rgba(255, 255, 255, 0.55); border-radius: 8px; background: rgba(255, 255, 255, 0.12); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+.admin-menu-button, .admin-sidebar__close { display: inline-flex; align-items: center; justify-content: center; width: 44px; padding: 0; }
+.admin-menu-button { flex: none; min-width: 44px; min-height: 44px; padding: 0; border: 1px solid rgba(255, 255, 255, 0.55); border-radius: 8px; background: rgba(255, 255, 255, 0.12); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
 .admin-menu-button:hover { background: rgba(255, 255, 255, 0.22); }
 .admin-menu-button:focus-visible, .admin-topbar .brand:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 
@@ -344,7 +358,7 @@ input[type='checkbox']:disabled { opacity: 0.55; cursor: not-allowed; }
 .admin-sidebar[hidden] { display: none; } /* the display above would otherwise win over the browser's [hidden] rule */
 .admin-sidebar__head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.5rem 0.75rem 0.5rem 1rem; border-bottom: 1px solid var(--color-border); }
 .admin-sidebar__title { font-weight: 700; }
-.admin-sidebar__close { min-height: 44px; padding: 0.5rem 0.75rem; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-surface); color: var(--color-text); font: inherit; font-weight: 600; cursor: pointer; }
+.admin-sidebar__close { min-height: 44px; padding: 0; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-surface); color: var(--color-text); font: inherit; font-weight: 600; cursor: pointer; }
 .admin-sidebar__close:hover { background: #eef2f4; }
 .admin-nav { display: flex; flex: 1; flex-direction: column; gap: 0.25rem; padding: 0.75rem; }
 .admin-nav__list { display: flex; flex-direction: column; gap: 0.25rem; }
@@ -368,7 +382,7 @@ input[type='checkbox']:disabled { opacity: 0.55; cursor: not-allowed; }
 @keyframes admin-drawer-in { from { transform: translateX(-100%); } to { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .admin-sidebar { animation: none; } }
 
-/* 900px and up: a fixed-width sidebar beside the content, sticky beneath the top bar; the page keeps its 1100px max width. */
+/* 900px and up: a fixed-width sidebar beside the content, sticky beneath the top bar; the content fills the rest of the width. */
 @media (min-width: 900px) {
   .admin-body { display: flex; align-items: flex-start; }
   .admin-sidebar { position: sticky; top: var(--admin-topbar-height); flex: none; width: var(--admin-sidebar-width); height: calc(100vh - var(--admin-topbar-height)); height: calc(100dvh - var(--admin-topbar-height)); overflow-y: auto; }
@@ -416,44 +430,59 @@ input[type='checkbox']:disabled { opacity: 0.55; cursor: not-allowed; }
 .sale-line__total { margin: 0.5rem 0 0; text-align: right; }
 
 /* ---- audit log: filter bar, entry rows and the before/after table ---- */
-/* The open calendar sits in the flow of its field, so a date field is kept at 21rem (336px) or more. At exactly 336px a day cell is
-   (336 - 24 padding - 2 border - 6 x 2px grid gaps) / 7 = about 42.6px wide (40px tall), a little under the 44px tap target; the
-   field grows above that when the row has room. It wraps by the width the bar really has (the admin sidebar takes 232px of the
-   viewport), not by viewport breakpoints: dates 21rem or more, the rest 13rem or more, each row shares what is left. */
-.audit-filters { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0.75rem 1rem; }
-.audit-filters .field { flex: 1 1 13rem; min-width: 0; max-width: 100%; }
-.audit-filters .audit-filters__date { flex: 1 1 21rem; max-width: min(100%, 26rem); }
-.audit-filters__date .btn { align-self: flex-start; }
-/* On a phone an entry stacks: time and badge on one line, the summary, then the person. */
-.audit-list { margin: 0; padding: 0; list-style: none; }
-.audit-row { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; padding: 0.75rem 1rem; }
-.audit-row__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; color: var(--color-muted); font-size: 0.875rem; }
-.audit-row__summary { margin: 0; overflow-wrap: anywhere; }
-.audit-row__person { margin: 0; font-size: 0.875rem; overflow-wrap: anywhere; }
-.audit-row__toggle { align-self: flex-start; margin-top: 0.25rem; }
-/* The opened details sit in a tinted box, like the inquiry row's follow-up and notes. */
-.audit-row__details { display: flex; flex-direction: column; gap: 0.5rem; margin-top: 0.25rem; padding: 0.5rem 0.75rem; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-bg); min-width: 0; }
-.audit-facts { margin: 0; display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; }
+/* The filter bar uses the shared .filters sizes (day 13rem, dropdowns 16rem, search grows from 14rem), so it matches the other
+   modules; the open calendar floats under its day field, so a day field can stay small. On a phone every field is full width. */
+.audit-filters { align-items: flex-start; }
+@media (max-width: 719px) {
+  .audit-filters .field { flex: 1 1 100%; }
+  .filters__date--end .datepicker__popup { left: 0; right: auto; }
+}
+.audit-filters + * { margin-top: 1.25rem; }
+.audit-grid { width: 100%; border-collapse: separate; border-spacing: 0; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius); overflow: hidden; }
+.audit-grid thead th { padding: 0.625rem 0.75rem; text-align: left; font-size: 0.875rem; color: var(--color-muted); background: #eef2f4; border-bottom: 1px solid var(--color-border); }
+.audit-grid td { padding: 0.5rem 0.75rem; vertical-align: middle; border-bottom: 1px solid var(--color-border); overflow-wrap: anywhere; }
+.audit-entry:last-child td { border-bottom: 0; }
+.audit-entry__row:hover td { background: #f9fbfb; }
+.audit-entry[data-open] > .audit-entry__row td { background: #f3f8f8; }
+/* Narrow content: small side columns (the time wraps onto two lines) so the summary keeps the room; wide content: roomier ones. */
+.audit-entry__when { width: 7.5rem; color: var(--color-muted); font-size: 0.875rem; }
+.audit-entry__area { width: 6.5rem; }
+.audit-entry__person { width: 8rem; color: var(--color-muted); font-size: 0.9375rem; }
+.audit-entry__toggle { width: 4.5rem; text-align: right; }
+@media (min-width: 1200px) {
+  .audit-entry__when { width: 11rem; white-space: nowrap; }
+  .audit-entry__area { width: 8rem; }
+  .audit-entry__person { width: 12rem; }
+}
+.audit-toggle { width: 44px; padding: 0; }
+.audit-toggle[aria-expanded='true'] { background: #e3f0ef; border-color: var(--color-primary); color: var(--color-primary-dark); }
+/* The opened details sit in a tinted row spanning the table. */
+.audit-entry__details td { padding: 0.75rem 1rem 1rem; background: var(--color-bg); }
+.audit-facts { margin: 0 0 0.75rem; display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; }
+.audit-facts:last-child { margin-bottom: 0; }
 .audit-facts dt { color: var(--color-muted); font-size: 0.875rem; font-weight: 600; }
 .audit-facts dd { margin: 0; overflow-wrap: anywhere; }
-.audit-table { width: 100%; table-layout: fixed; border-collapse: collapse; background: var(--color-surface); }
+.audit-table { width: 100%; table-layout: fixed; border-collapse: collapse; background: var(--color-surface); border: 1px solid var(--color-border); }
 .audit-table th, .audit-table td { padding: 0.375rem 0.5rem; text-align: left; vertical-align: top; border-bottom: 1px solid var(--color-border); overflow-wrap: anywhere; }
 .audit-table thead th { font-size: 0.875rem; color: var(--color-muted); background: #eef2f4; }
 .audit-table tbody th { font-weight: 600; }
-/* 720px and up: time and badge in a column, the summary with the person under it, the Details button on the right. The summary
-   column is what is left after 11rem + the button (about 80px) + 2 gaps; the card is the content width less its 32px padding,
-   and from 900px the 232px admin sidebar is taken off the viewport first (content is at most 1100px less the page's 32px). */
-@media (min-width: 720px) {
-  .audit-row { display: grid; grid-template-columns: 11rem minmax(0, 1fr) auto; grid-template-areas: 'meta summary toggle' 'meta person toggle' 'details details details'; align-items: center; gap: 0.25rem 1rem; }
-  .audit-row__meta { grid-area: meta; flex-direction: column; align-items: flex-start; }
-  .audit-row__summary { grid-area: summary; }
-  .audit-row__person { grid-area: person; }
-  .audit-row__toggle { grid-area: toggle; margin-top: 0; }
-  .audit-row__details { grid-area: details; }
-}
-/* 1200px and up there is room to give the person a column of its own (the summary keeps 440px or more). */
-@media (min-width: 1200px) {
-  .audit-row { grid-template-columns: 11rem minmax(0, 1fr) 10rem auto; grid-template-areas: 'meta summary person toggle' 'details details details details'; }
+/* Phones: each entry is a card: time and area on top, the summary, then who and the Details toggle. */
+@media (max-width: 719px) {
+  .audit-grid, .audit-grid tbody { display: block; }
+  .audit-grid { border: 0; border-radius: 0; background: transparent; overflow: visible; }
+  .audit-grid thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .audit-entry { margin-bottom: 0.75rem; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius); overflow: hidden; }
+  .audit-entry__row { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'when area' 'summary summary' 'person toggle'; align-items: center; gap: 0.25rem 0.75rem; padding: 0.75rem 1rem; }
+  .audit-grid .audit-entry__row td { display: block; width: auto; padding: 0; border: 0; background: none; }
+  .audit-grid .audit-entry[data-open] > .audit-entry__row td { background: none; }
+  .audit-entry[data-open] > .audit-entry__row { background: #f3f8f8; }
+  .audit-entry__when { grid-area: when; }
+  .audit-entry__area { grid-area: area; }
+  .audit-entry__summary { grid-area: summary; }
+  .audit-entry__person { grid-area: person; }
+  .audit-entry__toggle { grid-area: toggle; }
+  .audit-entry__details, .audit-grid .audit-entry__details td { display: block; }
+  .audit-grid .audit-entry__details td { padding: 0.5rem 0.75rem 0.75rem; border-top: 1px solid var(--color-border); border-bottom: 0; }
 }
 /* Phones: each change becomes a small card with a label above each value (same pattern as the other tables). */
 @media (max-width: 719px) {

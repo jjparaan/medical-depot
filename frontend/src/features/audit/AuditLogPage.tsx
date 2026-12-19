@@ -9,7 +9,7 @@ const SEARCH_DEBOUNCE_MS = 300
 
 /** The Audit log: a read-only, filterable, paged list of who did what and when, newest first. */
 export function AuditLogPage() {
-  const [filters, setFilters] = useState<AuditFilterValues>({ from: '', to: '', actorId: '', area: '' })
+  const [filters, setFilters] = useState<AuditFilterValues>({ from: '', to: '', role: '', actorId: '', area: '' })
   const [searchInput, setSearchInput] = useState('')
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
@@ -30,6 +30,7 @@ export function AuditLogPage() {
   const params = {
     from: filters.from || undefined,
     to: filters.to || undefined,
+    role: filters.role || undefined,
     actorId: filters.actorId || undefined,
     area: filters.area || undefined,
     search: search || undefined,
@@ -66,11 +67,20 @@ export function AuditLogPage() {
       {data && data.items.length === 0 && <p>No entries match.</p>}
       {data && data.items.length > 0 && (
         <>
-          <ul className="stack audit-list" aria-label="Audit entries">
+          <table className="audit-grid" role="table" aria-label="Audit entries">
+            <thead role="rowgroup">
+              <tr role="row">
+                <th role="columnheader" scope="col">Audited On</th>
+                <th role="columnheader" scope="col">Area</th>
+                <th role="columnheader" scope="col">Details</th>
+                <th role="columnheader" scope="col">By</th>
+                <th role="columnheader" scope="col"><span className="sr-only">Show details</span></th>
+              </tr>
+            </thead>
             {data.items.map((entry) => (
               <AuditEntryRow key={entry.id} entry={entry} />
             ))}
-          </ul>
+          </table>
           <Pagination page={page} pageSize={data.pageSize} total={data.total} onChange={setPage} />
         </>
       )}

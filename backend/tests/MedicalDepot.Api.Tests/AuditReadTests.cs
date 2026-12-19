@@ -2,6 +2,8 @@ using System.Net;
 using System.Text.Json;
 using MedicalDepot.Domain.Audit;
 using MedicalDepot.Domain.Auth;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 
 namespace MedicalDepot.Api.Tests;
 
@@ -16,9 +18,9 @@ public class AuditReadTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Guid Id, DateTimeOffset At, string? ActorId, string? ActorName, string Area, string Action, string Summary,
         string? TargetType, string? TargetId, string? TargetLabel, List<AuditChange> Changes, string? Username, string? IpAddress);
 
-    private sealed record Actor(string Id, string Name);
+    private sealed record Actor(string Id, string Name, string[] Roles);
 
-    private sealed record Filters(List<Actor> Actors, List<string> Areas);
+    private sealed record Filters(List<Actor> Actors, List<string> Roles, List<string> Areas);
 
     /// <summary>A token no other test uses, so a test can narrow the class's shared database to its own entries.</summary>
     private static string Token() => "t" + Guid.NewGuid().ToString("N");
@@ -51,6 +53,14 @@ public class AuditReadTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var response = await client.GetAsync($"{Url}?{query}");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return await response.ReadAsAsync<AuditPage>();
+    }
+
+
+    /// <summary>Creates an account with <paramref name="role"/> and returns its id.</summary>
+    private async Task<string> UserIdAsync(string role)
+    {
+        var username = await factory.CreateUserAsync(role);
+        return await factory.WithDbAsync(db => db.Users.Where(u => u.UserName == username).Select(u => u.Id).SingleAsync());
     }
 
     private async Task<HttpClient> OwnerAsync() => await factory.ClientAsync(Roles.Owner);
@@ -307,6 +317,72 @@ public class AuditReadTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal(["Area is invalid."], await ErrorsAsync(response, "area"));
     }
 
+
+    // ---- role ----
+
+    [Fact]
+    public async Task A_role_narrows_the_log_to_entries_by_accounts_that_hold_it_now()
+    {
+        var token = Token();
+        var staffId = await UserIdAsync(Roles.Staff);
+        var investorId = await UserIdAsync(Roles.Investor);
+        var at = new DateTimeOffset(2026, 3, 10, 12, 0, 0, TimeSpan.Zero);
+        await AddAsync(
+            Entry(at, staffId, summary: $"{token} by staff"),
+            Entry(at.AddMinutes(1), investorId, summary: $"{token} by investor"),
+            Entry(at.AddMinutes(2), Token(), summary: $"{token} by someone with no account"),
+            new AuditEntry
+            {
+                At = at.AddMinutes(3), Area = AuditAreas.SignIn, Action = "auth.login_failed", Summary = $"{token} failed sign-in", Username = "x",
+            });
+        var owner = await OwnerAsync();
+
+        var staff = await ListAsync(owner, $"role=Staff&search={token}");
+        var lower = await ListAsync(owner, $"role=investor&search={token}");
+        var everyone = await ListAsync(owner, $"search={token}");
+        var mismatch = await ListAsync(owner, $"role=Staff&actorId={investorId}&search={token}");
+        var match = await ListAsync(owner, $"role=Staff&actorId={staffId}&search={token}");
+        var blank = await ListAsync(owner, $"role=&search={token}");
+
+        Assert.Equal([$"{token} by staff"], staff.Items.Select(i => i.Summary));
+        Assert.Equal([$"{token} by investor"], lower.Items.Select(i => i.Summary));
+        Assert.Equal(4, everyone.Total);
+        Assert.Empty(mismatch.Items);
+        Assert.Equal([$"{token} by staff"], match.Items.Select(i => i.Summary));
+        Assert.Equal(4, blank.Total);
+        Assert.Equal(1, staff.Total);
+    }
+
+    [Fact]
+    public async Task A_bad_role_is_a_400()
+    {
+        var response = await (await OwnerAsync()).GetAsync($"{Url}?role=NoSuchRole");
+
+        Assert.Equal(["Role is invalid."], await ErrorsAsync(response, "role"));
+    }
+
+    [Fact]
+    public async Task A_custom_role_can_be_filtered_on()
+    {
+        var token = Token();
+        var role = await factory.CreateCustomRoleAsync();
+        var username = await factory.CreateUserAsync(Roles.Staff);
+        var id = await factory.WithDbAsync(async db =>
+        {
+            var user = await db.Users.SingleAsync(u => u.UserName == username);
+            var roleId = await db.Roles.Where(r => r.Name == role).Select(r => r.Id).SingleAsync();
+            db.UserRoles.RemoveRange(db.UserRoles.Where(r => r.UserId == user.Id));
+            db.UserRoles.Add(new IdentityUserRole<string> { UserId = user.Id, RoleId = roleId });
+            await db.SaveChangesAsync();
+            return user.Id;
+        });
+        await AddAsync(Entry(DateTimeOffset.UtcNow, id, summary: $"{token} custom"));
+
+        var page = await ListAsync(await OwnerAsync(), $"role={role}&search={token}");
+
+        Assert.Equal([$"{token} custom"], page.Items.Select(i => i.Summary));
+    }
+
     // ---- /filters ----
 
     [Fact]
@@ -328,7 +404,8 @@ public class AuditReadTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var filters = await response.ReadAsAsync<Filters>();
         var mine = filters.Actors.Where(a => a.Id == idA || a.Id == idB).ToList();
-        Assert.Equal([new Actor(idA, $"{prefix} Aaron"), new Actor(idB, $"{prefix} Bella")], mine);
+        Assert.Equal([(idA, $"{prefix} Aaron"), (idB, $"{prefix} Bella")], mine.Select(a => (a.Id, a.Name)));
+        Assert.All(mine, a => Assert.Empty(a.Roles)); // not real accounts, so no roles
         Assert.Equal(filters.Actors.Count, filters.Actors.Select(a => a.Id).Distinct().Count());
         Assert.Equal(["Sales", "Stock", "Products", "Users", "Roles", "Settings", "Inquiries", "SignIn"], filters.Areas);
     }
@@ -344,6 +421,25 @@ public class AuditReadTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var filters = await (await (await OwnerAsync()).GetAsync($"{Url}/filters")).ReadAsAsync<Filters>();
 
         Assert.DoesNotContain(filters.Actors, a => string.IsNullOrEmpty(a.Id));
+    }
+
+
+    [Fact]
+    public async Task Filters_gives_each_actor_the_roles_it_holds_and_lists_those_roles_once()
+    {
+        var staffId = await UserIdAsync(Roles.Staff);
+        var investorId = await UserIdAsync(Roles.Investor);
+        var at = new DateTimeOffset(2026, 3, 10, 12, 0, 0, TimeSpan.Zero);
+        await AddAsync(Entry(at, staffId, "Sia Staff"), Entry(at, staffId, "Sia Staff"), Entry(at, investorId, "Ivan Investor"));
+
+        var filters = await (await (await OwnerAsync()).GetAsync($"{Url}/filters")).ReadAsAsync<Filters>();
+
+        Assert.Equal([Roles.Staff], filters.Actors.Single(a => a.Id == staffId).Roles);
+        Assert.Equal([Roles.Investor], filters.Actors.Single(a => a.Id == investorId).Roles);
+        Assert.Contains(Roles.Staff, filters.Roles);
+        Assert.Contains(Roles.Investor, filters.Roles);
+        Assert.Equal(filters.Roles.Count, filters.Roles.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.Equal(filters.Roles.Order(StringComparer.OrdinalIgnoreCase), filters.Roles);
     }
 
     // ---- permissions ----
