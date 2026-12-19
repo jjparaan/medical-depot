@@ -90,6 +90,35 @@ public class ReportsInquiryVolumeTests(ApiFactory factory) : IClassFixture<ApiFa
     }
 
     [Fact]
+    public async Task The_previous_total_counts_the_period_of_the_same_length_just_before_and_all_time_has_none()
+    {
+        var (owner, now, _, product, host) = await ArrangeAsync();
+        using var scope = host;
+        await ReportsSupport.AddInquiryAsync(factory, now.AddDays(-1), InquiryStatus.New, (product, 1)); // this period
+        await ReportsSupport.AddInquiryAsync(factory, now.AddDays(-8), InquiryStatus.New, (product, 1)); // previous 7 days
+        await ReportsSupport.AddInquiryAsync(factory, now.AddDays(-9), InquiryStatus.New, (product, 1)); // previous 7 days
+        await ReportsSupport.AddInquiryAsync(factory, now.AddDays(-20), InquiryStatus.New, (product, 1)); // before both
+
+        var week = await ReportsSupport.GetAsync<InquiryVolume>(owner, $"{Url}?range=7");
+        var all = await ReportsSupport.GetAsync<InquiryVolume>(owner, $"{Url}?range=all");
+
+        Assert.Equal((1, 2), (week.Total, week.PreviousTotal));
+        Assert.Null(all.PreviousTotal);
+    }
+
+    [Fact]
+    public async Task The_previous_total_is_given_even_when_this_period_has_no_inquiries()
+    {
+        var (owner, now, _, product, host) = await ArrangeAsync();
+        using var scope = host;
+        await ReportsSupport.AddInquiryAsync(factory, now.AddDays(-10), InquiryStatus.New, (product, 1));
+
+        var volume = await ReportsSupport.GetAsync<InquiryVolume>(owner, $"{Url}?range=7");
+
+        Assert.Equal((0, 1), (volume.Total, volume.PreviousTotal));
+    }
+
+    [Fact]
     public async Task All_time_starts_at_the_week_of_the_first_inquiry()
     {
         var (owner, now, today, product, host) = await ArrangeAsync();

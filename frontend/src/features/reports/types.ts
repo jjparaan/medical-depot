@@ -40,6 +40,8 @@ export interface InquiryVolume {
   buckets: VolumeBucket[]
   /** Inquiries per weekday, Monday first. */
   weekdays: number[]
+  /** Inquiries in the period of the same length just before this one; null for all time. */
+  previousTotal: number | null
 }
 
 export interface OpenInquiryRow {

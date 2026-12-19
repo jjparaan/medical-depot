@@ -37,6 +37,7 @@ export const volumeData = (): InquiryVolume => ({
     { start: '2026-12-09', count: 5 },
   ],
   weekdays: [2, 0, 5, 0, 0, 0, 0],
+  previousTotal: 3,
 })
 
 export const weeklyVolumeData = (): InquiryVolume => ({
@@ -47,6 +48,7 @@ export const weeklyVolumeData = (): InquiryVolume => ({
     { start: '2026-12-07', count: 3 },
   ],
   weekdays: [1, 1, 1, 1, 0, 0, 0],
+  previousTotal: null,
 })
 
 export const openReport = (): OpenInquiries => ({
