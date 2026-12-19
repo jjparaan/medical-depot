@@ -96,6 +96,7 @@ ul { margin: 0; padding: 0; list-style: none; }
 .badge { display: inline-block; padding: 0.1rem 0.5rem; border-radius: 999px; background: #e7edf1; color: var(--color-text); font-size: 0.75rem; font-weight: 600; }
 .badge--rx { background: var(--color-warning-bg); color: var(--color-warning-text); }
 .badge--bad { background: var(--color-danger-bg); color: var(--color-danger); }
+.badge--warn { background: var(--color-warning-bg); color: var(--color-warning-text); }
 .badge--good { background: var(--color-success-bg); color: var(--color-success-text); }
 .chips { display: flex; gap: 0.5rem; padding-bottom: 0.25rem; overflow-x: auto; }
 .chip { flex: none; min-height: 44px; padding: 0.4rem 0.9rem; border: 1px solid var(--color-border); border-radius: 999px; background: var(--color-surface); font: inherit; cursor: pointer; }
@@ -491,4 +492,22 @@ input[type='checkbox']:disabled { opacity: 0.55; cursor: not-allowed; }
   .audit-table tbody tr { margin-bottom: 0.5rem; border: 1px solid var(--color-border); border-radius: 8px; overflow: hidden; }
   .audit-table th, .audit-table td { border-bottom: 0; }
   .audit-table td[data-label]::before { content: attr(data-label); display: block; font-size: 0.875rem; font-weight: 600; color: var(--color-muted); }
+}
+
+/* ---- stock panel: the batches (lots) table; cards on phones, like the users table ---- */
+.batches-table { width: 100%; border-collapse: collapse; background: var(--color-surface); border: 1px solid var(--color-border); }
+.batches-table caption { padding: 0 0 0.5rem; text-align: left; font-weight: 600; }
+.batches-table th, .batches-table td { padding: 0.5rem 0.75rem; text-align: left; vertical-align: top; border-bottom: 1px solid var(--color-border); overflow-wrap: anywhere; }
+.batches-table thead th { font-size: 0.875rem; color: var(--color-muted); background: #eef2f4; }
+.batches-table tbody th { font-weight: 600; }
+.batches-table .field { margin: 0; }
+.batches-cell--actions { width: 1%; white-space: nowrap; text-align: right; }
+@media (max-width: 719px) {
+  .batches-table, .batches-table tbody, .batches-table tr, .batches-table th, .batches-table td { display: block; width: 100%; }
+  .batches-table { border: 0; background: transparent; }
+  .batches-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .batches-table tbody tr { margin-bottom: 0.75rem; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius); overflow: hidden; }
+  .batches-table th, .batches-table td { border-bottom: 0; }
+  .batches-table [data-label]::before { content: attr(data-label); display: block; margin-bottom: 0.25rem; font-size: 0.875rem; font-weight: 600; color: var(--color-muted); }
+  .batches-cell--actions { text-align: left; white-space: normal; }
 }

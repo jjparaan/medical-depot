@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
+import { BatchesTable } from './BatchesTable'
 import { productsApi } from './api'
 import { ApiError } from '@/shared/api/client'
 import type { AdminProduct, StockMovementInput, StockReason } from './types'
 import { Field, firstError } from '@/shared/components/Field'
-import { formatDateTime } from '@/shared/lib/format'
+import { formatDateTime, todayInManila } from '@/shared/lib/format'
 
 /** sign: +1 adds stock, -1 removes it, 0 means the user chooses (adjustments). */
 const reasons: { value: StockReason; sign: 1 | -1 | 0 }[] = [
@@ -18,7 +19,7 @@ const reasons: { value: StockReason; sign: 1 | -1 | 0 }[] = [
 ]
 
 /** Error keys the panel renders next to a field; any other server error becomes a form-level alert. */
-const fieldKeys = ['quantityChange', 'reason', 'note']
+const fieldKeys = ['quantityChange', 'reason', 'note', 'lotNumber', 'expiryDate', 'batchId']
 
 const MAX_QUANTITY = 2147483647
 
@@ -28,6 +29,9 @@ export function StockPanel({ product }: { product: AdminProduct }) {
   const [direction, setDirection] = useState<'increase' | 'decrease'>('increase')
   const [quantity, setQuantity] = useState('')
   const [note, setNote] = useState('')
+  const [lotNumber, setLotNumber] = useState('')
+  const [expiryDate, setExpiryDate] = useState('')
+  const [batchId, setBatchId] = useState('')
   const [errors, setErrors] = useState<Record<string, string[]>>({})
 
   const history = useQuery({
@@ -35,11 +39,21 @@ export function StockPanel({ product }: { product: AdminProduct }) {
     queryFn: () => productsApi.stockMovements(product.id),
   })
 
+  // Same key as the batches table, so the two share one cached request.
+  const batches = useQuery({
+    queryKey: ['admin', 'batches', product.id],
+    queryFn: () => productsApi.batches(product.id),
+    enabled: product.tracksExpiry,
+  })
+
   const record = useMutation({
     mutationFn: (input: StockMovementInput) => productsApi.recordStock(product.id, input),
     onSuccess: async () => {
       setQuantity('')
       setNote('')
+      setLotNumber('')
+      setExpiryDate('')
+      setBatchId('')
       setErrors({})
       await queryClient.invalidateQueries({ queryKey: ['admin'] })
     },
@@ -60,6 +74,8 @@ export function StockPanel({ product }: { product: AdminProduct }) {
 
   const fixedSign = reasons.find((r) => r.value === reason)!.sign
   const low = product.stockOnHand <= product.reorderLevel
+  const receivingByLot = product.tracksExpiry && reason === 'Received'
+  const pickingBatch = product.tracksExpiry && reason !== 'Received'
 
   function onSubmit(event: FormEvent) {
     event.preventDefault()
@@ -70,7 +86,16 @@ export function StockPanel({ product }: { product: AdminProduct }) {
     }
     const sign = fixedSign !== 0 ? fixedSign : direction === 'increase' ? 1 : -1
     setErrors({})
-    record.mutate({ quantityChange: sign * amount, reason, note: note.trim() || null })
+    const input: StockMovementInput = { quantityChange: sign * amount, reason, note: note.trim() || null }
+    if (product.tracksExpiry) {
+      if (reason === 'Received') {
+        input.lotNumber = lotNumber.trim() || null
+        input.expiryDate = expiryDate || null
+      } else {
+        input.batchId = batchId || null
+      }
+    }
+    record.mutate(input)
   }
 
   return (
@@ -82,6 +107,8 @@ export function StockPanel({ product }: { product: AdminProduct }) {
         </span>
         {low && <span className="badge badge--bad">Low stock</span>}
       </p>
+
+      {product.tracksExpiry && <BatchesTable product={product} />}
 
       <form className="stack" onSubmit={onSubmit} noValidate>
         {firstError(errors, 'form') && (
@@ -108,6 +135,36 @@ export function StockPanel({ product }: { product: AdminProduct }) {
               >
                 <option value="increase">Increase</option>
                 <option value="decrease">Decrease</option>
+              </select>
+            </Field>
+          )}
+          {receivingByLot && (
+            <>
+              <Field id="stock-lot" label="Lot number" error={firstError(errors, 'lotNumber')}>
+                <input id="stock-lot" value={lotNumber} onChange={(e) => setLotNumber(e.target.value)} />
+              </Field>
+              <Field id="stock-expiry" label="Expiry date" error={firstError(errors, 'expiryDate')}>
+                <input
+                  id="stock-expiry"
+                  type="date"
+                  min={todayInManila()}
+                  value={expiryDate}
+                  onChange={(e) => setExpiryDate(e.target.value)}
+                />
+              </Field>
+            </>
+          )}
+          {pickingBatch && (
+            <Field id="stock-batch" label="Batch" error={firstError(errors, 'batchId')}>
+              <select id="stock-batch" value={batchId} onChange={(e) => setBatchId(e.target.value)}>
+                <option value="">Choose a batch</option>
+                {(batches.data ?? [])
+                  .filter((b) => b.quantity > 0)
+                  .map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {`${b.lotNumber} · ${b.expiryDate ?? 'no expiry'} · ${b.quantity} on hand${b.status === 'Expired' ? ' (expired)' : ''}`}
+                    </option>
+                  ))}
               </select>
             </Field>
           )}
@@ -143,6 +200,7 @@ export function StockPanel({ product }: { product: AdminProduct }) {
             <li key={m.id} className="row row--between">
               <span>
                 <strong>{m.quantityChange > 0 ? `+${m.quantityChange}` : m.quantityChange}</strong> {m.reason}
+                {m.lotNumber ? ` — lot ${m.lotNumber}` : ''}
                 {m.note ? ` — ${m.note}` : ''}
               </span>
               <span className="muted">
