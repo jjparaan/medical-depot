@@ -1,11 +1,12 @@
 import { api } from '@/shared/api/client'
 import type { Paged } from '@/shared/api/types'
-import type { AdminProduct, Category, ProductInput, StockMovement, StockMovementInput } from './types'
+import type { AdminProduct, Batch, BatchInput, Category, ProductInput, StockMovement, StockMovementInput } from './types'
 
 export type AdminProductFilters = {
   search?: string
   categoryId?: string
   lowStockOnly?: boolean
+  expiry?: 'expired' | 'soon'
   page?: number
 }
 
@@ -22,4 +23,8 @@ export const productsApi = {
   stockMovements: (productId: string) => api<StockMovement[]>(`/admin/products/${productId}/stock-movements`),
   recordStock: (productId: string, input: StockMovementInput) =>
     api<StockMovement>(`/admin/products/${productId}/stock-movements`, { method: 'POST', body: input }),
+
+  batches: (productId: string) => api<Batch[]>(`/admin/products/${productId}/batches`),
+  updateBatch: (productId: string, batchId: string, input: BatchInput) =>
+    api<Batch>(`/admin/products/${productId}/batches/${batchId}`, { method: 'PUT', body: input }),
 }

@@ -1,10 +1,12 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { Link, useLocation } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
 import { adminCategory, adminProduct, paged } from '@/shared/test/fixtures'
 import { signedIn } from '@/shared/test/auth'
 import { mockApi } from '@/shared/test/mockApi'
-import { renderApp } from '@/shared/test/render'
+import { renderApp, renderRoute } from '@/shared/test/render'
+import { ProductsPage } from './ProductsPage'
 
 const PRODUCTS = 'GET /api/admin/products'
 
@@ -64,6 +66,83 @@ describe('ProductsPage', () => {
 
     await user.click(screen.getByLabelText('Low stock only'))
     await waitFor(() => expect(lastParams(api).get('lowStockOnly')).toBe('true'))
+  })
+
+  it('opens on the expiry filter carried by the URL', async () => {
+    const api = setup()
+    renderApp('/admin/products?expiry=expired')
+
+    await screen.findByRole('list', { name: 'Products' })
+    expect(api.callsTo(PRODUCTS)[0].url.searchParams.get('expiry')).toBe('expired')
+    expect(screen.getByLabelText('Expiry')).toHaveValue('expired')
+    expect(screen.getByRole('option', { name: 'Expired' })).toBeInTheDocument()
+  })
+
+  it('opens on the low stock filter carried by the URL', async () => {
+    const api = setup()
+    renderApp('/admin/products?lowStock=1')
+
+    await screen.findByRole('list', { name: 'Products' })
+    expect(api.callsTo(PRODUCTS)[0].url.searchParams.get('lowStockOnly')).toBe('true')
+    expect(screen.getByLabelText('Low stock only')).toBeChecked()
+  })
+
+  it('ignores an unknown expiry value in the URL', async () => {
+    const api = setup()
+    renderApp('/admin/products?expiry=whenever')
+
+    await screen.findByRole('list', { name: 'Products' })
+    expect(api.callsTo(PRODUCTS)[0].url.searchParams.get('expiry')).toBeNull()
+    expect(screen.getByLabelText('Expiry')).toHaveValue('')
+  })
+
+  it('requests the chosen expiry filter, writes it to the URL and goes back to page 1', async () => {
+    const user = userEvent.setup()
+    const api = setup(paged([adminProduct()], { total: 45, pageSize: 20 }))
+    function Where() {
+      const location = useLocation()
+      return <output aria-label="location">{location.pathname + location.search}</output>
+    }
+    renderRoute(
+      <>
+        <ProductsPage />
+        <Where />
+      </>,
+      { path: '/admin/products', url: '/admin/products' },
+    )
+    await screen.findByText('Page 1 of 3')
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    await waitFor(() => expect(lastParams(api).get('page')).toBe('2'))
+
+    await user.selectOptions(screen.getByLabelText('Expiry'), 'Expiring soon')
+
+    await waitFor(() => expect(lastParams(api).get('expiry')).toBe('soon'))
+    expect(lastParams(api).get('page')).toBe('1')
+    expect(screen.getByLabelText('location')).toHaveTextContent('/admin/products?expiry=soon')
+
+    await user.selectOptions(screen.getByLabelText('Expiry'), 'Any')
+    // The unfiltered first page is already cached, so no new request is made; the URL and the select show it.
+    await waitFor(() => expect(screen.getByLabelText('location')).toHaveTextContent(/^\/admin\/products$/))
+    expect(screen.getByLabelText('Expiry')).toHaveValue('')
+  })
+
+  it('follows a link to an expiry filter while the page is already open', async () => {
+    const user = userEvent.setup()
+    const api = setup()
+    renderRoute(
+      <>
+        <Link to="/admin/products?expiry=soon">Expiring lots</Link>
+        <ProductsPage />
+      </>,
+      { path: '/admin/products', url: '/admin/products' },
+    )
+    await screen.findByRole('list', { name: 'Products' })
+    expect(screen.getByLabelText('Expiry')).toHaveValue('')
+
+    await user.click(screen.getByRole('link', { name: 'Expiring lots' }))
+
+    await waitFor(() => expect(lastParams(api).get('expiry')).toBe('soon'))
+    expect(screen.getByLabelText('Expiry')).toHaveValue('soon')
   })
 
   it('pages through results and shows an empty state', async () => {

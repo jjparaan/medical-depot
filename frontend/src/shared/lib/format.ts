@@ -16,10 +16,14 @@ export const formatLocalDateTime = (iso: string): string => localDateTime.format
 
 // A calendar date with no time of day (yyyy-MM-dd). Read as UTC and formatted as UTC so it never shifts a day.
 const dateOnly = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })
+const expiryDate = new Intl.DateTimeFormat('en-US', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
 const manilaToday = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' })
 
 /** A yyyy-MM-dd calendar date as e.g. "Mon, Dec 21". */
 export const formatDateOnly = (isoDate: string): string => dateOnly.format(new Date(`${isoDate}T00:00:00Z`))
+
+/** A yyyy-MM-dd calendar date with its year, e.g. "Dec 21, 2026"; for expiry dates, which can be years away. */
+export const formatExpiryDate = (isoDate: string): string => expiryDate.format(new Date(`${isoDate}T00:00:00Z`))
 
 /** Today's calendar day in the Philippines as yyyy-MM-dd, whatever the viewer's own time zone is. */
 export function todayInManila(): string {

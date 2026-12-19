@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { daysFromTodayInManila, followUpStatus, formatDateOnly, formatDateTime, formatMoney, todayInManila } from './format'
+import { daysFromTodayInManila, followUpStatus, formatDateOnly, formatDateTime, formatExpiryDate, formatMoney, todayInManila } from './format'
 
 describe('format', () => {
   it('formats money as Philippine pesos with two decimals', () => {
@@ -10,6 +10,13 @@ describe('format', () => {
   it('formats a calendar date without shifting it across time zones', () => {
     expect(formatDateOnly('2026-12-21')).toBe('Mon, Dec 21')
     expect(formatDateOnly('2026-01-01')).toBe('Thu, Jan 1')
+  })
+
+  it('formats an expiry date with its year, without shifting it across time zones', () => {
+    expect(formatExpiryDate('2027-01-10')).toBe('Jan 10, 2027')
+    expect(formatExpiryDate('2028-01-10')).not.toBe(formatExpiryDate('2027-01-10'))
+    expect(formatExpiryDate('2026-12-31')).toBe('Dec 31, 2026')
+    expect(formatExpiryDate('2027-01-01')).toBe('Jan 1, 2027')
   })
 
   describe('Manila calendar day', () => {

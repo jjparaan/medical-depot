@@ -5,6 +5,16 @@ export interface LowStockItem {
   stockOnHand: number
   reorderLevel: number
 }
+export interface ExpiryListItem {
+  productId: string
+  productName: string
+  sku: string
+  batchId: string
+  lotNumber: string
+  expiryDate: string
+  quantity: number
+  daysLeft: number
+}
 export interface DashboardSummary {
   totalProducts: number
   publishedProducts: number
@@ -15,5 +25,10 @@ export interface DashboardSummary {
   outOfStockCount: number
   openInquiries: number
   followUpsDue: number
+  expiredBatches: number
+  expiredUnits: number
+  expiringSoonBatches: number
+  expiringSoonUnits: number
   lowStock: LowStockItem[]
+  expiryList: ExpiryListItem[]
 }

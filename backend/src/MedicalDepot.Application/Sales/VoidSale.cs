@@ -31,14 +31,28 @@ public sealed class VoidSale(IAppDbContext db, TimeProvider clock, IAuditLog aud
         foreach (var productId in productIds.Order()) await db.LockProductAsync(productId);
 
         // Read the sale only after the locks, so a concurrent void has already committed and is seen as such.
-        var sale = await db.Sales.Include(s => s.Lines).FirstOrDefaultAsync(s => s.Id == saleId);
+        var sale = await db.Sales.Include(s => s.Lines).ThenInclude(l => l.Allocations).FirstOrDefaultAsync(s => s.Id == saleId);
         if (sale is null) return Result<SaleDto>.NotFound();
         if (sale.Status == SaleStatus.Voided) return Result<SaleDto>.Conflict("This sale is already voided.");
 
         var now = clock.GetUtcNow();
         var by = user.Name ?? user.Username ?? "unknown";
+        var tracked = await db.Products.Where(p => productIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.TracksExpiry);
         foreach (var line in sale.Lines)
-            db.StockMovements.Add(StockLedger.Entry(line.ProductId, line.Quantity, StockReason.Returned, SaleNotes.Void(sale.InquiryId), by, now));
+        {
+            var note = SaleNotes.Void(sale.InquiryId);
+            if (!tracked[line.ProductId])
+                db.StockMovements.Add(StockLedger.Entry(line.ProductId, line.Quantity, StockReason.Returned, note, by, now));
+            else if (line.Allocations.Count > 0)
+                foreach (var allocation in line.Allocations)
+                    db.StockMovements.Add(StockLedger.Entry(line.ProductId, allocation.Quantity, StockReason.Returned, note, by, now, allocation.BatchId));
+            else
+            {
+                // Sold before the product tracked expiry: the units come back to its opening batch.
+                var opening = await StockLedger.GetOrCreateOpeningAsync(db, line.ProductId, now);
+                db.StockMovements.Add(StockLedger.Entry(line.ProductId, line.Quantity, StockReason.Returned, note, by, now, opening.Id));
+            }
+        }
         sale.Status = SaleStatus.Voided;
         sale.VoidedAt = now;
         sale.VoidedBy = by;

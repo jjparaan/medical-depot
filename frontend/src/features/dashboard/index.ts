@@ -1,3 +1,3 @@
 // Public API of the dashboard slice.
 export { DashboardPage } from './DashboardPage'
-export type { DashboardSummary, LowStockItem } from './types'
+export type { DashboardSummary, ExpiryListItem, LowStockItem } from './types'

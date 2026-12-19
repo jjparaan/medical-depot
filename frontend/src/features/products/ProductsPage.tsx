@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { productsApi } from './api'
 import { CheckField } from '@/shared/components/Field'
 import { Pagination } from '@/shared/components/Pagination'
@@ -11,13 +11,33 @@ export function ProductsPage() {
   const [search, setSearch] = useState('')
   const [term, setTerm] = useState('')
   const [categoryId, setCategoryId] = useState('')
-  const [lowStockOnly, setLowStockOnly] = useState(false)
   const [page, setPage] = useState(1)
+  // The two stock filters live in the URL so links (the dashboard, the expiry bell) can open the page already filtered.
+  const [params, setParams] = useSearchParams()
+  const lowStockOnly = params.get('lowStock') === '1'
+  const expiryParam = params.get('expiry')
+  const expiry = expiryParam === 'expired' || expiryParam === 'soon' ? expiryParam : ''
+
+  // A link can change a filter while the page is open on a later page; start the new view from page 1.
+  const filterKey = `${lowStockOnly}|${expiry}`
+  const [seenFilters, setSeenFilters] = useState(filterKey)
+  if (seenFilters !== filterKey) {
+    setSeenFilters(filterKey)
+    setPage(1)
+  }
+
+  function setFilter(key: 'lowStock' | 'expiry', value: string | null) {
+    const next = new URLSearchParams(params)
+    if (value) next.set(key, value)
+    else next.delete(key)
+    setParams(next, { replace: true })
+    setPage(1)
+  }
 
   const categories = useQuery({ queryKey: ['admin', 'categories'], queryFn: productsApi.categories })
   const products = useQuery({
-    queryKey: ['admin', 'products', term, categoryId, lowStockOnly, page],
-    queryFn: () => productsApi.products({ search: term, categoryId, lowStockOnly, page }),
+    queryKey: ['admin', 'products', term, categoryId, lowStockOnly, expiry, page],
+    queryFn: () => productsApi.products({ search: term, categoryId, lowStockOnly, expiry: expiry || undefined, page }),
     placeholderData: keepPreviousData,
   })
 
@@ -75,11 +95,16 @@ export function ProductsPage() {
           id="low-stock-only"
           label="Low stock only"
           checked={lowStockOnly}
-          onChange={(checked) => {
-            setLowStockOnly(checked)
-            setPage(1)
-          }}
+          onChange={(checked) => setFilter('lowStock', checked ? '1' : null)}
         />
+        <div className="field filters__select">
+          <label htmlFor="product-expiry">Expiry</label>
+          <select id="product-expiry" value={expiry} onChange={(event) => setFilter('expiry', event.target.value || null)}>
+            <option value="">Any</option>
+            <option value="expired">Expired</option>
+            <option value="soon">Expiring soon</option>
+          </select>
+        </div>
       </div>
 
       {products.isPending && <p role="status">Loading products…</p>}

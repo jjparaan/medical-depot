@@ -1,6 +1,7 @@
 using MedicalDepot.Application.Abstractions;
 using MedicalDepot.Application.Common;
 using MedicalDepot.Application.Inquiries;
+using MedicalDepot.Application.Inventory;
 using MedicalDepot.Application.Reports;
 using MedicalDepot.Domain.Inquiries;
 using MedicalDepot.Domain.Settings;
@@ -9,6 +10,9 @@ using Microsoft.EntityFrameworkCore;
 namespace MedicalDepot.Application.Dashboard;
 
 public record LowStockItem(Guid ProductId, string Sku, string Name, int StockOnHand, int ReorderLevel);
+
+public record ExpiryListItem(
+    Guid ProductId, string ProductName, string Sku, Guid BatchId, string LotNumber, DateOnly ExpiryDate, int Quantity, int DaysLeft);
 
 public record DashboardSummary(
     int TotalProducts,
@@ -20,7 +24,12 @@ public record DashboardSummary(
     int OutOfStockCount,
     int OpenInquiries,
     int FollowUpsDue,
-    IReadOnlyList<LowStockItem> LowStock);
+    IReadOnlyList<LowStockItem> LowStock,
+    int ExpiredBatches,
+    int ExpiredUnits,
+    int ExpiringSoonBatches,
+    int ExpiringSoonUnits,
+    IReadOnlyList<ExpiryListItem> ExpiryList);
 
 /// <summary>Stock and inquiry figures for the dashboard, plus the products furthest below their reorder level.</summary>
 public sealed class GetDashboardSummary(IAppDbContext db, ISystemSettings settings, TimeProvider clock)
@@ -37,7 +46,12 @@ public sealed class GetDashboardSummary(IAppDbContext db, ISystemSettings settin
             })
             .ToListAsync();
         var openInquiries = await db.Inquiries.CountAsync(i => i.Status != InquiryStatus.Closed);
-        var followUpsDue = await db.Inquiries.DueOn(PhilippineTime.DateOf(clock.GetUtcNow())).CountAsync();
+        var followUpsDue = await db.Inquiries.DueOn(ExpiryRules.Today(clock)).CountAsync();
+
+        var today = ExpiryRules.Today(clock);
+        var flagged = await ExpiryRules.FlaggedAsync(db, today, settings.GetInt(SettingNames.ExpiryAlertDays));
+        var expired = flagged.Where(f => f.ExpiryDate < today).ToList();
+        var soon = flagged.Where(f => f.ExpiryDate >= today).ToList();
 
         var low = rows.Where(r => r.Stock <= r.ReorderLevel).ToList();
         return new DashboardSummary(
@@ -54,6 +68,14 @@ public sealed class GetDashboardSummary(IAppDbContext db, ISystemSettings settin
                 .OrderBy(r => r.Stock - r.ReorderLevel).ThenBy(r => r.Name)
                 .Take(settings.GetInt(SettingNames.DashboardLowStockListSize))
                 .Select(r => new LowStockItem(r.Id, r.Sku, r.Name, r.Stock, r.ReorderLevel))
+                .ToList(),
+            ExpiredBatches: expired.Count,
+            ExpiredUnits: expired.Sum(f => f.Quantity),
+            ExpiringSoonBatches: soon.Count,
+            ExpiringSoonUnits: soon.Sum(f => f.Quantity),
+            ExpiryList: flagged
+                .Take(settings.GetInt(SettingNames.DashboardExpiryListSize))
+                .Select(f => new ExpiryListItem(f.ProductId, f.ProductName, f.Sku, f.BatchId, f.LotNumber, f.ExpiryDate, f.Quantity, f.ExpiryDate.DayNumber - today.DayNumber))
                 .ToList());
     }
 }

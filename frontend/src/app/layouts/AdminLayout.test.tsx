@@ -38,9 +38,9 @@ afterEach(() => {
   document.body.style.overflow = ''
 })
 
-function renderAdmin(role: Role, url = '/admin', fullName?: string) {
-  mockApi({ ...signedIn(role, fullName) })
-  return render(
+function renderAdmin(role: Role, url = '/admin', fullName?: string, routes: Parameters<typeof mockApi>[0] = {}) {
+  const api = mockApi({ ...signedIn(role, fullName), ...routes })
+  const view = render(
     <AppProviders>
       <MemoryRouter initialEntries={[url]}>
         <Routes>
@@ -58,6 +58,7 @@ function renderAdmin(role: Role, url = '/admin', fullName?: string) {
       </MemoryRouter>
     </AppProviders>,
   )
+  return Object.assign(view, api)
 }
 
 const adminNav = () => screen.findByRole('navigation', { name: 'Admin' })
@@ -133,6 +134,52 @@ describe('admin sidebar on a wide screen', () => {
     expect(await screen.findByText('Login page')).toBeInTheDocument()
     expect(localStorage.getItem('md.token')).toBeNull()
     expect(screen.queryByRole('navigation', { name: 'Admin' })).not.toBeInTheDocument()
+  })
+})
+
+describe('notification bell in the top bar', () => {
+  const alerts = { 'GET /api/notifications': () => ({ expired: 1, expiringSoon: 2, lowStock: 0, followUpsDue: 0, expiryAlertDays: 90 }) }
+
+  it('shows for a Staff user (products and inquiries), on the right of the bar', async () => {
+    stubViewport('desktop')
+    renderAdmin('Staff', '/admin', undefined, alerts)
+
+    const bell = await screen.findByRole('button', { name: 'Notifications, 3 alerts' })
+
+    expect(within(screen.getByRole('banner')).getByRole('button', { name: /Notifications/ })).toBe(bell)
+    expect(bell.closest('.admin-topbar__actions')).not.toBeNull()
+  })
+
+  it('is absent for an Investor, who holds neither products nor inquiries', async () => {
+    stubViewport('desktop')
+    const api = renderAdmin('Investor', '/admin', undefined, alerts)
+
+    await adminNav()
+
+    expect(screen.queryByRole('button', { name: /Notifications/ })).not.toBeInTheDocument()
+    expect(api.callsTo('GET /api/notifications')).toHaveLength(0)
+  })
+
+  it('sits next to the Menu button on a narrow screen', async () => {
+    stubViewport('mobile')
+    renderAdmin('Staff', '/admin', undefined, alerts)
+
+    const bell = await screen.findByRole('button', { name: 'Notifications, 3 alerts' })
+
+    expect(menuButton().parentElement).toBe(bell.closest('.admin-topbar__actions'))
+    expect(bell.parentElement?.nextElementSibling).toBe(menuButton())
+  })
+
+  it('links to the filtered product list from the panel', async () => {
+    const user = userEvent.setup()
+    stubViewport('desktop')
+    renderAdmin('Owner', '/admin', undefined, alerts)
+
+    await user.click(await screen.findByRole('button', { name: 'Notifications, 3 alerts' }))
+    await user.click(screen.getByRole('link', { name: '1 batch expired' }))
+
+    expect(screen.getByText('Products page')).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Notifications' })).not.toBeInTheDocument()
   })
 })
 

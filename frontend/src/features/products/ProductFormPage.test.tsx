@@ -56,7 +56,38 @@ describe('ProductFormPage - new product', () => {
       isPublished: false,
       imageUrl: null,
       reorderLevel: 50,
+      tracksExpiry: true,
     })
+  })
+
+  it('ticks "Tracks expiry" for a new medicine and unticks it for medical equipment', async () => {
+    const user = userEvent.setup({ delay: null })
+    setup()
+    renderApp('/admin/products/new')
+
+    const box = await screen.findByLabelText('Tracks expiry (lot numbers and expiry dates)')
+    expect(box).toBeChecked()
+
+    await user.selectOptions(screen.getByLabelText('Product type'), 'MedicalEquipment')
+    expect(box).not.toBeChecked()
+
+    await user.selectOptions(screen.getByLabelText('Product type'), 'Pharmacy')
+    expect(box).toBeChecked()
+  })
+
+  it('sends tracksExpiry: true when saving a new medicine', async () => {
+    const user = userEvent.setup({ delay: null })
+    const api = setup({
+      'POST /api/admin/products': () => adminProduct({ id: '00000000-0000-4000-8000-0000000000e1' }),
+      'GET /api/admin/products/00000000-0000-4000-8000-0000000000e1': () => adminProduct({ id: '00000000-0000-4000-8000-0000000000e1' }),
+    })
+    renderApp('/admin/products/new')
+
+    await fillBasics(user)
+    await user.click(screen.getByRole('button', { name: 'Save product' }))
+
+    await waitFor(() => expect(api.callsTo('POST /api/admin/products')).toHaveLength(1))
+    expect(api.callsTo('POST /api/admin/products')[0].body).toMatchObject({ tracksExpiry: true })
   })
 
   it('sends the prescription and published flags when ticked', async () => {
@@ -244,6 +275,49 @@ describe('ProductFormPage - edit product', () => {
       price: 4.5,
       costPrice: 2.8,
     })
+  })
+
+  it('leaves an untracked product unticked and still sends tracksExpiry: false on save', async () => {
+    const user = userEvent.setup({ delay: null })
+    const api = setup({
+      'GET /api/admin/products/00000000-0000-4000-8000-0000000000a1': () => adminProduct({ tracksExpiry: false }),
+      'PUT /api/admin/products/00000000-0000-4000-8000-0000000000a1': () => adminProduct(),
+    })
+    renderApp('/admin/products/00000000-0000-4000-8000-0000000000a1')
+
+    expect(await screen.findByLabelText('Tracks expiry (lot numbers and expiry dates)')).not.toBeChecked()
+    await user.click(screen.getByRole('button', { name: 'Save product' }))
+
+    await screen.findByText('Saved.')
+    expect(api.callsTo('PUT /api/admin/products/00000000-0000-4000-8000-0000000000a1')[0].body).toHaveProperty('tracksExpiry', false)
+  })
+
+  it('keeps the saved flag when the product type is changed on an existing product', async () => {
+    const user = userEvent.setup({ delay: null })
+    setup({
+      'GET /api/admin/products/00000000-0000-4000-8000-0000000000a1': () => adminProduct({ tracksExpiry: true }),
+    })
+    renderApp('/admin/products/00000000-0000-4000-8000-0000000000a1')
+
+    const box = await screen.findByLabelText('Tracks expiry (lot numbers and expiry dates)')
+    expect(box).toBeChecked()
+    await user.selectOptions(screen.getByLabelText('Product type'), 'MedicalEquipment')
+    expect(box).toBeChecked()
+  })
+
+  it('shows the server message when the save is refused with a 409', async () => {
+    const user = userEvent.setup({ delay: null })
+    setup({
+      'GET /api/admin/products/00000000-0000-4000-8000-0000000000a1': () => adminProduct(),
+      'PUT /api/admin/products/00000000-0000-4000-8000-0000000000a1': () =>
+        jsonResponse(409, { title: 'Move or write off the stock in its batches first.' }),
+    })
+    renderApp('/admin/products/00000000-0000-4000-8000-0000000000a1')
+
+    await user.click(await screen.findByLabelText('Tracks expiry (lot numbers and expiry dates)'))
+    await user.click(screen.getByRole('button', { name: 'Save product' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Move or write off the stock in its batches first.')
   })
 
   it('shows a message when the product does not exist', async () => {

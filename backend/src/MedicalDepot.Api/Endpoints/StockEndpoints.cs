@@ -13,6 +13,10 @@ public static class StockEndpoints
             .RequirePermission(Permissions.Products);
         group.MapGet("/", List);
         group.MapPost("/", Record);
+
+        var batches = app.MapGroup("/api/admin/products/{productId:guid}/batches").RequirePermission(Permissions.Products);
+        batches.MapGet("/", ListBatchesHandler);
+        batches.MapPut("/{batchId:guid}", UpdateBatchHandler);
         return app;
     }
 
@@ -23,4 +27,11 @@ public static class StockEndpoints
         Guid productId, StockMovementRequest request, ClaimsPrincipal user, RecordStockMovement recordStockMovement) =>
         (await recordStockMovement.ExecuteAsync(productId, request, user.ToCurrentUser()))
             .ToCreated(_ => $"/api/admin/products/{productId}/stock-movements");
+
+    private static async Task<IResult> ListBatchesHandler(Guid productId, ListBatches listBatches) =>
+        (await listBatches.ExecuteAsync(productId)).ToOk();
+
+    private static async Task<IResult> UpdateBatchHandler(
+        Guid productId, Guid batchId, BatchRequest request, ClaimsPrincipal user, UpdateBatch updateBatch) =>
+        (await updateBatch.ExecuteAsync(productId, batchId, request, user.ToCurrentUser())).ToOk();
 }

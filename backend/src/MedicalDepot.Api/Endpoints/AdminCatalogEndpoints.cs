@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using MedicalDepot.Api.Common;
 using MedicalDepot.Application.Catalog;
 using MedicalDepot.Domain.Auth;
@@ -29,8 +30,8 @@ public static class AdminCatalogEndpoints
     // ---- products ----
 
     private static async Task<IResult> ListProducts(
-        ListProducts listProducts, string? search, Guid? categoryId, bool lowStockOnly = false, int page = 1, int? pageSize = null) =>
-        (await listProducts.ExecuteAsync(new AdminProductQuery(search, categoryId, lowStockOnly, page, pageSize))).ToOk();
+        ListProducts listProducts, string? search, Guid? categoryId, bool lowStockOnly = false, int page = 1, int? pageSize = null, string? expiry = null) =>
+        (await listProducts.ExecuteAsync(new AdminProductQuery(search, categoryId, lowStockOnly, page, pageSize, expiry))).ToOk();
 
     private static async Task<IResult> GetProduct(Guid id, GetProduct getProduct) =>
         (await getProduct.ExecuteAsync(id)).ToOk();
@@ -38,6 +39,6 @@ public static class AdminCatalogEndpoints
     private static async Task<IResult> CreateProduct(ProductRequest request, CreateProduct createProduct) =>
         (await createProduct.ExecuteAsync(request)).ToCreated(product => $"/api/admin/products/{product.Id}");
 
-    private static async Task<IResult> UpdateProduct(Guid id, ProductRequest request, UpdateProduct updateProduct) =>
-        (await updateProduct.ExecuteAsync(id, request)).ToOk();
+    private static async Task<IResult> UpdateProduct(Guid id, ProductRequest request, ClaimsPrincipal user, UpdateProduct updateProduct) =>
+        (await updateProduct.ExecuteAsync(id, request, user.ToCurrentUser())).ToOk();
 }

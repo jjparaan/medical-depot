@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
-import type { StockMovement } from './types'
+import type { Batch, StockMovement } from './types'
 import { signedIn } from '@/shared/test/auth'
 import { adminCategory, adminProduct } from '@/shared/test/fixtures'
 import { jsonResponse, mockApi } from '@/shared/test/mockApi'
@@ -15,6 +15,8 @@ const movement = (overrides: Partial<StockMovement> = {}): StockMovement => ({
   quantityChange: 10,
   reason: 'Received',
   note: 'Opening stock',
+  batchId: null,
+  lotNumber: null,
   createdBy: 'Sam Staff',
   createdAt: '2026-02-01T09:00:00Z',
   ...overrides,
@@ -239,5 +241,169 @@ describe('product page integration', () => {
 
     expect(await screen.findByRole('heading', { name: 'New product' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Stock' })).not.toBeInTheDocument()
+  })
+})
+
+describe('StockPanel for a product that tracks expiry', () => {
+  const BATCHES_PATH = '/api/admin/products/00000000-0000-4000-8000-0000000000a1/batches'
+  const batches: Batch[] = [
+    { id: 'b1', lotNumber: 'A1', expiryDate: '2026-12-01', quantity: 4, status: 'Expired' },
+    { id: 'b2', lotNumber: 'B2', expiryDate: '2027-01-10', quantity: 3, status: 'ExpiringSoon' },
+    { id: 'b3', lotNumber: 'C3', expiryDate: '2027-06-30', quantity: 0, status: 'Ok' },
+  ]
+
+  function tracked(history: StockMovement[] = [movement()], onPost?: () => unknown) {
+    return mockApi({
+      [`GET ${URL_PATH}`]: () => history,
+      [`POST ${URL_PATH}`]: onPost ?? (() => movement()),
+      [`GET ${BATCHES_PATH}`]: () => batches,
+    })
+  }
+
+  const trackedPanel = () => renderRoute(<StockPanel product={adminProduct({ stockOnHand: 7, tracksExpiry: true })} />)
+
+  it('shows the batches table above the form', async () => {
+    tracked()
+    trackedPanel()
+
+    expect(await screen.findByRole('table', { name: 'Batches' })).toBeInTheDocument()
+  })
+
+  it('asks for a lot number and expiry date, not a batch, when receiving, and posts them', async () => {
+    const user = userEvent.setup()
+    const api = tracked()
+    trackedPanel()
+
+    await screen.findByRole('table', { name: 'Batches' })
+    expect(screen.getByLabelText('Reason')).toHaveValue('Received')
+    expect(screen.getByLabelText('Lot number')).toBeInTheDocument()
+    expect(screen.getByLabelText('Expiry date')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Batch')).not.toBeInTheDocument()
+
+    await user.type(screen.getByLabelText('Lot number'), 'D4')
+    await user.type(screen.getByLabelText('Expiry date'), '2030-05-31')
+    await user.type(screen.getByLabelText('Quantity'), '12')
+    await user.type(screen.getByLabelText('Note'), 'Delivery')
+    await user.click(screen.getByRole('button', { name: 'Record movement' }))
+
+    await waitFor(() => expect(api.callsTo(`POST ${URL_PATH}`)).toHaveLength(1))
+    expect(api.callsTo(`POST ${URL_PATH}`)[0].body).toEqual({
+      quantityChange: 12,
+      reason: 'Received',
+      lotNumber: 'D4',
+      expiryDate: '2030-05-31',
+      note: 'Delivery',
+    })
+    await waitFor(() => expect(screen.getByLabelText('Lot number')).toHaveValue(''))
+    expect(screen.getByLabelText('Expiry date')).toHaveValue('')
+  })
+
+  it('offers a batch select with the batches that have stock for other reasons, and posts the batch id', async () => {
+    const user = userEvent.setup()
+    const api = tracked()
+    trackedPanel()
+
+    await screen.findByRole('table', { name: 'Batches' })
+    await user.selectOptions(screen.getByLabelText('Reason'), 'Damaged')
+
+    expect(screen.queryByLabelText('Lot number')).not.toBeInTheDocument()
+    const select = await screen.findByLabelText('Batch')
+    await waitFor(() => expect(within(select).getAllByRole('option')).toHaveLength(3))
+    const options = within(select).getAllByRole('option')
+    expect(options[0]).toHaveTextContent('Choose a batch')
+    expect(options[1]).toHaveTextContent('A1 · Dec 1, 2026 · 4 on hand (expired)')
+    expect(options[2]).toHaveTextContent('B2 · Jan 10, 2027 · 3 on hand')
+
+    await user.selectOptions(select, 'B2 · Jan 10, 2027 · 3 on hand')
+    await user.type(screen.getByLabelText('Quantity'), '2')
+    await user.click(screen.getByRole('button', { name: 'Record movement' }))
+
+    await waitFor(() => expect(api.callsTo(`POST ${URL_PATH}`)).toHaveLength(1))
+    expect(api.callsTo(`POST ${URL_PATH}`)[0].body).toEqual({
+      quantityChange: -2,
+      reason: 'Damaged',
+      batchId: 'b2',
+      note: null,
+    })
+    await waitFor(() => expect(screen.getByLabelText('Batch')).toHaveValue(''))
+  })
+
+  it('offers empty batches only for movements that add stock', async () => {
+    const user = userEvent.setup()
+    tracked()
+    trackedPanel()
+
+    await screen.findByRole('table', { name: 'Batches' })
+    const optionsFor = async () => {
+      const select = await screen.findByLabelText('Batch')
+      await waitFor(() => expect(within(select).getAllByRole('option').length).toBeGreaterThan(1))
+      return within(select).getAllByRole('option').map((o) => o.textContent)
+    }
+    const empty = 'C3 · Jun 30, 2027 · 0 on hand'
+
+    await user.selectOptions(screen.getByLabelText('Reason'), 'Returned')
+    expect(await optionsFor()).toContain(empty)
+
+    await user.selectOptions(screen.getByLabelText('Reason'), 'Damaged')
+    expect(await optionsFor()).not.toContain(empty)
+
+    await user.selectOptions(screen.getByLabelText('Reason'), 'Adjustment')
+    expect(await optionsFor()).toContain(empty) // the direction starts on Increase
+    await user.selectOptions(screen.getByLabelText('Direction'), 'decrease')
+    expect(await optionsFor()).not.toContain(empty)
+  })
+
+  it('shows the server error on the batch field when no batch was chosen', async () => {
+    const user = userEvent.setup()
+    tracked([movement()], () =>
+      jsonResponse(400, { title: 'Invalid', errors: { batchId: ['Choose the batch this stock comes from.'] } }),
+    )
+    trackedPanel()
+
+    await screen.findByRole('table', { name: 'Batches' })
+    await user.selectOptions(screen.getByLabelText('Reason'), 'Sold')
+    await user.type(screen.getByLabelText('Quantity'), '1')
+    await user.click(screen.getByRole('button', { name: 'Record movement' }))
+
+    expect(await screen.findByText('Choose the batch this stock comes from.')).toBeInTheDocument()
+    expect(screen.getByLabelText('Batch')).toHaveAccessibleDescription('Choose the batch this stock comes from.')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('shows the server errors on the lot number and expiry date when receiving', async () => {
+    const user = userEvent.setup()
+    tracked([movement()], () =>
+      jsonResponse(400, {
+        title: 'Invalid',
+        errors: { lotNumber: ['Enter the lot number.'], expiryDate: ['Enter the expiry date.'] },
+      }),
+    )
+    trackedPanel()
+
+    await screen.findByRole('table', { name: 'Batches' })
+    await user.type(screen.getByLabelText('Quantity'), '1')
+    await user.click(screen.getByRole('button', { name: 'Record movement' }))
+
+    expect(await screen.findByText('Enter the lot number.')).toBeInTheDocument()
+    expect(screen.getByText('Enter the expiry date.')).toBeInTheDocument()
+  })
+
+  it('shows the lot after the reason in the history', async () => {
+    tracked([movement({ lotNumber: 'A1', batchId: 'b1', note: 'Delivery' })])
+    trackedPanel()
+
+    const history = await screen.findByRole('list', { name: 'Stock history' })
+    expect(within(history).getAllByRole('listitem')[0]).toHaveTextContent('Received — lot A1 — Delivery')
+  })
+
+  it('shows none of this for a product that does not track expiry', async () => {
+    const api = setup()
+    panel()
+
+    await screen.findByRole('list', { name: 'Stock history' })
+    expect(screen.queryByRole('table', { name: 'Batches' })).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Lot number')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Expiry date')).not.toBeInTheDocument()
+    expect(api.calls.filter((c) => c.url.pathname.endsWith('/batches'))).toHaveLength(0)
   })
 })

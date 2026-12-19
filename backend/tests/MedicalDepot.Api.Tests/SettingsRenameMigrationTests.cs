@@ -77,8 +77,9 @@ public class SettingsRenameMigrationTests
         await migrator.MigrateAsync();
 
         var names = (await RowsAsync(db)).Select(r => r.Name).OrderBy(n => n, StringComparer.Ordinal).ToList();
-        // Settings added after the rename (report_range_days) are seeded at startup, not by this migration.
-        var renamed = SettingDefinitions.All.Select(d => d.Name).Where(n => n != SettingNames.ReportRangeDays);
+        // Settings added after the rename (report_range_days, the expiry ones) are seeded at startup, not by this migration.
+        var addedLater = new[] { SettingNames.ReportRangeDays, SettingNames.ExpiryAlertDays, SettingNames.DashboardExpiryListSize };
+        var renamed = SettingDefinitions.All.Select(d => d.Name).Where(n => !addedLater.Contains(n));
         Assert.Equal(renamed.OrderBy(n => n, StringComparer.Ordinal), names);
     }
 

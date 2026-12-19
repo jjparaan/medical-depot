@@ -19,7 +19,8 @@ public record ProductRequest(
     bool IsPrescriptionOnly,
     bool IsPublished,
     string? ImageUrl,
-    int ReorderLevel);
+    int ReorderLevel,
+    bool TracksExpiry = false);
 
 /// <summary>The rules a product create or update must satisfy, and how a valid request is written onto the entity.</summary>
 internal static class ProductRules
@@ -90,6 +91,7 @@ internal static class ProductRules
         product.IsPublished = request.IsPublished;
         product.ImageUrl = NullIfBlank(request.ImageUrl);
         product.ReorderLevel = request.ReorderLevel;
+        product.TracksExpiry = request.TracksExpiry;
     }
 
     private static string? NullIfBlank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();

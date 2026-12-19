@@ -20,10 +20,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<Product> Products => Set<Product>();
     public DbSet<StockMovement> StockMovements => Set<StockMovement>();
+    public DbSet<StockBatch> StockBatches => Set<StockBatch>();
     public DbSet<Inquiry> Inquiries => Set<Inquiry>();
     public DbSet<InquiryNote> InquiryNotes => Set<InquiryNote>();
     public DbSet<Sale> Sales => Set<Sale>();
     public DbSet<SaleLine> SaleLines => Set<SaleLine>();
+    public DbSet<SaleLineAllocation> SaleLineAllocations => Set<SaleLineAllocation>();
     public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();
     public DbSet<RolePermission> RolePermissions => Set<RolePermission>();
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
@@ -85,6 +87,25 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             e.Property(m => m.CreatedBy).HasMaxLength(200).IsRequired();
             e.HasIndex(m => m.ProductId);
             e.HasOne(m => m.Product).WithMany().HasForeignKey(m => m.ProductId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(m => m.BatchId);
+            e.HasOne(m => m.Batch).WithMany().HasForeignKey(m => m.BatchId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<StockBatch>(e =>
+        {
+            e.Property(b => b.LotNumber).HasMaxLength(50).IsRequired();
+            e.Property(b => b.LotKey).HasMaxLength(50).IsRequired();
+            e.Property(b => b.ExpiryDate).HasColumnType("date");
+            e.HasIndex(b => new { b.ProductId, b.LotKey }).IsUnique();
+            e.HasIndex(b => b.ExpiryDate);
+            e.HasOne<Product>().WithMany().HasForeignKey(b => b.ProductId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<SaleLineAllocation>(e =>
+        {
+            e.HasIndex(a => a.SaleLineId);
+            e.HasOne<SaleLine>().WithMany(l => l.Allocations).HasForeignKey(a => a.SaleLineId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<StockBatch>().WithMany().HasForeignKey(a => a.BatchId).OnDelete(DeleteBehavior.Restrict);
         });
 
         builder.Entity<Inquiry>(e =>

@@ -23,7 +23,12 @@ const landingRoutes = {
     outOfStockCount: 0,
     openInquiries: 0,
     followUpsDue: 0,
+    expiredBatches: 0,
+    expiredUnits: 0,
+    expiringSoonBatches: 0,
+    expiringSoonUnits: 0,
     lowStock: [],
+    expiryList: [],
   }),
 }
 

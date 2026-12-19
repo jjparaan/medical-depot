@@ -61,11 +61,30 @@ public sealed class RecordSale(IAppDbContext db, TimeProvider clock, IAuditLog a
             return Result<SaleDto>.Conflict(AlreadySold);
 
         var products = await db.Products.Where(p => productIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id);
+        var today = ExpiryRules.Today(clock);
+        var slicesByItem = new Dictionary<Guid, List<BatchSlice>>();
         foreach (var group in chosen.GroupBy(c => c.Item.ProductId))
         {
-            var onHand = await StockLedger.OnHandAsync(db, group.Key);
-            if (onHand < group.Sum(c => c.Quantity))
-                return Result<SaleDto>.Conflict($"Not enough stock for {products[group.Key].Name}. On hand: {onHand}.");
+            var product = products[group.Key];
+            if (product.TracksExpiry)
+            {
+                // Lines of one product share the pool, so two lines for the same product cannot both take the last units.
+                var pool = await BatchAllocator.PoolAsync(db, group.Key, today);
+                var available = pool.Available;
+                foreach (var line in group)
+                {
+                    var slices = pool.Take(line.Quantity);
+                    if (slices is null)
+                        return Result<SaleDto>.Conflict($"Not enough unexpired stock for {product.Name}. Available: {available}.");
+                    slicesByItem[line.Item.Id] = slices;
+                }
+            }
+            else
+            {
+                var onHand = await StockLedger.OnHandAsync(db, group.Key);
+                if (onHand < group.Sum(c => c.Quantity))
+                    return Result<SaleDto>.Conflict($"Not enough stock for {product.Name}. On hand: {onHand}.");
+            }
         }
 
         var now = clock.GetUtcNow();
@@ -73,15 +92,23 @@ public sealed class RecordSale(IAppDbContext db, TimeProvider clock, IAuditLog a
         var sale = new Sale { InquiryId = inquiry.Id, Status = SaleStatus.Completed, SoldAt = now, SoldBy = by };
         foreach (var (item, quantity, unitPrice) in chosen)
         {
-            sale.Lines.Add(new SaleLine
+            var saleLine = new SaleLine
             {
                 ProductId = item.ProductId,
                 ProductName = item.ProductName,
                 Quantity = quantity,
                 UnitPrice = unitPrice,
                 UnitCost = products[item.ProductId].CostPrice,
-            });
-            db.StockMovements.Add(StockLedger.Entry(item.ProductId, -quantity, StockReason.Sold, SaleNotes.Sold(inquiry.Id), by, now));
+            };
+            sale.Lines.Add(saleLine);
+            if (slicesByItem.TryGetValue(item.Id, out var itemSlices))
+                foreach (var slice in itemSlices)
+                {
+                    saleLine.Allocations.Add(new SaleLineAllocation { BatchId = slice.BatchId, Quantity = slice.Quantity });
+                    db.StockMovements.Add(StockLedger.Entry(item.ProductId, -slice.Quantity, StockReason.Sold, SaleNotes.Sold(inquiry.Id), by, now, slice.BatchId));
+                }
+            else
+                db.StockMovements.Add(StockLedger.Entry(item.ProductId, -quantity, StockReason.Sold, SaleNotes.Sold(inquiry.Id), by, now));
         }
         db.Sales.Add(sale);
         audit.Record(new AuditRecord(

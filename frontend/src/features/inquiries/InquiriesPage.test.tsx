@@ -1,5 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { Link } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
 import type { Inquiry, InquiryCustomer } from './types'
 import { todayInManila } from '@/shared/lib/format'
@@ -7,7 +8,8 @@ import { signedIn } from '@/shared/test/auth'
 import { pickDate } from '@/shared/test/datePicker'
 import { paged, sale, saleDraft } from '@/shared/test/fixtures'
 import { jsonResponse, mockApi } from '@/shared/test/mockApi'
-import { renderApp } from '@/shared/test/render'
+import { renderApp, renderRoute } from '@/shared/test/render'
+import { InquiriesPage } from './InquiriesPage'
 
 const INQUIRIES = 'GET /api/admin/inquiries'
 const CUSTOMERS = 'GET /api/admin/inquiries/customers'
@@ -710,6 +712,27 @@ describe('InquiriesPage follow-up due filter', () => {
     expect(api.callsTo(CUSTOMERS)[0].url.searchParams.get('followUp')).toBe('due')
     expect(api.callsTo(CUSTOMERS)[0].url.searchParams.get('status')).toBeNull()
     expect(screen.getByRole('button', { name: 'New' })).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('selects the chip when a link to followUp=due is followed while the page is open', async () => {
+    const user = userEvent.setup()
+    const api = mockApi(routes([inquiry()]))
+    renderRoute(
+      <>
+        <Link to="/admin/inquiries?followUp=due">Follow-ups bell</Link>
+        <InquiriesPage />
+      </>,
+      { path: '/admin/inquiries', url: '/admin/inquiries' },
+    )
+    expect(await screen.findByRole('button', { name: 'Follow-up due (3)' })).toHaveAttribute('aria-pressed', 'false')
+    await screen.findByRole('list', { name: 'Customers' })
+
+    await user.click(screen.getByRole('link', { name: 'Follow-ups bell' }))
+
+    expect(screen.getByRole('button', { name: 'Follow-up due (3)' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'New' })).toHaveAttribute('aria-pressed', 'false')
+    await waitFor(() => expect(lastParams(api, CUSTOMERS).get('followUp')).toBe('due'))
+    expect(lastParams(api, CUSTOMERS).get('status')).toBeNull()
   })
 
   it('ignores other followUp values in the URL', async () => {
