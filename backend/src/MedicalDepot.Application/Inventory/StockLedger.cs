@@ -17,6 +17,10 @@ internal static class StockLedger
     public static async Task<int> OnHandAsync(IAppDbContext db, Guid productId) =>
         await db.StockMovements.Where(m => m.ProductId == productId).SumAsync(m => (int?)m.QuantityChange) ?? 0;
 
+    /// <summary>A batch's balance: the sum of the movements that point at it. Call after locking the product row inside a transaction.</summary>
+    public static async Task<int> BatchOnHandAsync(IAppDbContext db, Guid batchId) =>
+        await db.StockMovements.Where(m => m.BatchId == batchId).SumAsync(m => (int?)m.QuantityChange) ?? 0;
+
     public static StockMovement Entry(
         Guid productId, int quantityChange, StockReason reason, string? note, string createdBy, DateTimeOffset at, Guid? batchId = null) => new()
     {

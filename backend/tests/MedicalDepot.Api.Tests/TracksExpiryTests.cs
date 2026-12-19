@@ -26,7 +26,7 @@ public class TracksExpiryTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.True(tracked.TracksExpiry);
     }
 
-    [Fact(Skip = "enabled in Task 3 (reads the batches endpoint)")]
+    [Fact]
     public async Task Turning_tracking_on_moves_the_stock_on_hand_into_an_opening_batch_without_changing_it()
     {
         var staff = await factory.ClientAsync(Roles.Staff);
@@ -46,7 +46,7 @@ public class TracksExpiryTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal(BatchStatus.Ok, batch.Status);
     }
 
-    [Fact(Skip = "enabled in Task 3 (reads the batches endpoint)")]
+    [Fact]
     public async Task Turning_tracking_on_with_no_stock_creates_no_batch()
     {
         var staff = await factory.ClientAsync(Roles.Staff);
@@ -80,6 +80,7 @@ public class TracksExpiryTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal([-12, 12], adjustments.Select(m => m.QuantityChange));
         Assert.Null(adjustments[0].BatchId);
         Assert.Equal(batch.Id, adjustments[1].BatchId);
+        Assert.All(adjustments, m => Assert.Equal("Moved into batch OPENING when expiry tracking was turned on", m.Note));
     }
 
     [Fact]
@@ -95,7 +96,7 @@ public class TracksExpiryTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal(0, await factory.WithDbAsync(db => db.StockMovements.CountAsync(m => m.ProductId == product.Id)));
     }
 
-    [Fact(Skip = "enabled in Task 3")]
+    [Fact]
     public async Task Turning_tracking_off_is_refused_while_a_batch_has_stock_and_allowed_when_all_are_empty()
     {
         var staff = await factory.ClientAsync(Roles.Staff);

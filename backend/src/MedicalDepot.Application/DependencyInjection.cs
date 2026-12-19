@@ -44,6 +44,8 @@ public static class DependencyInjection
         // Inventory
         services.AddScoped<ListStockMovements>();
         services.AddScoped<RecordStockMovement>();
+        services.AddScoped<ListBatches>();
+        services.AddScoped<UpdateBatch>();
 
         // Inquiries
         services.AddScoped<SubmitInquiry>();
