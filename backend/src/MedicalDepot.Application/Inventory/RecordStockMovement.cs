@@ -7,7 +7,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace MedicalDepot.Application.Inventory;
 
-public record StockMovementRequest(int QuantityChange, StockReason Reason, string? Note);
+public record StockMovementRequest(
+    int QuantityChange, StockReason Reason, string? Note, Guid? BatchId = null, string? LotNumber = null, DateOnly? ExpiryDate = null);
 
 /// <summary>
 /// Adds a line to a product's stock ledger. The sign must suit the reason, and stock on hand may never go below zero.

@@ -24,7 +24,8 @@ public record AdminProductDto(
     int ReorderLevel,
     int StockOnHand,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    bool TracksExpiry);
 
 internal static class AdminProjection
 {
@@ -34,7 +35,7 @@ internal static class AdminProjection
             p.CategoryId, p.Category!.Name, p.ProductType, p.Price, p.CostPrice,
             p.IsPrescriptionOnly, p.IsPublished, p.ImageUrl, p.ReorderLevel,
             db.StockMovements.Where(m => m.ProductId == p.Id).Sum(m => (int?)m.QuantityChange) ?? 0,
-            p.CreatedAt, p.UpdatedAt));
+            p.CreatedAt, p.UpdatedAt, p.TracksExpiry));
 
     public static Task<AdminProductDto?> LoadAsync(IAppDbContext db, Guid id) =>
         Project(db, db.Products.AsNoTracking().Where(p => p.Id == id)).FirstOrDefaultAsync();

@@ -18,13 +18,25 @@ internal static class StockLedger
         await db.StockMovements.Where(m => m.ProductId == productId).SumAsync(m => (int?)m.QuantityChange) ?? 0;
 
     public static StockMovement Entry(
-        Guid productId, int quantityChange, StockReason reason, string? note, string createdBy, DateTimeOffset at) => new()
+        Guid productId, int quantityChange, StockReason reason, string? note, string createdBy, DateTimeOffset at, Guid? batchId = null) => new()
     {
         ProductId = productId,
+        BatchId = batchId,
         QuantityChange = quantityChange,
         Reason = reason,
         Note = string.IsNullOrWhiteSpace(note) ? null : note.Trim(),
         CreatedBy = createdBy,
         CreatedAt = at,
     };
+
+    /// <summary>The product's opening batch (lot OPENING, no expiry date): found, or added to the context when missing.</summary>
+    public static async Task<StockBatch> GetOrCreateOpeningAsync(IAppDbContext db, Guid productId, DateTimeOffset at)
+    {
+        var key = StockBatch.KeyOf(StockBatch.OpeningLot);
+        var existing = await db.StockBatches.FirstOrDefaultAsync(b => b.ProductId == productId && b.LotKey == key);
+        if (existing is not null) return existing;
+        var batch = new StockBatch { ProductId = productId, LotNumber = StockBatch.OpeningLot, LotKey = key, CreatedAt = at };
+        db.StockBatches.Add(batch);
+        return batch;
+    }
 }
