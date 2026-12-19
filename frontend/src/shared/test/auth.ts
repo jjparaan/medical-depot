@@ -24,5 +24,7 @@ export function signedIn(role: Role, fullName = `Test ${role}`, permissions: Per
       roles: [role],
       permissions,
     }),
+    // The top bar's bell asks for this in every admin test; nothing to report unless a test says otherwise.
+    'GET /api/notifications': () => ({ expired: 0, expiringSoon: 0, lowStock: 0, followUpsDue: 0, expiryAlertDays: 90 }),
   }
 }

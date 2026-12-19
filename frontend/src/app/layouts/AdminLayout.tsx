@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { modulePaths, useAuth } from '@/features/auth'
+import { NotificationBell } from '@/features/notifications'
 import { lockBodyScroll } from '@/shared/lib/scrollLock'
 import { useMediaQuery } from '@/shared/lib/useMediaQuery'
 
@@ -94,20 +95,23 @@ export function AdminLayout() {
         <Link to="/admin" className="brand">
           Medical Depot Admin
         </Link>
-        {!isDesktop && (
-          <button
-            ref={menuButtonRef}
-            type="button"
-            className="admin-menu-button"
-            aria-expanded={open}
-            aria-controls={SIDEBAR_ID}
-            aria-label="Menu"
-            title="Menu"
-            onClick={() => setOpenedOn(open ? null : pathname)}
-          >
-            <MenuIcon />
-          </button>
-        )}
+        <div className="admin-topbar__actions">
+          <NotificationBell />
+          {!isDesktop && (
+            <button
+              ref={menuButtonRef}
+              type="button"
+              className="admin-menu-button"
+              aria-expanded={open}
+              aria-controls={SIDEBAR_ID}
+              aria-label="Menu"
+              title="Menu"
+              onClick={() => setOpenedOn(open ? null : pathname)}
+            >
+              <MenuIcon />
+            </button>
+          )}
+        </div>
       </header>
 
       <div className="admin-body">

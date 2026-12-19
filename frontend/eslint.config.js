@@ -22,6 +22,7 @@ const SLICES = {
   dashboard: ['auth', 'products', 'sales'],
   inquiries: ['sales'],
   'inquiry-cart': [],
+  notifications: ['auth'],
   products: [],
   reports: ['auth'],
   roles: ['auth'],
