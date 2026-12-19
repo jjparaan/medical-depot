@@ -37,7 +37,8 @@ cannot sell the oldest first, and finds out about expired stock only when someon
    balance can never go below zero (400 on `quantityChange`: "Not enough stock in this batch. In batch: {n}."). Sending a
    batch or lot for an untracked product is refused (400 "This product does not track expiry.").
 6. **Turning tracking on** for a product that already has stock creates one batch, lot `OPENING`, **no expiry date**, holding
-   `stock on hand - sum of its batch balances` when that is above zero. Any batch can be edited later (lot number and expiry
+   `stock on hand - sum of its batch balances` when that is above zero. The ledger stays append-only: two Adjustment
+   movements of equal and opposite size (one without a batch, one in `OPENING`) move the stock, so stock on hand does not change. Any batch can be edited later (lot number and expiry
    date) to give it its real details. A batch with no expiry date never counts as expired or expiring and is sold last.
 7. **Turning tracking off** is refused while any batch still has stock (409 "Move or write off the stock in its batches first.").
    When every batch is empty it is allowed; the batches stay as history and new movements have no batch. Turning it on again
@@ -102,7 +103,7 @@ cannot sell the oldest first, and finds out about expired stock only when someon
     | Low stock | `products` | products with stock at or below their reorder level | `/admin/products?lowStock=1` |
     | Follow-ups due | `inquiries` | inquiries due today or overdue (existing definition) | `/admin/inquiries?followUp=due` |
 
-23. **Endpoint:** `GET /api/admin/notifications` (signed-in admin user, any role). Returns
+23. **Endpoint:** `GET /api/notifications` (any signed-in user; deliberately not under `/api/admin`, whose routes each require exactly one module permission). Returns
     `{ expired, expiringSoon, lowStock, followUpsDue, expiryAlertDays }` with each group's count, or `null` for a group the
     caller's permissions do not cover (the page uses `null` to hide the group; 0 hides the row but keeps the bell).
 24. **Freshness:** the bell refetches every 60 seconds, when the window regains focus, and after any change that can move a
@@ -125,7 +126,7 @@ All under the `products` permission unless stated. Names follow the existing sto
 | `GET /api/admin/products/{id}/stock-movements` | none | Each movement gains `batchId` and `lotNumber` (null when none). |
 | `POST` and `PUT /api/admin/products` | existing body plus `tracksExpiry` | Decisions 6 and 7 apply. The admin product JSON gains `tracksExpiry`. |
 | `GET /api/admin/products` | new `expiry=expired\|soon` | Decision 25. |
-| `GET /api/admin/notifications` | none | Decision 23. Signed-in admin user, no module permission. |
+| `GET /api/notifications` | none | Decision 23. Any signed-in user, no module permission; groups are filtered by the caller's permissions. |
 | `GET /api/admin/dashboard/summary` | none | Decision 16. |
 
 The public catalogue API is unchanged.
