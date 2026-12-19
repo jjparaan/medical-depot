@@ -14,7 +14,9 @@ public enum BucketSize
 public record VolumeBucket(DateOnly Start, int Count);
 
 /// <param name="Weekdays">Inquiries per weekday over the period, Monday first.</param>
-public record InquiryVolume(int Total, BucketSize Granularity, IReadOnlyList<VolumeBucket> Buckets, IReadOnlyList<int> Weekdays);
+/// <param name="PreviousTotal">Inquiries in the period of the same length just before this one; null for all time (it has none).</param>
+public record InquiryVolume(
+    int Total, BucketSize Granularity, IReadOnlyList<VolumeBucket> Buckets, IReadOnlyList<int> Weekdays, int? PreviousTotal = null);
 
 /// <summary>How many inquiries arrived, per day or week, in Philippine time.</summary>
 public sealed class GetInquiryVolume(IAppDbContext db, TimeProvider clock, ISystemSettings settings)
@@ -32,11 +34,16 @@ public sealed class GetInquiryVolume(IAppDbContext db, TimeProvider clock, ISyst
         if (parsed.Start(now) is { } start) inquiries = inquiries.Where(i => i.CreatedAt >= start);
         var dates = (await inquiries.Select(i => i.CreatedAt).ToListAsync()).Select(PhilippineTime.DateOf).ToList();
 
+        // The same count over the window just before, so the page can say whether this period is busier or quieter.
+        int? previousTotal = null;
+        if (parsed.Previous(now) is var (previousStart, previousEnd))
+            previousTotal = await db.Inquiries.AsNoTracking().CountAsync(i => i.CreatedAt >= previousStart && i.CreatedAt < previousEnd);
+
         var weekdays = new int[7];
         foreach (var date in dates) weekdays[PhilippineTime.WeekdayIndex(date)]++;
 
         var size = parsed.Days is <= MaxDailyDays ? BucketSize.Day : BucketSize.Week;
-        if (dates.Count == 0) return new InquiryVolume(0, size, [], weekdays);
+        if (dates.Count == 0) return new InquiryVolume(0, size, [], weekdays, previousTotal);
 
         DateOnly Bucket(DateOnly date) => size == BucketSize.Day ? date : PhilippineTime.WeekStart(date);
         var step = size == BucketSize.Day ? 1 : 7;
@@ -50,6 +57,6 @@ public sealed class GetInquiryVolume(IAppDbContext db, TimeProvider clock, ISyst
         for (var bucket = Bucket(firstDate); bucket <= last; bucket = bucket.AddDays(step))
             buckets.Add(new VolumeBucket(bucket, counts.GetValueOrDefault(bucket)));
 
-        return new InquiryVolume(dates.Count, size, buckets, weekdays);
+        return new InquiryVolume(dates.Count, size, buckets, weekdays, previousTotal);
     }
 }

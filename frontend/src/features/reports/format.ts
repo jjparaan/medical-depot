@@ -1,6 +1,7 @@
-import type { BucketSize, RangeValue } from './types'
+import type { BucketSize, InquiryVolume, RangeValue } from './types'
 
 export const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+export const FULL_WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 
 export const rangeLabel = (range: RangeValue): string =>
   range === 'all' ? 'All time' : range === 1 ? '1 day' : `${range} days`
@@ -41,4 +42,38 @@ export function formatPhilippineDateTime(iso: string): string {
   const shifted = new Date(new Date(iso).getTime() + PHILIPPINE_OFFSET_MS)
   const date = `${shifted.getUTCFullYear()}-${pad2(shifted.getUTCMonth() + 1)}-${pad2(shifted.getUTCDate())}`
   return `${date} ${pad2(shifted.getUTCHours())}:${pad2(shifted.getUTCMinutes())}`
+}
+
+/**
+ * The one-sentence reading of the Inquiry volume report: how many, over what period, whether that is up or down on the period
+ * before, and (when everything came lately) that it is all recent. Plain words, so it reads without the chart.
+ */
+export function volumeHeadline(volume: InquiryVolume, range: RangeValue): string {
+  const { total, previousTotal, granularity, buckets } = volume
+  const noun = countLabel(total, 'inquiry', 'inquiries')
+  const period = range === 'all' ? 'in total' : range === 1 ? 'in the last day' : `in the last ${range} days`
+  let sentence = `${noun} ${period}`
+  if (previousTotal !== null) {
+    sentence +=
+      total > previousTotal ? `, up from ${previousTotal} in the period before`
+      : total < previousTotal ? `, down from ${previousTotal} in the period before`
+      : `, the same as the period before (${previousTotal})`
+  }
+  sentence += '.'
+
+  // Everything in the last few buckets of a longer series: say so, since the long empty stretch before it is easy to misread.
+  const firstActive = buckets.findIndex((bucket) => bucket.count > 0)
+  const recent = buckets.length - firstActive
+  if (total > 1 && firstActive > 0 && buckets.length >= 7 && recent * 2 <= buckets.length) {
+    const unit = granularity === 'Day' ? 'days' : 'weeks'
+    sentence += ` All of them came in the last ${recent} ${unit}.`
+  }
+  return sentence
+}
+
+/** Average per bucket, to one decimal place at most ("0.2", "3", "12"). */
+export function averagePerBucket(total: number, buckets: number): string {
+  if (buckets === 0) return '0'
+  const average = total / buckets
+  return String(average >= 10 ? Math.round(average) : Math.round(average * 10) / 10)
 }
