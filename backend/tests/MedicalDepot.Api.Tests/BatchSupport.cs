@@ -66,4 +66,12 @@ internal static class BatchSupport
                 result[batch.LotNumber] = await db.StockMovements.Where(m => m.BatchId == batch.Id).SumAsync(m => (int?)m.QuantityChange) ?? 0;
             return result;
         });
+
+    /// <summary>
+    /// Gives an inquiry a follow-up date straight in the database: the API refuses a past date, and an overdue follow-up is what
+    /// the notification tests need.
+    /// </summary>
+    public static Task SetFollowUpAsync(ApiFactory factory, Guid inquiryId, DateOnly date) =>
+        factory.WithDbAsync(db => db.Inquiries.Where(i => i.Id == inquiryId)
+            .ExecuteUpdateAsync(s => s.SetProperty(i => i.FollowUpOn, (DateOnly?)date)));
 }

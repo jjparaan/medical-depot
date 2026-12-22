@@ -38,7 +38,6 @@ public static class DependencyInjection
         services.AddScoped<ListCategories>();
         services.AddScoped<CreateCategory>();
         services.AddScoped<ListProducts>();
-        services.AddScoped<GetNotifications>();
         services.AddScoped<GetProduct>();
         services.AddScoped<CreateProduct>();
         services.AddScoped<UpdateProduct>();
@@ -67,6 +66,11 @@ public static class DependencyInjection
 
         // Dashboard
         services.AddScoped<GetDashboardSummary>();
+
+        // Notifications (the bell)
+        services.AddScoped<GetNotifications>();
+        services.AddScoped<MarkNotificationsRead>();
+        services.AddScoped<MarkAllNotificationsRead>();
 
         // Reports
         services.AddScoped<GetReportOptions>();

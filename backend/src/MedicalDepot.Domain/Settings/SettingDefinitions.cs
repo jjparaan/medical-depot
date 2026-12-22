@@ -15,6 +15,7 @@ public static class SettingNames
     public const string ReportRangeDays = "report_range_days";
     public const string ExpiryAlertDays = "expiry_alert_days";
     public const string DashboardExpiryListSize = "dashboard_expiry_list_size";
+    public const string NotificationReadRetentionHours = "notification_read_retention_hours";
 }
 
 public enum SettingKind
@@ -122,6 +123,8 @@ public static class SettingDefinitions
             "Batches expiring within this many days are flagged as expiring soon."),
         new(SettingNames.DashboardExpiryListSize, "10", SettingKind.Integer, 1, 100,
             "How many expiring or expired batches the dashboard lists."),
+        new(SettingNames.NotificationReadRetentionHours, "48", SettingKind.Integer, 1, 720,
+            "How many hours a notification you have read stays in the bell before it is removed."),
     ];
 
     private static readonly Dictionary<string, SettingDefinition> ByName =

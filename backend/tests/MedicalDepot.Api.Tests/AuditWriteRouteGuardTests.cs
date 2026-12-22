@@ -38,6 +38,11 @@ public class AuditWriteRouteGuardTests(ApiFactory factory) : IClassFixture<ApiFa
         // The one justified exemption: a customer's public, anonymous submission has no signed-in actor
         // (SubmitInquiry is on the exemption list in AuditGuardTests); staff actions on it are audited above.
         "POST /api/inquiries",
+
+        // Not audited either (MarkNotificationsRead and MarkAllNotificationsRead are exempt in AuditGuardTests): which
+        // notifications a person has read is personal screen state, not a business change.
+        "POST /api/notifications/read",
+        "POST /api/notifications/read-all",
     ];
 
     [Fact]

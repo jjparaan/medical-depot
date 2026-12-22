@@ -138,13 +138,24 @@ describe('admin sidebar on a wide screen', () => {
 })
 
 describe('notification bell in the top bar', () => {
-  const alerts = { 'GET /api/notifications': () => ({ expired: 1, expiringSoon: 2, lowStock: 0, followUpsDue: 0, expiryAlertDays: 90 }) }
+  const alerts = {
+    'GET /api/notifications': () => ({
+      items: [
+        { kind: 'follow-up', subjectId: 'i1', read: false, productId: null, productName: null, lotNumber: null, days: 0, quantity: null, reorderLevel: null, customerName: 'Maria Santos' },
+        { kind: 'low-stock', subjectId: 'p1', read: false, productId: 'p1', productName: 'Vitamin C', lotNumber: null, days: null, quantity: 0, reorderLevel: 10, customerName: null },
+        { kind: 'low-stock', subjectId: 'p2', read: false, productId: 'p2', productName: 'Ibuprofen', lotNumber: null, days: null, quantity: 2, reorderLevel: 10, customerName: null },
+      ],
+      unreadCount: 3,
+      totalCount: 3,
+    }),
+    'POST /api/notifications/read': () => new Response(null, { status: 204 }),
+  }
 
   it('shows for a Staff user (products and inquiries), on the right of the bar', async () => {
     stubViewport('desktop')
     renderAdmin('Staff', '/admin', undefined, alerts)
 
-    const bell = await screen.findByRole('button', { name: 'Notifications, 3 alerts' })
+    const bell = await screen.findByRole('button', { name: 'Notifications, 3 unread' })
 
     expect(within(screen.getByRole('banner')).getByRole('button', { name: /Notifications/ })).toBe(bell)
     expect(bell.closest('.admin-topbar__actions')).not.toBeNull()
@@ -164,22 +175,23 @@ describe('notification bell in the top bar', () => {
     stubViewport('mobile')
     renderAdmin('Staff', '/admin', undefined, alerts)
 
-    const bell = await screen.findByRole('button', { name: 'Notifications, 3 alerts' })
+    const bell = await screen.findByRole('button', { name: 'Notifications, 3 unread' })
 
     expect(menuButton().parentElement).toBe(bell.closest('.admin-topbar__actions'))
     expect(bell.parentElement?.nextElementSibling).toBe(menuButton())
   })
 
-  it('links to the filtered product list from the panel', async () => {
+  it('follows a row of the panel and closes it', async () => {
     const user = userEvent.setup()
     stubViewport('desktop')
-    renderAdmin('Owner', '/admin', undefined, alerts)
+    const api = renderAdmin('Owner', '/admin', undefined, alerts)
 
-    await user.click(await screen.findByRole('button', { name: 'Notifications, 3 alerts' }))
-    await user.click(screen.getByRole('link', { name: '1 batch expired' }))
+    await user.click(await screen.findByRole('button', { name: 'Notifications, 3 unread' }))
+    await user.click(screen.getByRole('link', { name: 'Call back Maria Santos, due today (unread)' }))
 
-    expect(screen.getByText('Products page')).toBeInTheDocument()
+    expect(screen.getByText('Inquiries page')).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Notifications' })).not.toBeInTheDocument()
+    expect(api.callsTo('POST /api/notifications/read')).toHaveLength(1)
   })
 })
 
