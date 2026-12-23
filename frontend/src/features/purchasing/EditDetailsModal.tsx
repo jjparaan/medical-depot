@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { FormEvent, RefObject } from 'react'
 import { purchasingApi } from './api'
 import type { Order } from './types'
@@ -27,6 +27,13 @@ export function EditDetailsModal({ order, returnFocusTo, onClose, onSaved }: Edi
   const [expectedOn, setExpectedOn] = useState(order.expectedOn ?? '')
   const [notes, setNotes] = useState(order.notes ?? '')
   const [errors, setErrors] = useState<SplitErrors>(noErrors)
+  const dateButton = useRef<HTMLButtonElement>(null)
+
+  function clearDate() {
+    setExpectedOn('')
+    // The clear button goes with the date.
+    dateButton.current?.focus()
+  }
 
   const save = useMutation({
     // The server keeps the supplier and lines of a placed order; the request still has to carry them.
@@ -78,9 +85,10 @@ export function EditDetailsModal({ order, returnFocusTo, onClose, onSaved }: Edi
             value={expectedOn}
             onChange={setExpectedOn}
             today={todayInManila()}
+            buttonRef={dateButton}
           />
           {expectedOn && (
-            <button type="button" className="btn" onClick={() => setExpectedOn('')}>
+            <button type="button" className="btn" onClick={clearDate}>
               Clear expected date
             </button>
           )}

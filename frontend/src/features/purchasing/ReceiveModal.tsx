@@ -75,7 +75,9 @@ export function ReceiveModal({ order, returnFocusTo, onClose, onReceived }: Rece
       onReceived(received)
     },
     onError: (error, sent) => {
-      setErrors(serverErrors(error, sent))
+      // Rendered at once, so that the first field marked invalid can be found.
+      flushSync(() => setErrors(serverErrors(error, sent)))
+      focusFirstInvalid()
       // Whatever went wrong, what is shown may be out of date: received meanwhile, or expiry tracking switched.
       void queryClient.invalidateQueries({ queryKey: ['admin'] })
     },
@@ -84,6 +86,7 @@ export function ReceiveModal({ order, returnFocusTo, onClose, onReceived }: Rece
     },
   })
 
+  const focusFirstInvalid = () => form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
   const entry = (line: OrderLine) => entries[line.id] ?? emptyEntry
   const quantityText = (line: OrderLine) => entry(line).quantity ?? String(outstanding(line))
   const change = (lineId: string, values: Partial<Entry>) =>
@@ -116,7 +119,7 @@ export function ReceiveModal({ order, returnFocusTo, onClose, onReceived }: Rece
     // Rendered at once, so that the first field marked invalid can be found.
     flushSync(() => setErrors({ lines: problems, form: nothing ? 'Enter a quantity for at least one line.' : null }))
     if (invalid || nothing) {
-      form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
+      focusFirstInvalid()
       return
     }
     sending.current = true

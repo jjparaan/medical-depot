@@ -139,6 +139,7 @@ describe('ReceiveModal', () => {
     expect(row('Amoxicillin')).toHaveTextContent('At most 3 still to receive.')
     expect(within(row('Amoxicillin')).getByLabelText('Expiry date')).toBeInvalid()
     expect(row('Paracetamol')).not.toHaveTextContent('required')
+    expect(within(row('Amoxicillin')).getByLabelText('Quantity')).toHaveFocus()
     expect(within(row('Paracetamol')).getByLabelText('Quantity')).toBeValid()
   })
 

@@ -126,6 +126,13 @@ function OrderForm({ order }: { order?: Order }) {
   const [errors, setErrors] = useState<Errors>(noErrors)
   const form = useRef<HTMLFormElement>(null)
   const search = useRef<HTMLInputElement>(null)
+  const dateButton = useRef<HTMLButtonElement>(null)
+
+  function clearDate() {
+    setExpectedOn('')
+    // The clear button goes with the date.
+    dateButton.current?.focus()
+  }
 
   const suppliers = useQuery({ queryKey: ['admin', 'suppliers'], queryFn: purchasingApi.suppliers })
   const active = suppliers.data?.filter((supplier) => supplier.isActive) ?? []
@@ -244,9 +251,10 @@ function OrderForm({ order }: { order?: Order }) {
               value={expectedOn}
               onChange={setExpectedOn}
               today={todayInManila()}
+              buttonRef={dateButton}
             />
             {expectedOn && (
-              <button type="button" className="btn" onClick={() => setExpectedOn('')}>
+              <button type="button" className="btn" onClick={clearDate}>
                 Clear expected date
               </button>
             )}

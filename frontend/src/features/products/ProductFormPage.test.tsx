@@ -327,3 +327,50 @@ describe('ProductFormPage - edit product', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not load this product')
   })
 })
+
+describe('ProductFormPage - reopening a product', () => {
+  const ID = '00000000-0000-4000-8000-0000000000a1'
+  const routes = (read: () => unknown, extra: Record<string, (request: MockRequest) => unknown> = {}) =>
+    setup({
+      'GET /api/admin/products': () => ({ items: [adminProduct()], total: 1, page: 1, pageSize: 20 }),
+      [`GET /api/admin/products/${ID}`]: read,
+      ...extra,
+    })
+
+  it('starts the form from a fresh read, not from what was cached', async () => {
+    const user = userEvent.setup({ delay: null })
+    let current = adminProduct({ costPrice: 2.8 })
+    const api = routes(() => current, { [`PUT /api/admin/products/${ID}`]: () => current })
+    renderApp(`/admin/products/${ID}`)
+    expect(await screen.findByLabelText('Cost price (PHP)')).toHaveValue(2.8)
+    await user.click(screen.getByRole('link', { name: 'Back to products' }))
+
+    // A receipt elsewhere changed the cost price while the product was still cached.
+    current = adminProduct({ costPrice: 3.25 })
+    await user.click(await screen.findByRole('link', { name: /Paracetamol 500mg Tablet/ }))
+
+    expect(await screen.findByLabelText('Cost price (PHP)')).toHaveValue(3.25)
+    await user.click(screen.getByRole('button', { name: 'Save product' }))
+    await waitFor(() => expect(api.callsTo(`PUT /api/admin/products/${ID}`)).toHaveLength(1))
+    expect(api.callsTo(`PUT /api/admin/products/${ID}`)[0].body).toMatchObject({ costPrice: 3.25 })
+  })
+
+  it('keeps what is typed in the form when a stock movement reads the product again', async () => {
+    const user = userEvent.setup({ delay: null })
+    let current = adminProduct({ stockOnHand: 120 })
+    routes(() => current, {
+      [`POST /api/admin/products/${ID}/stock-movements`]: () => {
+        current = adminProduct({ stockOnHand: 130 })
+        return {}
+      },
+    })
+    renderApp(`/admin/products/${ID}`)
+    await user.type(await screen.findByLabelText('Name'), ' draft')
+
+    await user.type(screen.getByLabelText('Quantity'), '10')
+    await user.click(screen.getByRole('button', { name: 'Record movement' }))
+
+    await waitFor(() => expect(screen.getByText(/On hand/)).toHaveTextContent('130'))
+    expect(screen.getByLabelText('Name')).toHaveValue('Paracetamol 500mg Tablet draft')
+  })
+})

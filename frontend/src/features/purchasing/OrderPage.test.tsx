@@ -248,6 +248,7 @@ describe('OrderPage: edit details', () => {
 
     const dialog = await open(user)
     await user.click(within(dialog).getByRole('button', { name: 'Clear expected date' }))
+    expect(within(dialog).getByRole('button', { name: /Expected date/ })).toHaveFocus()
     await user.clear(within(dialog).getByLabelText('Notes'))
     await user.click(within(dialog).getByRole('button', { name: 'Save' }))
 

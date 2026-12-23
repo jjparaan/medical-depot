@@ -147,6 +147,7 @@ describe('OrderFormPage: new order', () => {
     await chooseSupplier(user)
     await pickDate(user, '2026-12-28', /Expected date/)
     await user.click(screen.getByRole('button', { name: 'Clear expected date' }))
+    expect(screen.getByRole('button', { name: /^Expected date/ })).toHaveFocus()
     await addProduct(user, /Gauze/)
 
     await save(user)
