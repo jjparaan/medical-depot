@@ -81,11 +81,11 @@ public sealed class SavePurchaseOrder(IAppDbContext db, ISystemSettings settings
 
         if (isDraft)
         {
-            var before = Describe(order.Lines);
-            var after = Describe(lines);
-            if (before != after)
+            var before = order.Lines.OrderBy(l => l.Position).ToList();
+            // Compared in order: moving a line is a change to save, too.
+            if (!before.Select(Contents).SequenceEqual(lines.Select(Contents)))
             {
-                changes.Add("Lines", before, after);
+                AddLineChanges(changes, before, lines);
                 db.PurchaseOrderLines.RemoveRange(order.Lines.ToList());
                 order.Lines.Clear();
                 foreach (var line in lines)
@@ -163,9 +163,36 @@ public sealed class SavePurchaseOrder(IAppDbContext db, ISystemSettings settings
 
     private static string? Iso(DateOnly? day) => day is { } d ? AuditText.Iso(d) : null;
 
-    private static string Describe(IEnumerable<PurchaseOrderLine> lines) =>
-        string.Join("; ", lines.OrderBy(l => l.Position).Select(l =>
-            $"{l.Product!.Name} ({l.Product.Sku}) × {l.Quantity.ToString(CultureInfo.InvariantCulture)} at {AuditText.Money(l.UnitCost)}"));
+    private static (Guid, int, decimal) Contents(PurchaseOrderLine line) => (line.ProductId, line.Quantity, line.UnitCost);
+
+    /// <summary>
+    /// One change per line added, removed or altered (at most twice <see cref="MaxLines"/>), so that every value stays well
+    /// under the length the audit log cuts at, however long the order is.
+    /// </summary>
+    private static void AddLineChanges(ChangeSet changes, List<PurchaseOrderLine> before, List<PurchaseOrderLine> after)
+    {
+        var old = before.ToDictionary(l => l.ProductId);
+        var kept = after.Select(l => l.ProductId).ToHashSet();
+        var any = false;
+        foreach (var line in after)
+        {
+            old.TryGetValue(line.ProductId, out var was);
+            if (was is not null && Contents(was) == Contents(line)) continue;
+            changes.Add(LineField(line), was is null ? null : LineValue(was), LineValue(line));
+            any = true;
+        }
+        foreach (var line in before.Where(l => !kept.Contains(l.ProductId)))
+        {
+            changes.Add(LineField(line), LineValue(line), null);
+            any = true;
+        }
+        if (!any) changes.Add("Line order", null, "Changed");
+    }
+
+    private static string LineField(PurchaseOrderLine line) => $"Line: {line.Product!.Name} ({line.Product.Sku})";
+
+    private static string LineValue(PurchaseOrderLine line) =>
+        $"{line.Quantity.ToString(CultureInfo.InvariantCulture)} at {AuditText.Money(line.UnitCost)}";
 
     private void Record(PurchaseOrder order, string action, string summary, IReadOnlyList<AuditChange>? changes = null) =>
         audit.Record(new AuditRecord(

@@ -357,6 +357,7 @@ public class PurchaseOrderTests(ApiFactory factory) : IClassFixture<ApiFactory>
             (good with { Lines = null }, "lines", count),
             (Lines(), "lines", count),
             (Lines([.. Enumerable.Range(0, 101).Select(_ => new PurchaseOrderLineRequest(Guid.NewGuid(), 1, 1m))]), "lines", count),
+            (Lines(new PurchaseOrderLineRequest[] { null! }), "lines[0].productId", "Product does not exist."),
             (Second(new(Guid.NewGuid(), 1, 1m)), "lines[1].productId", "Product does not exist."),
             (Second(new(a.First.Id, 1, 1m)), "lines[1].productId", "This product is already on the order."),
             (Second(new(a.Second.Id, 0, 1m)), "lines[1].quantity", quantity),
@@ -500,9 +501,8 @@ public class PurchaseOrderTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal(
             [
                 new AuditChange("Notes", "Call before delivery.", "New"),
-                new AuditChange("Lines",
-                    $"{a.First.Name} ({a.First.Sku}) × 10 at ₱3.25; Surgical Mask ({a.Second.Sku}) × 4 at ₱12.50",
-                    $"{a.First.Name} ({a.First.Sku}) × 2 at ₱5.00"),
+                new AuditChange($"Line: {a.First.Name} ({a.First.Sku})", "10 at ₱3.25", "2 at ₱5.00"),
+                new AuditChange($"Line: Surgical Mask ({a.Second.Sku})", "4 at ₱12.50", null),
             ],
             entries[1].Changes);
         Assert.Equal($"Marked purchase order {order.Number} as ordered", entries[2].Summary);
@@ -510,6 +510,40 @@ public class PurchaseOrderTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal($"Cancelled purchase order {order.Number}", entries[3].Summary);
         Assert.Equal([new AuditChange("Status", "Ordered", "Cancelled")], entries[3].Changes);
         Assert.Equal(same.Lines, (await GetAsync(a.Staff, order.Id)).Lines);
+    }
+
+    [Fact]
+    public async Task A_change_to_the_last_line_of_a_long_order_is_audited()
+    {
+        var a = await ArrangeAsync();
+        var products = new List<AdminProductDto>();
+        for (var i = 0; i < 31; i++)
+            products.Add(await TestData.CreateProductAsync(a.Staff, TestData.Product(a.First.CategoryId) with { Name = $"Long line {i:00}" }));
+        var lines = products.Select(p => new PurchaseOrderLineRequest(p.Id, 1, 1m)).ToList();
+        var order = await CreateAsync(a.Staff, a.Request() with { Lines = lines });
+
+        lines[^1] = lines[^1] with { Quantity = 2 };
+        (await a.Staff.PutJsonAsync(OrderUrl(order.Id), a.Request() with { Lines = lines })).EnsureSuccessStatusCode();
+
+        var updated = (await EntriesForAsync(order.Id))[1];
+        Assert.Equal([new AuditChange($"Line: Long line 30 ({products[^1].Sku})", "1 at ₱1.00", "2 at ₱1.00")], updated.Changes);
+    }
+
+    [Fact]
+    public async Task Added_lines_and_a_new_line_order_are_audited()
+    {
+        var a = await ArrangeAsync();
+        var first = new PurchaseOrderLineRequest(a.First.Id, 10, 3.25m);
+        var second = new PurchaseOrderLineRequest(a.Second.Id, 4, 12.50m);
+        var order = await CreateAsync(a.Staff, a.Request() with { Lines = [first] });
+
+        (await a.Staff.PutJsonAsync(OrderUrl(order.Id), a.Request() with { Lines = [first, second] })).EnsureSuccessStatusCode();
+        (await a.Staff.PutJsonAsync(OrderUrl(order.Id), a.Request() with { Lines = [second, first] })).EnsureSuccessStatusCode();
+
+        var entries = await EntriesForAsync(order.Id);
+        Assert.Equal([new AuditChange($"Line: Surgical Mask ({a.Second.Sku})", null, "4 at ₱12.50")], entries[1].Changes);
+        Assert.Equal([new AuditChange("Line order", null, "Changed")], entries[2].Changes);
+        Assert.Equal([a.Second.Id, a.First.Id], (await GetAsync(a.Staff, order.Id)).Lines.Select(l => l.ProductId));
     }
 
     [Fact]
