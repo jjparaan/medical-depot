@@ -26,11 +26,20 @@ function sections(modules: ModuleLink[]) {
   return result
 }
 
-/** The sidebar's module links. A group folds away unless it holds the current page. */
+/** The sidebar's module links. Every group folds away; arriving on one of its pages opens it. */
 export function AdminNavList() {
   const { can } = useAuth()
   const { pathname } = useLocation()
-  const [opened, setOpened] = useState<ModuleGroup[]>([])
+  const isCurrent = (module: ModuleLink) => pathname === module.path || pathname.startsWith(`${module.path}/`)
+  const currentGroup = modulePaths.find(isCurrent)?.group
+
+  const [opened, setOpened] = useState<ModuleGroup[]>(currentGroup ? [currentGroup] : [])
+  // A new page opens its group; on the same page, a group the user folded stays folded.
+  const [seenPath, setSeenPath] = useState(pathname)
+  if (seenPath !== pathname) {
+    setSeenPath(pathname)
+    if (currentGroup && !opened.includes(currentGroup)) setOpened([...opened, currentGroup])
+  }
 
   return (
     <ul className="admin-nav__list">
@@ -38,20 +47,16 @@ export function AdminNavList() {
         // A group of one would only add a click.
         if (!group || modules.length === 1) return modules.map(item)
 
-        const current = modules.some((m) => pathname === m.path || pathname.startsWith(`${m.path}/`))
-        const open = current || opened.includes(group)
+        const open = opened.includes(group)
         const id = `admin-nav-${group.toLowerCase()}`
         return (
           <li key={group}>
             <button
               type="button"
-              className="admin-nav__group"
+              className={!open && group === currentGroup ? 'admin-nav__group admin-nav__group--current' : 'admin-nav__group'}
               aria-expanded={open}
               aria-controls={id}
-              aria-disabled={current || undefined}
-              onClick={() => {
-                if (!current) setOpened(open ? opened.filter((g) => g !== group) : [...opened, group])
-              }}
+              onClick={() => setOpened(open ? opened.filter((g) => g !== group) : [...opened, group])}
             >
               {group}
               <Chevron />

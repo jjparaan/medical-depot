@@ -403,8 +403,8 @@ input[type='checkbox']:disabled { opacity: 0.55; cursor: not-allowed; }
 .admin-nav__sublist { margin-top: 0.25rem; padding-left: 0.75rem; }
 .admin-nav__group { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; width: 100%; min-height: 44px; padding: 0.5rem 0.75rem; border: 0; border-radius: 8px; background: none; color: var(--color-text); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
 .admin-nav__group:hover { background: #eef2f4; }
-.admin-nav__group[aria-disabled='true'] { cursor: default; }
-.admin-nav__group[aria-disabled='true']:hover { background: none; }
+/* Folded away around the current page: the heading says where you are. */
+.admin-nav__group--current, .admin-nav__group--current:hover { background: #e3eeed; color: var(--color-primary-dark); }
 .admin-nav__group:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 2px; }
 .admin-nav__chevron { flex: none; transition: transform 0.15s; }
 .admin-nav__group[aria-expanded='true'] .admin-nav__chevron { transform: rotate(90deg); }

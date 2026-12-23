@@ -52,6 +52,7 @@ function renderAdmin(role: Role, url = '/admin', fullName?: string, routes: Para
               <Route path="dashboard" element={<p>Dashboard page</p>} />
               <Route path="products" element={<p>Products page</p>} />
               <Route path="inquiries" element={<p>Inquiries page</p>} />
+              <Route path="users" element={<p>Users page</p>} />
             </Route>
           </Route>
         </Routes>
@@ -167,19 +168,46 @@ describe('collapsible menu groups', () => {
     expect(within(nav).queryByRole('link', { name: 'Purchasing' })).not.toBeInTheDocument()
   })
 
-  it('keeps the group of the current page open', async () => {
+  it.each([
+    ['Inventory', '/admin/products', 'Products'],
+    ['Administration', '/admin/users', 'Users'],
+  ])('starts %s open on one of its pages, and lets it be collapsed and reopened', async (group, url, link) => {
+    const user = userEvent.setup()
+    stubViewport('desktop')
+    renderAdmin('Owner', url)
+    const nav = await adminNav()
+    const button = groupButton(nav, group)
+
+    expect(button).toHaveAttribute('aria-expanded', 'true')
+
+    await user.click(button)
+
+    expect(button).toHaveAttribute('aria-expanded', 'false')
+    expect(within(nav).queryByRole('link', { name: link })).not.toBeInTheDocument()
+    // Folded away, the heading still says where you are.
+    expect(button).toHaveClass('admin-nav__group--current')
+
+    await user.click(button)
+
+    expect(within(nav).getByRole('link', { name: link })).toHaveAttribute('aria-current', 'page')
+    expect(button).not.toHaveClass('admin-nav__group--current')
+  })
+
+  it('opens the group again when another of its pages is visited', async () => {
     const user = userEvent.setup()
     stubViewport('desktop')
     renderAdmin('Owner', '/admin/products')
     const nav = await adminNav()
-    const inventory = groupButton(nav, 'Inventory')
+    await user.click(groupButton(nav, 'Inventory'))
 
-    expect(inventory).toHaveAttribute('aria-expanded', 'true')
-    expect(inventory).toHaveAttribute('aria-disabled', 'true')
+    await user.click(within(nav).getByRole('link', { name: 'Inquiries' }))
 
-    await user.click(inventory)
+    expect(groupButton(nav, 'Inventory')).toHaveAttribute('aria-expanded', 'false')
 
-    expect(within(nav).getByRole('link', { name: 'Products' })).toBeInTheDocument()
+    await user.click(groupButton(nav, 'Inventory'))
+    await user.click(within(nav).getByRole('link', { name: 'Products' }))
+
+    expect(groupButton(nav, 'Inventory')).toHaveAttribute('aria-expanded', 'true')
   })
 
   it('leaves an opened group open while moving between pages', async () => {
