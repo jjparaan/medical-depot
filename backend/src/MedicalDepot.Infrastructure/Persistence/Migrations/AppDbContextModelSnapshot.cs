@@ -566,7 +566,11 @@ namespace MedicalDepot.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
-                    b.Property<Guid>("InquiryId")
+                    b.Property<string>("CustomerName")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<Guid?>("InquiryId")
                         .HasColumnType("uuid");
 
                     b.Property<DateTimeOffset>("SoldAt")
@@ -576,6 +580,11 @@ namespace MedicalDepot.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -599,7 +608,12 @@ namespace MedicalDepot.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasFilter("\"Status\" = 'Completed'");
 
-                    b.ToTable("Sales");
+                    b.HasIndex("SoldAt", "Id");
+
+                    b.ToTable("Sales", t =>
+                        {
+                            t.HasCheckConstraint("CK_Sales_InquiryId_Source", "(\"InquiryId\" IS NULL) = (\"Source\" <> 'Inquiry')");
+                        });
                 });
 
             modelBuilder.Entity("MedicalDepot.Domain.Sales.SaleLine", b =>
@@ -1003,8 +1017,7 @@ namespace MedicalDepot.Infrastructure.Persistence.Migrations
                     b.HasOne("MedicalDepot.Domain.Inquiries.Inquiry", null)
                         .WithMany("Sales")
                         .HasForeignKey("InquiryId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("MedicalDepot.Domain.Sales.SaleLine", b =>

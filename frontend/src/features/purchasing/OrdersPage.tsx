@@ -1,36 +1,46 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import type { FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { purchasingApi } from './api'
 import { PurchasingTabs } from './PurchasingTabs'
 import { statusBadge, statusLabels } from './status'
 import type { PurchaseOrderStatus } from './types'
+import { FilterBar, TextFilter } from '@/shared/components/FilterBar'
 import { Pagination } from '@/shared/components/Pagination'
+import { SortSelect } from '@/shared/components/SortSelect'
 import { formatExpiryDate, formatMoney } from '@/shared/lib/format'
+import { sortParams, type Sort, type SortColumn } from '@/shared/lib/sorting'
+import { useDebouncedSearch } from '@/shared/lib/useDebouncedSearch'
 
 const filters: { label: string; value: PurchaseOrderStatus | '' }[] = [
   { label: 'All', value: '' },
   ...(Object.keys(statusLabels) as PurchaseOrderStatus[]).map((value) => ({ label: statusLabels[value], value })),
 ]
 
+/** The keys are the names the API sorts by. The list is cards, so it has a dropdown and no column headers. */
+type SortKey = 'created' | 'number' | 'supplier' | 'status' | 'expected' | 'total'
+
+const columns: SortColumn<SortKey>[] = [
+  { key: 'created', label: 'Date created' },
+  { key: 'number', label: 'Order number' },
+  { key: 'supplier', label: 'Supplier' },
+  { key: 'status', label: 'Status' },
+  { key: 'expected', label: 'Expected date' },
+  { key: 'total', label: 'Total' },
+]
+const newestFirst: Sort<SortKey> = { by: 'created', dir: 'desc' }
+
 export function OrdersPage() {
   const [status, setStatus] = useState<PurchaseOrderStatus | ''>('')
-  const [search, setSearch] = useState('')
-  const [term, setTerm] = useState('')
   const [page, setPage] = useState(1)
+  const [sort, setSort] = useState(newestFirst)
+  const { input, setInput, term } = useDebouncedSearch(() => setPage(1))
 
   const orders = useQuery({
-    queryKey: ['admin', 'purchase-orders', status, term, page],
-    queryFn: () => purchasingApi.orders({ status: status || undefined, search: term, page }),
+    queryKey: ['admin', 'purchase-orders', status, term, page, sort],
+    queryFn: () => purchasingApi.orders({ status: status || undefined, search: term, page, ...sortParams(sort, newestFirst) }),
     placeholderData: keepPreviousData,
   })
-
-  function onSearch(event: FormEvent) {
-    event.preventDefault()
-    setTerm(search.trim())
-    setPage(1)
-  }
 
   return (
     <div className="stack">
@@ -42,38 +52,34 @@ export function OrdersPage() {
       </div>
       <PurchasingTabs />
 
-      <div className="chips" role="group" aria-label="Filter by status">
-        {filters.map((filter) => (
-          <button
-            key={filter.label}
-            type="button"
-            className="chip"
-            aria-pressed={status === filter.value}
-            onClick={() => {
-              setStatus(filter.value)
-              setPage(1)
-            }}
-          >
-            {filter.label}
-          </button>
-        ))}
-      </div>
-
-      <form role="search" className="filters" onSubmit={onSearch}>
-        <div className="field filters__search">
-          <label htmlFor="order-search">Search orders</label>
-          <input
-            id="order-search"
-            type="search"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Supplier or order number"
-          />
+      <FilterBar label="Filter orders">
+        <div className="chips" role="group" aria-label="Filter by status">
+          {filters.map((filter) => (
+            <button
+              key={filter.label}
+              type="button"
+              className="chip"
+              aria-pressed={status === filter.value}
+              onClick={() => {
+                setStatus(filter.value)
+                setPage(1)
+              }}
+            >
+              {filter.label}
+            </button>
+          ))}
         </div>
-        <button type="submit" className="btn btn-primary">
-          Search
-        </button>
-      </form>
+        <TextFilter id="order-search" label="Search orders" placeholder="Supplier or order number" value={input} onChange={setInput} />
+        <SortSelect
+          id="order-sort"
+          columns={columns}
+          sort={sort}
+          onSort={(next) => {
+            setSort(next)
+            setPage(1)
+          }}
+        />
+      </FilterBar>
 
       {orders.isPending && <p role="status">Loading orders…</p>}
       {orders.isError && (

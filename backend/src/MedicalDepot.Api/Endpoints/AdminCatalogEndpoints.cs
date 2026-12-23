@@ -30,8 +30,9 @@ public static class AdminCatalogEndpoints
     // ---- products ----
 
     private static async Task<IResult> ListProducts(
-        ListProducts listProducts, string? search, Guid? categoryId, bool lowStockOnly = false, int page = 1, int? pageSize = null, string? expiry = null) =>
-        (await listProducts.ExecuteAsync(new AdminProductQuery(search, categoryId, lowStockOnly, page, pageSize, expiry))).ToOk();
+        ListProducts listProducts, string? search, Guid? categoryId, bool lowStockOnly = false, int page = 1, int? pageSize = null, string? expiry = null,
+        string? sort = null, string? dir = null) =>
+        (await listProducts.ExecuteAsync(new AdminProductQuery(search, categoryId, lowStockOnly, page, pageSize, expiry, sort, dir))).ToOk();
 
     private static async Task<IResult> GetProduct(Guid id, GetProduct getProduct) =>
         (await getProduct.ExecuteAsync(id)).ToOk();

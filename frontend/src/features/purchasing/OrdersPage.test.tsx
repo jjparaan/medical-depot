@@ -75,7 +75,6 @@ describe('OrdersPage', () => {
     expect(within(chips).getByRole('button', { name: 'Partly received' })).toHaveAttribute('aria-pressed', 'true')
 
     await user.type(screen.getByLabelText('Search orders'), ' PO-0007 ')
-    await user.click(screen.getByRole('button', { name: 'Search' }))
     await waitFor(() => expect(lastQuery(api).get('search')).toBe('PO-0007'))
     expect(lastQuery(api).get('status')).toBe('PartlyReceived')
   })
@@ -116,4 +115,22 @@ describe('OrdersPage', () => {
       expect(api.calls.filter((c) => c.url.pathname.startsWith('/api/admin'))).toHaveLength(0)
     },
   )
+})
+
+describe('OrdersPage sorting', () => {
+  it('asks the server for the chosen order and goes back to page 1; newest first sends nothing', async () => {
+    const user = userEvent.setup()
+    const api = mockApi({ ...signedIn('Staff'), [LIST]: () => paged([orderSummary()], 45) })
+    renderApp('/admin/purchasing')
+    await user.click(await screen.findByRole('button', { name: 'Next' }))
+    await waitFor(() => expect(lastQuery(api).get('page')).toBe('2'))
+    expect(lastQuery(api).has('sort')).toBe(false)
+    expect(screen.getByLabelText('Sort by')).toHaveDisplayValue('Date created, descending')
+
+    await user.selectOptions(screen.getByLabelText('Sort by'), 'Supplier, ascending')
+
+    await waitFor(() => expect(lastQuery(api).get('sort')).toBe('supplier'))
+    expect(lastQuery(api).get('dir')).toBe('asc')
+    expect(lastQuery(api).get('page')).toBe('1')
+  })
 })

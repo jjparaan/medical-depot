@@ -456,3 +456,23 @@ describe('Audit log access', () => {
     expect(api.callsTo(FILTERS)).toHaveLength(0)
   })
 })
+
+describe('AuditLogPage sorting', () => {
+  it('asks the server for the clicked column, reverses on a second click and goes back to page 1', async () => {
+    const user = userEvent.setup()
+    const api = serve([auditEntry()], {}, 60)
+    renderApp('/admin/audit')
+    await user.click(await screen.findByRole('button', { name: 'Next' }))
+    await waitFor(() => expect(lastParams(api).get('page')).toBe('2'))
+    expect(screen.getByRole('columnheader', { name: 'Audited On' })).toHaveAttribute('aria-sort', 'descending')
+
+    await user.click(screen.getByRole('button', { name: 'Area' }))
+    await waitFor(() => expect(lastParams(api).get('sort')).toBe('area'))
+    expect(lastParams(api).get('dir')).toBe('asc')
+    expect(lastParams(api).get('page')).toBe('1')
+
+    await user.click(screen.getByRole('button', { name: 'Area' }))
+    await waitFor(() => expect(lastParams(api).get('dir')).toBe('desc'))
+    expect(screen.getByRole('columnheader', { name: 'Area' })).toHaveAttribute('aria-sort', 'descending')
+  })
+})

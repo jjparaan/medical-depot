@@ -16,6 +16,7 @@ export const modulePaths: ModuleLink[] = [
   { permission: 'products', path: '/admin/products', label: 'Products', group: 'Inventory' },
   { permission: 'purchasing', path: '/admin/purchasing', label: 'Purchasing', group: 'Inventory' },
   { permission: 'inquiries', path: '/admin/inquiries', label: 'Inquiries' },
+  { permission: 'record_sales', path: '/admin/sales', label: 'Sales' },
   { permission: 'reports', path: '/admin/reports', label: 'Reports' },
   { permission: 'users', path: '/admin/users', label: 'Users', group: 'Administration' },
   { permission: 'system_config', path: '/admin/system-config', label: 'System Config', group: 'Administration' },

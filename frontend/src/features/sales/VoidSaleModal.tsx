@@ -15,21 +15,26 @@ const FALLBACK_MESSAGE = 'Could not void the sale. Please try again.'
 interface VoidSaleModalProps {
   sale: Sale
   onClose: () => void
+  /** Called when the sale has been voided, before the dialog closes. */
+  onVoided?: () => void
   returnFocusTo?: RefObject<HTMLElement | null>
 }
 
 /** Asks for a reason, then voids the sale (the server puts the stock back). */
-export function VoidSaleModal({ sale, onClose, returnFocusTo }: VoidSaleModalProps) {
+export function VoidSaleModal({ sale, onClose, onVoided, returnFocusTo }: VoidSaleModalProps) {
   const queryClient = useQueryClient()
   const [reason, setReason] = useState('')
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({})
   const [formMessage, setFormMessage] = useState<string | null>(null)
 
   const voidSale = useMutation({
+    // Offline it fails at once. By default it would wait, unseen, and go out later.
+    networkMode: 'always',
     mutationFn: () => salesApi.void(sale.id, reason.trim()),
     onSuccess: async () => {
       notify.success('Sale voided. The stock is back.')
       await queryClient.invalidateQueries({ queryKey: ['admin'] })
+      onVoided?.()
       onClose()
     },
     onError: (error) => {

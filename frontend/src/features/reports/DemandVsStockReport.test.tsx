@@ -59,3 +59,19 @@ describe('DemandVsStockReport', () => {
     expect(rows[1]).toEqual(['Blood Pressure Monitor', 'BPM-1', 'Out of stock', 0, 3, 4, 4])
   })
 })
+
+describe('DemandVsStockReport sorting', () => {
+  it('starts with out of stock first and sorts by the clicked column', async () => {
+    const user = userEvent.setup()
+    mockApi({ ...signedIn('Owner'), [ROUTES.demand]: () => demandRows() })
+    renderRoute(<DemandVsStockReport range={7} />)
+    const table = await screen.findByRole('table')
+    const statuses = () => within(table).getAllByRole('row').slice(1).map((row) => within(row).getAllByRole('cell')[0].textContent)
+    expect(within(table).getByRole('columnheader', { name: 'Status' })).toHaveAttribute('aria-sort', 'ascending')
+    expect(statuses()).toEqual(['Out of stock', 'Low stock'])
+
+    await user.click(within(table).getByRole('button', { name: 'Units' }))
+    await user.click(within(table).getByRole('button', { name: 'Units' }))
+    expect(statuses()).toEqual(['Low stock', 'Out of stock'])
+  })
+})

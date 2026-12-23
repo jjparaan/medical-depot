@@ -75,9 +75,9 @@ const sidebar = () => document.getElementById('admin-sidebar')!
 
 describe('admin sidebar on a wide screen', () => {
   it.each([
-    ['SuperAdmin', ['Dashboard', 'Products', 'Purchasing', 'Inquiries', 'Reports', 'Users', 'System Config', 'Roles', 'Audit log', 'View shop']],
-    ['Owner', ['Dashboard', 'Products', 'Purchasing', 'Inquiries', 'Reports', 'Users', 'Audit log', 'View shop']],
-    ['Staff', ['Products', 'Purchasing', 'Inquiries', 'View shop']],
+    ['SuperAdmin', ['Dashboard', 'Products', 'Purchasing', 'Inquiries', 'Sales', 'Reports', 'Users', 'System Config', 'Roles', 'Audit log', 'View shop']],
+    ['Owner', ['Dashboard', 'Products', 'Purchasing', 'Inquiries', 'Sales', 'Reports', 'Users', 'Audit log', 'View shop']],
+    ['Staff', ['Products', 'Purchasing', 'Inquiries', 'Sales', 'View shop']],
     ['Investor', ['Dashboard', 'Reports', 'View shop']],
   ] as const)('shows exactly the links a %s may use, in order, and a Sign out button', async (role, expected) => {
     const user = userEvent.setup()
@@ -342,7 +342,7 @@ describe('admin menu drawer on a narrow screen', () => {
     expect(sidebar()).not.toHaveAttribute('hidden')
     expect(sidebar()).toHaveAttribute('data-open', 'true')
     const nav = screen.getByRole('navigation', { name: 'Admin' })
-    expect(linkNames(nav)).toEqual(['Inquiries', 'View shop'])
+    expect(linkNames(nav)).toEqual(['Inquiries', 'Sales', 'View shop'])
     expect(within(nav).getByRole('button', { name: 'Sign out' })).toBeInTheDocument()
     expect(groupButton(nav, 'Inventory')).toHaveFocus()
     expect(document.body.style.overflow).toBe('hidden')

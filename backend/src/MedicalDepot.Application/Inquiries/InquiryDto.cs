@@ -20,7 +20,7 @@ public record InquiryDto(
     public static InquiryDto From(Inquiry i, IEnumerable<InquiryNote> notes) => new(
         i.Id, i.CustomerName, i.Phone, i.Email, i.Message, i.Status, i.CreatedAt,
         i.Items.Select(x => new InquiryLineDto(x.ProductId, x.ProductName, x.Quantity, x.IsPrescriptionOnly)).ToList(),
-        i.Sales.FirstOrDefault(s => s.Status == SaleStatus.Completed) is { } sale ? SaleDto.From(sale) : null,
+        i.Sales.FirstOrDefault(s => s.Status == SaleStatus.Completed) is { } sale ? SaleDto.From(sale, i.CustomerName) : null,
         i.FollowUpOn,
         notes.OrderByDescending(n => n.CreatedAt).ThenByDescending(n => n.Id).Select(InquiryNoteDto.From).ToList());
 }

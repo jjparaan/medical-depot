@@ -23,7 +23,7 @@ public class UserEscalationApiTests(ApiFactory factory) : IClassFixture<ApiFacto
         var helper = await factory.CreateUserAsync(helperRole);
         try
         {
-            await RolesApi.SetAsync(superAdmin, Roles.Owner, "dashboard", "products", "purchasing", "inquiries", "sales", "users");
+            await RolesApi.SetAsync(superAdmin, Roles.Owner, "dashboard", "products", "purchasing", "inquiries", "record_sales", "sales", "users");
 
             var bossAccount = await FindAsync(owner, boss);
             var helperAccount = await FindAsync(owner, helper);
@@ -39,7 +39,7 @@ public class UserEscalationApiTests(ApiFactory factory) : IClassFixture<ApiFacto
         }
         finally
         {
-            await RolesApi.SetAsync(superAdmin, Roles.Owner, "dashboard", "products", "purchasing", "inquiries", "sales", "reports", "users", "audit");
+            await RolesApi.SetAsync(superAdmin, Roles.Owner, "dashboard", "products", "purchasing", "inquiries", "record_sales", "sales", "reports", "users", "audit");
         }
 
         Assert.True((await FindAsync(owner, boss)).CanManage); // with every module back, the owner holds all the boss role uses

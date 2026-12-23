@@ -9,11 +9,33 @@ public static class SalesEndpoints
 {
     public static IEndpointRouteBuilder MapSales(this IEndpointRouteBuilder app)
     {
-        var group = app.MapGroup("/api/admin/sales").RequirePermission(Permissions.Sales);
-        group.MapGet("/summary", Summary);
-        group.MapPost("/{id:guid}/void", Void);
+        var record = app.MapGroup("/api/admin/sales").RequirePermission(Permissions.RecordSales);
+        record.MapGet("/", List);
+        record.MapPost("/", Record);
+        record.MapGet("/product-options", ProductOptions);
+        record.MapGet("/{id:guid}", Get);
+
+        var manage = app.MapGroup("/api/admin/sales").RequirePermission(Permissions.Sales);
+        manage.MapGet("/summary", Summary);
+        manage.MapPost("/{id:guid}/void", Void);
         return app;
     }
+
+    private static async Task<IResult> List(
+        ListSales listSales, ClaimsPrincipal user, string? period, string? source, string? search, int page = 1, int pageSize = 20,
+        string? sort = null, string? dir = null) =>
+        (await listSales.ExecuteAsync(new SalesQuery(period, source, search, page, pageSize, sort, dir), user.ToCurrentUser())).ToOk();
+
+    /// <summary>201 for a new sale, 200 with the stored one when the same id was already recorded (a resend).</summary>
+    private static async Task<IResult> Record(WalkInSaleRequest request, ClaimsPrincipal user, RecordWalkInSale recordWalkInSale) =>
+        (await recordWalkInSale.ExecuteAsync(request, user.ToCurrentUser()))
+            .ToHttp(r => r.Created ? Results.Created($"/api/admin/sales/{r.Sale.Id}", r.Sale) : Results.Ok(r.Sale));
+
+    private static async Task<IResult> ProductOptions(ListSaleProductOptions listSaleProductOptions, string? search) =>
+        (await listSaleProductOptions.ExecuteAsync(search)).ToOk();
+
+    private static async Task<IResult> Get(Guid id, ClaimsPrincipal user, GetSale getSale) =>
+        (await getSale.ExecuteAsync(id, user.ToCurrentUser())).ToOk();
 
     private static async Task<IResult> Void(Guid id, VoidSaleRequest request, ClaimsPrincipal user, VoidSale voidSale) =>
         (await voidSale.ExecuteAsync(id, request, user.ToCurrentUser())).ToOk();

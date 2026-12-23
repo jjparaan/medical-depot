@@ -1,17 +1,32 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import type { FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { productsApi } from './api'
 import { CheckField } from '@/shared/components/Field'
+import { FilterBar, SelectFilter, TextFilter } from '@/shared/components/FilterBar'
 import { Pagination } from '@/shared/components/Pagination'
+import { SortSelect } from '@/shared/components/SortSelect'
 import { formatMoney } from '@/shared/lib/format'
+import { sortParams, type Sort, type SortColumn } from '@/shared/lib/sorting'
+import { useDebouncedSearch } from '@/shared/lib/useDebouncedSearch'
+
+/** The keys are the names the API sorts by. The list is cards, so it has a dropdown and no column headers. */
+type SortKey = 'name' | 'sku' | 'category' | 'price' | 'stock'
+
+const columns: SortColumn<SortKey>[] = [
+  { key: 'name', label: 'Name' },
+  { key: 'sku', label: 'SKU' },
+  { key: 'category', label: 'Category' },
+  { key: 'price', label: 'Price' },
+  { key: 'stock', label: 'Stock on hand' },
+]
+const byName: Sort<SortKey> = { by: 'name', dir: 'asc' }
 
 export function ProductsPage() {
-  const [search, setSearch] = useState('')
-  const [term, setTerm] = useState('')
   const [categoryId, setCategoryId] = useState('')
   const [page, setPage] = useState(1)
+  const [sort, setSort] = useState(byName)
+  const { input, setInput, term } = useDebouncedSearch(() => setPage(1))
   // The two stock filters live in the URL so links (the dashboard, the expiry bell) can open the page already filtered.
   const [params, setParams] = useSearchParams()
   const lowStockOnly = params.get('lowStock') === '1'
@@ -36,16 +51,10 @@ export function ProductsPage() {
 
   const categories = useQuery({ queryKey: ['admin', 'categories'], queryFn: productsApi.categories })
   const products = useQuery({
-    queryKey: ['admin', 'products', term, categoryId, lowStockOnly, expiry, page],
-    queryFn: () => productsApi.products({ search: term, categoryId, lowStockOnly, expiry: expiry || undefined, page }),
+    queryKey: ['admin', 'products', term, categoryId, lowStockOnly, expiry, page, sort],
+    queryFn: () => productsApi.products({ search: term, categoryId, lowStockOnly, expiry: expiry || undefined, page, ...sortParams(sort, byName) }),
     placeholderData: keepPreviousData,
   })
-
-  function onSearch(event: FormEvent) {
-    event.preventDefault()
-    setTerm(search.trim())
-    setPage(1)
-  }
 
   return (
     <div className="stack">
@@ -56,56 +65,54 @@ export function ProductsPage() {
         </Link>
       </div>
 
-      <form role="search" className="filters" onSubmit={onSearch}>
-        <div className="field" style={{ flex: '1 1 14rem' }}>
-          <label htmlFor="product-search">Search products</label>
-          <input
-            id="product-search"
-            type="search"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Name, SKU or generic name"
-          />
-        </div>
-        <button type="submit" className="btn btn-primary">
-          Search
-        </button>
-      </form>
-
-      <div className="filters">
-        <div className="field filters__select">
-          <label htmlFor="product-category">Category</label>
-          <select
-            id="product-category"
-            value={categoryId}
-            onChange={(event) => {
-              setCategoryId(event.target.value)
-              setPage(1)
-            }}
-          >
-            <option value="">All categories</option>
-            {categories.data?.map((category) => (
-              <option key={category.id} value={category.id}>
-                {category.name}
-              </option>
-            ))}
-          </select>
-        </div>
+      <FilterBar label="Filter products">
+        <TextFilter
+          id="product-search"
+          label="Search products"
+          placeholder="Name, SKU or generic name"
+          value={input}
+          onChange={setInput}
+        />
+        <SelectFilter
+          id="product-category"
+          label="Category"
+          value={categoryId}
+          onChange={(id) => {
+            setCategoryId(id)
+            setPage(1)
+          }}
+          options={[
+            { value: '', label: 'All categories' },
+            ...(categories.data ?? []).map((category) => ({ value: category.id, label: category.name })),
+          ]}
+        />
+        <SelectFilter
+          id="product-expiry"
+          label="Expiry"
+          value={expiry}
+          onChange={(value) => setFilter('expiry', value || null)}
+          options={[
+            { value: '', label: 'Any' },
+            { value: 'expired', label: 'Expired' },
+            { value: 'soon', label: 'Expiring soon' },
+          ]}
+        />
         <CheckField
           id="low-stock-only"
           label="Low stock only"
           checked={lowStockOnly}
           onChange={(checked) => setFilter('lowStock', checked ? '1' : null)}
         />
-        <div className="field filters__select">
-          <label htmlFor="product-expiry">Expiry</label>
-          <select id="product-expiry" value={expiry} onChange={(event) => setFilter('expiry', event.target.value || null)}>
-            <option value="">Any</option>
-            <option value="expired">Expired</option>
-            <option value="soon">Expiring soon</option>
-          </select>
-        </div>
-      </div>
+        <SortSelect
+          id="product-sort"
+          columns={columns}
+          sort={sort}
+          onSort={(next) => {
+            setSort(next)
+            setPage(1)
+          }}
+        />
+      </FilterBar>
 
       {products.isPending && <p role="status">Loading products…</p>}
       {products.isError && (

@@ -97,7 +97,7 @@ describe('UsersPage', () => {
 
     expect(await screen.findByRole('button', { name: 'Add user' })).toBeInTheDocument()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect(screen.queryByLabelText('Username')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Password')).not.toBeInTheDocument()
   })
 
   it('opens the dialog with an empty form and returns focus to the button on Cancel', async () => {

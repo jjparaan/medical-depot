@@ -8,6 +8,8 @@ export type AdminProductFilters = {
   lowStockOnly?: boolean
   expiry?: 'expired' | 'soon'
   page?: number
+  sort?: string
+  dir?: string
 }
 
 export const productsApi = {

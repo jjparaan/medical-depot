@@ -1,35 +1,42 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
 import type { RefObject } from 'react'
-import { purchasingApi } from './api'
-import type { ProductOption } from './types'
-import { Field } from '@/shared/components/Field'
-import { formatMoney } from '@/shared/lib/format'
+import { Field } from './Field'
+import { useDebouncedSearch } from '@/shared/lib/useDebouncedSearch'
 
-const SEARCH_DEBOUNCE_MS = 300
-
-interface ProductPickerProps {
-  /** Products already on the order: shown, but not to be added again. */
+interface ProductPickerProps<T> {
+  /** The query key of the results; the search term is added to it. */
+  queryKey: string[]
+  search: (term: string) => Promise<T[]>
+  /** What to show beside a product's name, e.g. its SKU and price. */
+  describe: (product: T) => string
+  /** Products already chosen: shown, but not to be added again. */
   taken: string[]
-  onPick: (product: ProductOption) => void
+  takenLabel: string
+  onPick: (product: T) => void
   error?: string
   /** The search box, so that the form can send focus to it. */
   inputRef: RefObject<HTMLInputElement | null>
+  /** While the form is being sent: nothing can be searched or added. */
+  readOnly?: boolean
 }
 
-/** A search box for the products an order line can be for; choosing a result adds it and clears the box. */
-export function ProductPicker({ taken, onPick, error, inputRef }: ProductPickerProps) {
-  const [input, setInput] = useState('')
-  const [term, setTerm] = useState('')
-
-  useEffect(() => {
-    const timer = setTimeout(() => setTerm(input.trim()), SEARCH_DEBOUNCE_MS)
-    return () => clearTimeout(timer)
-  }, [input])
+/** A search box for the products a line can be for; choosing a result adds it and clears the box. */
+export function ProductPicker<T extends { id: string; name: string }>({
+  queryKey,
+  search,
+  describe,
+  taken,
+  takenLabel,
+  onPick,
+  error,
+  inputRef,
+  readOnly = false,
+}: ProductPickerProps<T>) {
+  const { input, setInput, term, clear } = useDebouncedSearch()
 
   const options = useQuery({
-    queryKey: ['admin', 'purchase-orders', 'product-options', term],
-    queryFn: () => purchasingApi.productOptions(term),
+    queryKey: [...queryKey, term],
+    queryFn: () => search(term),
     placeholderData: keepPreviousData,
     enabled: term !== '',
   })
@@ -44,9 +51,10 @@ export function ProductPicker({ taken, onPick, error, inputRef }: ProductPickerP
           type="search"
           autoComplete="off"
           placeholder="Search name or SKU"
+          readOnly={readOnly}
           value={input}
           onChange={(event) => setInput(event.target.value)}
-          // Enter here searches; it must not save the order around it.
+          // Enter here searches; it must not save the form around it.
           onKeyDown={(event) => event.key === 'Enter' && event.preventDefault()}
         />
       </Field>
@@ -65,20 +73,17 @@ export function ProductPicker({ taken, onPick, error, inputRef }: ProductPickerP
                 <button
                   type="button"
                   className="picker__option"
-                  disabled={added}
+                  disabled={added || readOnly}
                   onClick={() => {
                     onPick(product)
-                    setInput('')
-                    setTerm('')
+                    clear()
                     // The button just clicked goes away with the results; typing the next product is what comes next.
                     inputRef.current?.focus()
                   }}
                 >
                   <strong>{product.name}</strong>
-                  <span className="muted">
-                    {product.sku} · cost {formatMoney(product.costPrice)}
-                  </span>
-                  {added && <span className="badge">Already on the order</span>}
+                  <span className="muted">{describe(product)}</span>
+                  {added && <span className="badge">{takenLabel}</span>}
                 </button>
               </li>
             )

@@ -4,7 +4,7 @@ import type { Inquiry, InquiryNote } from '@/features/inquiries'
 import type { AdminProduct, Category } from '@/features/products'
 import type { RolesMatrix } from '@/features/roles'
 import type { SystemSetting } from '@/features/settings'
-import type { Sale, SaleDraft } from '@/features/sales'
+import type { Sale, SaleDraft, SaleProductOption, SaleSummary } from '@/features/sales'
 import type { CatalogCategory, CatalogProduct } from '@/features/catalog'
 import type { Paged } from '@/shared/api/types'
 
@@ -117,6 +117,8 @@ export function sale(overrides: Partial<Sale> = {}): Sale {
   return {
     id: 's1',
     inquiryId: 'i1',
+    source: 'Inquiry',
+    customerName: 'Maria Santos',
     status: 'Completed',
     total: 1200,
     soldAt: '2026-03-02T09:00:00Z',
@@ -127,6 +129,26 @@ export function sale(overrides: Partial<Sale> = {}): Sale {
     lines: [{ productId: 'p1', productName: 'Digital BP Monitor', quantity: 1, unitPrice: 1200, lineTotal: 1200 }],
     ...overrides,
   }
+}
+
+/** A walk-in sale with no name, as the Sales list returns it. */
+export function saleSummary(overrides: Partial<SaleSummary> = {}): SaleSummary {
+  return {
+    id: 's1',
+    source: 'WalkIn',
+    status: 'Completed',
+    customerName: null,
+    inquiryId: null,
+    total: 150,
+    units: 3,
+    soldAt: '2026-12-23T02:00:00Z',
+    soldBy: 'Test Staff',
+    ...overrides,
+  }
+}
+
+export function saleProductOption(overrides: Partial<SaleProductOption> = {}): SaleProductOption {
+  return { id: 'p1', name: 'Paracetamol 500mg', sku: 'PCM-500', price: 4.5, available: 10, ...overrides }
 }
 
 /** A draft with two lines: one in stock, one asked for more than is on hand. */

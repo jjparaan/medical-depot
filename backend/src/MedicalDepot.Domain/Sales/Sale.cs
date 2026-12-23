@@ -6,14 +6,33 @@ public enum SaleStatus
     Voided = 2,
 }
 
+/// <summary>Where a sale came from.</summary>
+public enum SaleSource
+{
+    /// <summary>Recorded from an inquiry; set by the server, never chosen by staff.</summary>
+    Inquiry = 1,
+    WalkIn = 2,
+    Phone = 3,
+    Chat = 4,
+    Other = 5,
+}
+
 /// <summary>
-/// A sale recorded from an inquiry; payment happened outside the app. Lines freeze the price and cost at the moment of
+/// A sale, recorded from an inquiry or without one (counter, phone, chat); payment happened outside the app. Lines freeze the price and cost at the moment of
 /// sale. A voided sale stays on record but drops out of every total.
 /// </summary>
 public class Sale
 {
     public Guid Id { get; set; } = Guid.NewGuid();
-    public Guid InquiryId { get; set; }
+
+    /// <summary>The inquiry it came from; null exactly when <see cref="Source"/> is not <see cref="SaleSource.Inquiry"/>.</summary>
+    public Guid? InquiryId { get; set; }
+
+    public SaleSource Source { get; set; } = SaleSource.Inquiry;
+
+    /// <summary>The optional name on a sale without an inquiry. A sale from an inquiry takes the name from the inquiry.</summary>
+    public string? CustomerName { get; set; }
+
     public SaleStatus Status { get; set; } = SaleStatus.Completed;
     public DateTimeOffset SoldAt { get; set; }
     public string SoldBy { get; set; } = "";

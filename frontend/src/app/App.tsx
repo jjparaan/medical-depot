@@ -11,6 +11,7 @@ import { OrderFormPage, OrderPage, OrdersPage, SuppliersPage } from '@/features/
 import { AuditLogPage } from '@/features/audit'
 import { ReportsPage } from '@/features/reports'
 import { RolesPage } from '@/features/roles'
+import { NewSalePage, SalePage, SalesPage } from '@/features/sales'
 import { SystemConfigPage } from '@/features/settings'
 import { UsersPage } from '@/features/users'
 import { CatalogPage, ProductDetailPage } from '@/features/catalog'
@@ -45,6 +46,11 @@ export function App() {
           </Route>
           <Route element={<ProtectedRoute permission="inquiries" />}>
             <Route path="inquiries" element={<InquiriesPage />} />
+          </Route>
+          <Route element={<ProtectedRoute permission="record_sales" />}>
+            <Route path="sales" element={<SalesPage />} />
+            <Route path="sales/new" element={<NewSalePage />} />
+            <Route path="sales/:id" element={<SalePage />} />
           </Route>
           <Route element={<ProtectedRoute permission="reports" />}>
             <Route path="reports" element={<ReportsPage />} />

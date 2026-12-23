@@ -156,3 +156,18 @@ describe('BatchesTable', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not load the batches.')
   })
 })
+
+describe('BatchesTable sorting', () => {
+  it('starts with the soonest expiry and sorts by the clicked column', async () => {
+    const user = userEvent.setup()
+    mockApi({ [`GET ${BATCHES_PATH}`]: threeBatches })
+    table()
+    const grid = await screen.findByRole('table', { name: 'Batches' })
+    const lots = () => within(grid).getAllByRole('rowheader').map((cell) => cell.textContent)
+    expect(within(grid).getByRole('columnheader', { name: 'Expires' })).toHaveAttribute('aria-sort', 'ascending')
+    expect(lots()).toEqual(['A1', 'B2'])
+
+    await user.click(within(grid).getByRole('button', { name: 'On hand' }))
+    expect(lots()).toEqual(['B2', 'A1'])
+  })
+})

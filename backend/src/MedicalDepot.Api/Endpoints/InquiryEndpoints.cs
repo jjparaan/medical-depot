@@ -55,7 +55,7 @@ public static class InquiryEndpoints
     private static async Task<IResult> SaleDraft(Guid id, GetSaleDraft getSaleDraft) =>
         (await getSaleDraft.ExecuteAsync(id)).ToOk();
 
-    // 201 without a Location header: there is no route to read a single sale back (the inquiry carries it).
+    // 201 without a Location header: reading the sale back needs record_sales, which this caller may not hold (the inquiry carries it).
     private static async Task<IResult> RecordSaleHandler(Guid id, RecordSaleRequest request, ClaimsPrincipal user, RecordSale recordSale) =>
         (await recordSale.ExecuteAsync(id, request, user.ToCurrentUser()))
             .ToHttp(sale => Results.Json(sale, statusCode: StatusCodes.Status201Created));

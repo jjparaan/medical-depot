@@ -59,13 +59,16 @@ public class RegistryTests
     public void Reports_follows_inquiries_in_the_registry_and_is_not_reserved_for_superadmin()
     {
         Assert.Equal(
-            ["dashboard", "products", "purchasing", "inquiries", "sales", "reports", "users", "system_config", "roles", "audit"],
+            ["dashboard", "products", "purchasing", "inquiries", "record_sales", "sales", "reports", "users", "system_config", "roles", "audit"],
             Permissions.All.Select(p => p.Key));
         Assert.Equal("reports", Permissions.Reports);
         var reports = Permissions.All.Single(p => p.Key == Permissions.Reports);
         Assert.Equal("Reports", reports.Label);
         Assert.Equal("Inquiry demand and stock reports.", reports.Description);
         Assert.False(reports.SuperAdminOnly);
+        var recordSales = Permissions.All.Single(p => p.Key == Permissions.RecordSales);
+        Assert.Equal(("Record sales", "Record sales that did not come from an inquiry and see the sales list."), (recordSales.Label, recordSales.Description));
+        Assert.False(recordSales.SuperAdminOnly || recordSales.OwnerOrAbove);
         Assert.Equal("sales", Permissions.Sales);
         Assert.False(Permissions.IsSuperAdminOnly(Permissions.Sales));
     }

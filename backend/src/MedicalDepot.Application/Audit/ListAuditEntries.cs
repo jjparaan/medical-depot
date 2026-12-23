@@ -12,14 +12,16 @@ namespace MedicalDepot.Application.Audit;
 /// <c>Role</c> is a stored role name: only entries by accounts that hold it now (the log does not keep the role an entry was
 /// made under); <c>Area</c> is one of <see cref="AuditAreas.All"/>; <c>Search</c> matches the summary, target label or actor name.
 /// </summary>
-public record AuditQuery(string? From, string? To, string? ActorId, string? Role, string? Area, string? Search, int Page = 1, int PageSize = 25);
+public record AuditQuery(string? From, string? To, string? ActorId, string? Role, string? Area, string? Search, int Page = 1, int PageSize = 25,
+    string? Sort = null, string? Dir = null);
 
 /// <summary>
-/// One page of audit entries, newest first, narrowed by whichever filters are given. The clock is part of the constructor
+/// One page of audit entries, newest first unless asked otherwise, narrowed by whichever filters are given. The clock is part of the constructor
 /// the design fixes (the other lists take it); reading a log needs no "now", so it is not used.
 /// </summary>
 public sealed class ListAuditEntries(IAppDbContext db, ITextSearch search, IIdentityService identity, TimeProvider clock)
 {
+    private static readonly string[] SortColumns = ["at", "area", "details", "by"];
     private const string DateFormat = "yyyy-MM-dd";
     public const string DateInvalid = "Date is invalid.";
     public const string AreaInvalid = "Area is invalid.";
@@ -44,6 +46,7 @@ public sealed class ListAuditEntries(IAppDbContext db, ITextSearch search, IIden
             role = (await identity.ListRoleNamesAsync()).FirstOrDefault(r => r.Equals(request.Role.Trim(), StringComparison.OrdinalIgnoreCase));
             if (role is null) errors.Add("role", RoleInvalid);
         }
+        var sort = Sorting.Parse(request.Sort, request.Dir, SortColumns, errors);
         if (errors.Any) return errors;
 
         var (page, pageSize) = Paging.Normalize(request.Page, request.PageSize);
@@ -63,11 +66,24 @@ public sealed class ListAuditEntries(IAppDbContext db, ITextSearch search, IIden
             query = search.WhereAnyContains(query, request.Search.Trim(), a => a.Summary, a => a.TargetLabel, a => a.ActorName);
 
         var total = await query.CountAsync();
-        var rows = await query
-            .OrderByDescending(a => a.At).ThenByDescending(a => a.Id)
+        var rows = await Sorted(query, sort)
             .Skip((page - 1) * pageSize).Take(pageSize)
             .ToListAsync();
         return new PagedResult<AuditEntryDto>(rows.Select(AuditEntryDto.From).ToList(), total, page, pageSize);
+    }
+
+    /// <summary>Equal rows are newest first; an entry with no known user comes last either way.</summary>
+    private static IQueryable<AuditEntry> Sorted(IQueryable<AuditEntry> query, SortOrder? sort)
+    {
+        var desc = sort?.Descending ?? true;
+        return sort?.Column switch
+        {
+            "area" => query.OrderBy(a => a.Area, desc).ThenByDescending(a => a.At).ThenByDescending(a => a.Id),
+            "details" => query.OrderBy(a => a.Summary.ToLower(), desc).ThenByDescending(a => a.At).ThenByDescending(a => a.Id),
+            "by" => query.OrderBy(a => a.ActorName == null).ThenBy(a => a.ActorName!.ToLower(), desc)
+                .ThenByDescending(a => a.At).ThenByDescending(a => a.Id),
+            _ => query.OrderBy(a => a.At, desc).ThenBy(a => a.Id, desc),
+        };
     }
 
     /// <summary>Blank is no filter; anything but a real <c>yyyy-MM-dd</c> date adds an error under <paramref name="field"/>.</summary>

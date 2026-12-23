@@ -73,6 +73,10 @@ public static class DependencyInjection
         // Sales
         services.AddScoped<GetSaleDraft>();
         services.AddScoped<RecordSale>();
+        services.AddScoped<RecordWalkInSale>();
+        services.AddScoped<ListSales>();
+        services.AddScoped<GetSale>();
+        services.AddScoped<ListSaleProductOptions>();
         services.AddScoped<VoidSale>();
         services.AddScoped<GetSalesSummary>();
 

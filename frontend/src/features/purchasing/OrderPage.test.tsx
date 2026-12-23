@@ -286,3 +286,29 @@ describe('OrderPage: edit details', () => {
     await waitFor(() => expect(api.callsTo(GET_ONE)).toHaveLength(2))
   })
 })
+
+describe('OrderPage sorting', () => {
+  it('keeps the lines as entered until a column is clicked', async () => {
+    const user = userEvent.setup()
+    const line = purchaseOrder().lines[0]
+    mockApi(
+      server(
+        placed({
+          lines: [
+            { ...line, id: 'l1', productName: 'Mask', quantity: 5, unitCost: 1, receivedQuantity: 0 },
+            { ...line, id: 'l2', productName: 'Gauze', quantity: 2, unitCost: 9, receivedQuantity: 0 },
+          ],
+        }),
+      ),
+    )
+    renderApp(PAGE)
+    const table = await screen.findByRole('table', { name: 'Order lines' })
+    const names = () => within(table).getAllByRole('rowheader').map((cell) => cell.textContent?.split(' ')[0])
+    expect(names()).toEqual(['Mask', 'Gauze'])
+
+    await user.click(within(table).getByRole('button', { name: 'Product' }))
+    expect(names()).toEqual(['Gauze', 'Mask'])
+    await user.click(within(table).getByRole('button', { name: 'Line total' }))
+    expect(names()).toEqual(['Mask', 'Gauze'])
+  })
+})

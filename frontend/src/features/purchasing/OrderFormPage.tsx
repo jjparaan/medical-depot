@@ -4,11 +4,11 @@ import type { FormEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { purchasingApi } from './api'
-import { ProductPicker } from './ProductPicker'
 import type { Order, OrderInput, ProductOption } from './types'
 import { ApiError } from '@/shared/api/client'
 import { DatePicker } from '@/shared/components/DatePicker'
 import { Field, firstError } from '@/shared/components/Field'
+import { ProductPicker } from '@/shared/components/ProductPicker'
 import { splitErrors } from '@/shared/lib/formErrors'
 import { formatMoney, todayInManila } from '@/shared/lib/format'
 import { notify } from '@/shared/lib/notify'
@@ -269,7 +269,16 @@ function OrderForm({ order }: { order?: Order }) {
 
       <div className="card stack">
         <h2>Products</h2>
-        <ProductPicker taken={lines.map((line) => line.productId)} onPick={add} error={error('lines')} inputRef={search} />
+        <ProductPicker
+          queryKey={['admin', 'purchase-orders', 'product-options']}
+          search={purchasingApi.productOptions}
+          describe={(product) => `${product.sku} · cost ${formatMoney(product.costPrice)}`}
+          taken={lines.map((line) => line.productId)}
+          takenLabel="Already on the order"
+          onPick={add}
+          error={error('lines')}
+          inputRef={search}
+        />
         {lines.length === 0 && <p className="muted">No lines yet.</p>}
         {lines.map((line) => {
           const lineError = errors.lines[line.productId] ?? {}
