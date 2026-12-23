@@ -58,6 +58,7 @@ export function adminProduct(overrides: Partial<AdminProduct> = {}): AdminProduc
     imageUrl: null,
     reorderLevel: 50,
     stockOnHand: 120,
+    onOrder: 0,
     tracksExpiry: false,
     createdAt: '2026-01-01T00:00:00Z',
     updatedAt: '2026-01-01T00:00:00Z',

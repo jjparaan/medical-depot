@@ -117,7 +117,12 @@ describe('OrderFormPage: new order', () => {
 
   it('creates the draft, shows a toast and goes to the order page', async () => {
     const user = userEvent.setup()
-    const api = mockApi({ ...routes(), [CREATE]: () => jsonResponse(201, purchaseOrder({ id: 'o9' })) })
+    const created = purchaseOrder({ id: 'o9' })
+    const api = mockApi({
+      ...routes(),
+      [CREATE]: () => jsonResponse(201, created),
+      'GET /api/admin/purchase-orders/o9': () => created,
+    })
     renderApp(NEW)
     await chooseSupplier(user)
     await pickDate(user, '2026-12-28', /Expected date/)
@@ -132,7 +137,7 @@ describe('OrderFormPage: new order', () => {
     expect(api.callsTo(CREATE)[0].body).toEqual({
       supplierId: 's1', expectedOn: '2026-12-28', notes: 'Rush', lines: [{ productId: 'p2', quantity: 3, unitCost: 9.75 }],
     })
-    expect(await screen.findByRole('heading', { name: 'Purchase order' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'PO-0001' })).toBeInTheDocument()
   })
 
   it('can clear the expected date', async () => {
@@ -301,7 +306,7 @@ describe('OrderFormPage: focus and timing', () => {
     answer(jsonResponse(201, purchaseOrder()))
 
     expect(await screen.findByText('Order saved.')).toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: 'Purchase order' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'PO-0001' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'All' })).toBeInTheDocument()
   })
 })
@@ -328,7 +333,7 @@ describe('OrderFormPage: editing a draft', () => {
     expect(api.callsTo(UPDATE)[0].body).toEqual({
       supplierId: 's1', expectedOn: '2026-12-28', notes: 'Call first', lines: [{ productId: 'p1', quantity: 12, unitCost: 2.5 }],
     })
-    expect(await screen.findByRole('heading', { name: 'Purchase order' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'PO-0001' })).toBeInTheDocument()
   })
 
   it('warns that line changes were not saved when the order was placed meanwhile', async () => {
@@ -343,7 +348,7 @@ describe('OrderFormPage: editing a draft', () => {
       await screen.findByText('This order was placed meanwhile: your supplier and line changes were not saved.'),
     ).toBeInTheDocument()
     expect(screen.queryByText('Order saved.')).not.toBeInTheDocument()
-    expect(await screen.findByRole('heading', { name: 'Purchase order' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'PO-0001' })).toBeInTheDocument()
   })
 
   it("shows the server's sentence when the order can no longer be edited", async () => {
@@ -377,7 +382,7 @@ describe('OrderFormPage: editing a draft', () => {
 
     renderApp(EDIT)
 
-    expect(await screen.findByRole('heading', { name: 'Purchase order' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'PO-0001' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Save order' })).not.toBeInTheDocument()
   })
 

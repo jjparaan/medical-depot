@@ -1,6 +1,16 @@
 import { api } from '@/shared/api/client'
 import type { Paged } from '@/shared/api/types'
-import type { Order, OrderInput, OrderSummary, ProductOption, PurchaseOrderStatus, Supplier, SupplierInput } from './types'
+import type {
+  Order,
+  OrderAction,
+  OrderInput,
+  OrderSummary,
+  ProductOption,
+  PurchaseOrderStatus,
+  ReceiptLineInput,
+  Supplier,
+  SupplierInput,
+} from './types'
 
 const orderPath = (id: string) => `/admin/purchase-orders/${encodeURIComponent(id)}`
 
@@ -14,5 +24,8 @@ export const purchasingApi = {
   order: (id: string) => api<Order>(orderPath(id)),
   createOrder: (input: OrderInput) => api<Order>('/admin/purchase-orders', { method: 'POST', body: input }),
   updateOrder: (id: string, input: OrderInput) => api<Order>(orderPath(id), { method: 'PUT', body: input }),
+  changeStatus: (id: string, action: OrderAction) => api<Order>(`${orderPath(id)}/${action}`, { method: 'POST' }),
+  receive: (id: string, lines: ReceiptLineInput[]) =>
+    api<Order>(`${orderPath(id)}/receipts`, { method: 'POST', body: { lines } }),
   productOptions: (search: string) => api<ProductOption[]>('/admin/purchase-orders/product-options', { query: { search } }),
 }

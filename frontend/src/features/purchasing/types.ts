@@ -84,3 +84,14 @@ export interface ProductOption {
   costPrice: number
   tracksExpiry: boolean
 }
+
+/** The status changes that are a POST with no body. */
+export type OrderAction = 'order' | 'cancel' | 'close'
+
+export interface ReceiptLineInput {
+  lineId: string
+  quantity: number
+  /** Sent only for a product that tracks expiry. */
+  lotNumber?: string | null
+  expiryDate?: string | null
+}

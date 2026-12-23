@@ -24,6 +24,8 @@ export interface AdminProduct {
   imageUrl: string | null
   reorderLevel: number
   stockOnHand: number
+  /** Outstanding units on placed purchase orders. */
+  onOrder: number
   tracksExpiry: boolean
   createdAt: string
   updatedAt: string

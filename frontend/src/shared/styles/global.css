@@ -605,3 +605,7 @@ input[type='checkbox']:disabled { opacity: 0.55; cursor: not-allowed; }
 .order-line legend { padding: 0 0.25rem; font-weight: 600; overflow-wrap: anywhere; }
 .order-line__fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; margin-bottom: 0.5rem; }
 .order-total { text-align: right; }
+.order-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 0.75rem; margin: 0; }
+.order-summary dt { color: var(--color-muted); font-size: 0.875rem; }
+.order-summary dd { margin: 0; overflow-wrap: anywhere; }
+.order-summary__notes { grid-column: 1 / -1; white-space: pre-wrap; }
