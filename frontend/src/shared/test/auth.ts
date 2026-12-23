@@ -1,12 +1,12 @@
 import type { Me, PermissionKey, Role } from '@/features/auth'
 
-export const allPermissions: PermissionKey[] = ['dashboard', 'products', 'purchasing', 'inquiries', 'sales', 'reports', 'users', 'system_config', 'roles', 'audit']
+export const allPermissions: PermissionKey[] = ['dashboard', 'products', 'purchasing', 'inquiries', 'record_sales', 'sales', 'reports', 'users', 'system_config', 'roles', 'audit']
 
 /** What each role holds out of the box (the server's default grants; SuperAdmin holds everything). */
 export const defaultPermissions: Record<Role, PermissionKey[]> = {
   SuperAdmin: allPermissions,
-  Owner: ['dashboard', 'products', 'purchasing', 'inquiries', 'sales', 'reports', 'users', 'audit'],
-  Staff: ['products', 'purchasing', 'inquiries'],
+  Owner: ['dashboard', 'products', 'purchasing', 'inquiries', 'record_sales', 'sales', 'reports', 'users', 'audit'],
+  Staff: ['products', 'purchasing', 'inquiries', 'record_sales'],
   Investor: ['dashboard', 'reports'],
 }
 

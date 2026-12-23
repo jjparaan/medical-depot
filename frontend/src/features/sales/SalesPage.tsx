@@ -1,0 +1,132 @@
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
+import { salesApi } from './api'
+import { customerLabel, sourceLabels } from './labels'
+import { PeriodChips } from './PeriodChips'
+import type { SalesPeriod } from './types'
+import { useAuth } from '@/features/auth'
+import { FilterBar, SelectFilter, TextFilter } from '@/shared/components/FilterBar'
+import { Pagination } from '@/shared/components/Pagination'
+import { SortableHeader } from '@/shared/components/SortableHeader'
+import { SortSelect } from '@/shared/components/SortSelect'
+import { formatDateTime, formatMoney } from '@/shared/lib/format'
+import { sortParams, type Sort, type SortColumn } from '@/shared/lib/sorting'
+import { useDebouncedSearch } from '@/shared/lib/useDebouncedSearch'
+
+const sourceOptions = [
+  { value: '', label: 'All sources' },
+  ...Object.entries(sourceLabels).map(([value, label]) => ({ value, label })),
+]
+
+/** The keys are the names the API sorts by. */
+type SortKey = 'soldAt' | 'customer' | 'source' | 'total' | 'soldBy'
+
+const columns: SortColumn<SortKey>[] = [
+  { key: 'soldAt', label: 'Time' },
+  { key: 'customer', label: 'Customer' },
+  { key: 'source', label: 'Source' },
+  { key: 'total', label: 'Total', className: 'num' },
+  { key: 'soldBy', label: 'Sold by' },
+]
+const newestFirst: Sort<SortKey> = { by: 'soldAt', dir: 'desc' }
+
+/** Every sale, from an inquiry or not. Without the `sales` permission the server gives only today's, so there is no period to choose. */
+export function SalesPage() {
+  const { can } = useAuth()
+  const everyDay = can('sales')
+  const [period, setPeriod] = useState<SalesPeriod>('today')
+  const [source, setSource] = useState('')
+  const [page, setPage] = useState(1)
+  const [sort, setSort] = useState(newestFirst)
+  const { input, setInput, term } = useDebouncedSearch(() => setPage(1))
+  const changeSort = (next: Sort<SortKey>) => {
+    setSort(next)
+    setPage(1)
+  }
+
+  const params = { period: everyDay ? period : undefined, source, search: term, page, ...sortParams(sort, newestFirst) }
+  const sales = useQuery({
+    queryKey: ['admin', 'sales', 'list', params],
+    queryFn: () => salesApi.list(params),
+    placeholderData: keepPreviousData,
+  })
+
+  return (
+    <div className="stack">
+      <div className="row row--between">
+        <h1>Sales</h1>
+        <Link to="/admin/sales/new" className="btn btn-primary">
+          New sale
+        </Link>
+      </div>
+      {!everyDay && <p className="muted">Showing today's sales.</p>}
+
+      <FilterBar label="Filter sales">
+        {everyDay && (
+          <PeriodChips
+            label="Period"
+            value={period}
+            onChange={(next) => {
+              setPeriod(next)
+              setPage(1)
+            }}
+          />
+        )}
+        <TextFilter id="sales-search" label="Search customer" value={input} onChange={setInput} />
+        <SelectFilter
+          id="sales-source"
+          label="Source"
+          value={source}
+          onChange={(next) => {
+            setSource(next)
+            setPage(1)
+          }}
+          options={sourceOptions}
+        />
+        <SortSelect id="sales-sort" columns={columns} sort={sort} onSort={changeSort} phoneOnly />
+      </FilterBar>
+
+      {sales.isPending && <p role="status">Loading sales…</p>}
+      {sales.isError && (
+        <div role="alert" className="alert alert--error">
+          Could not load the sales. Please try again.
+        </div>
+      )}
+      {sales.data && sales.data.items.length === 0 && <p>No sales found.</p>}
+      {sales.data && sales.data.items.length > 0 && (
+        <>
+          {/* The roles restate the table semantics, which the phone's card layout would otherwise drop. */}
+          <table className="report-table" role="table" aria-label="Sales">
+            <thead role="rowgroup">
+              <tr role="row">
+                {columns.map((column) => (
+                  <SortableHeader key={column.key} column={column} sort={sort} onSort={changeSort} />
+                ))}
+              </tr>
+            </thead>
+            <tbody role="rowgroup">
+              {sales.data.items.map((sale) => (
+                <tr key={sale.id} role="row">
+                  <th role="rowheader" scope="row">
+                    <Link to={`/admin/sales/${sale.id}`} className="tap-link">
+                      {formatDateTime(sale.soldAt)}
+                    </Link>
+                  </th>
+                  <td role="cell" data-label="Customer" className="sale-customer">
+                    {customerLabel(sale.customerName)}{' '}
+                    {sale.status === 'Voided' && <span className="badge badge--bad">Voided</span>}
+                  </td>
+                  <td role="cell" data-label="Source">{sourceLabels[sale.source]}</td>
+                  <td role="cell" data-label="Total" className="num">{formatMoney(sale.total)}</td>
+                  <td role="cell" data-label="Sold by">{sale.soldBy}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <Pagination page={page} pageSize={sales.data.pageSize} total={sales.data.total} onChange={setPage} />
+        </>
+      )}
+    </div>
+  )
+}

@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useLocation, useSearchParams } from 'react-router-dom'
 import { adminInquiriesApi } from './api'
 import { CustomerCard } from './CustomerCard'
 import { InquiryRow } from './InquiryRow'
@@ -24,7 +24,9 @@ export function InquiriesPage() {
   // The follow-up chip follows the URL, so a link to ?followUp=due (the dashboard card, the bell) works while the page is open.
   const [searchParams, setSearchParams] = useSearchParams()
   const dueOnly = searchParams.get('followUp') === 'due'
-  const [status, setStatus] = useState<InquiryStatus | ''>('New')
+  // A sale links here with its customer's name in the history state: that customer's inquiries, whatever their status.
+  const [linkedCustomer] = useState((useLocation().state as { customer?: string } | null)?.customer)
+  const [status, setStatus] = useState<InquiryStatus | ''>(linkedCustomer ? '' : 'New')
   function setDueOnly(due: boolean) {
     const next = new URLSearchParams(searchParams)
     next.delete('status') // a chosen chip ends the link's choice, so following the link again is a change again
@@ -34,7 +36,7 @@ export function InquiriesPage() {
   }
   const [grouped, setGrouped] = useState(true)
   const [page, setPage] = useState(1)
-  const { input: searchInput, setInput: setSearchInput, term: search, clear: clearSearch } = useDebouncedSearch(() => setPage(1))
+  const { input: searchInput, setInput: setSearchInput, term: search, clear: clearSearch } = useDebouncedSearch(() => setPage(1), linkedCustomer)
   // The bell links to ?status=New. Arriving there shows the New chip with no search, so the announced inquiry is in view.
   const linkedNew = searchParams.get('status') === 'New'
   const [seenLinkedNew, setSeenLinkedNew] = useState(linkedNew)

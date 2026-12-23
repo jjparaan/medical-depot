@@ -4,11 +4,11 @@ const SEARCH_DEBOUNCE_MS = 300
 
 /**
  * A search box that filters as you type: `input` is what the box shows, `term` is what to search for (trimmed, set once typing
- * pauses). `onTerm` runs when the term changes, for example to go back to page 1.
+ * pauses). `onTerm` runs when the term changes, for example to go back to page 1. `initial` is what the box starts with.
  */
-export function useDebouncedSearch(onTerm?: () => void) {
-  const [input, setInput] = useState('')
-  const [term, setTerm] = useState('')
+export function useDebouncedSearch(onTerm?: () => void, initial = '') {
+  const [input, setInput] = useState(initial)
+  const [term, setTerm] = useState(initial)
   const notify = useRef(onTerm)
   useEffect(() => {
     notify.current = onTerm

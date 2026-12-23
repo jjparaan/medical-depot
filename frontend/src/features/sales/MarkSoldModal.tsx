@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import type { RefObject } from 'react'
+import { lineTotal, MAX_QUANTITY, parsePrice, parseQuantity, PRICE_MESSAGE } from './amounts'
 import { salesApi } from './api'
 import type { SaleDraft } from './types'
 import { ApiError } from '@/shared/api/client'
@@ -11,9 +12,7 @@ import { splitErrors } from '@/shared/lib/formErrors'
 import { notify } from '@/shared/lib/notify'
 
 const TITLE_ID = 'mark-sold-title'
-const MAX_QUANTITY = 999
 const QUANTITY_MESSAGE = `Enter a whole number from 0 to ${MAX_QUANTITY}.`
-const PRICE_MESSAGE = 'Enter a price of 0 or more with at most 2 decimals.'
 const FALLBACK_MESSAGE = 'Could not record the sale. Please try again.'
 
 interface MarkSoldModalProps {
@@ -25,12 +24,6 @@ interface MarkSoldModalProps {
 
 /** What the person typed for one line; kept as text so a half-typed or invalid value is shown, not silently rewritten. */
 type Row = { quantity: string; unitPrice: string }
-
-const parseQuantity = (text: string): number | null =>
-  /^\d+$/.test(text.trim()) && Number(text) <= MAX_QUANTITY ? Number(text) : null
-const parsePrice = (text: string): number | null => (/^\d+(\.\d{1,2})?$/.test(text.trim()) ? Number(text) : null)
-/** Quantity times price rounded to the centavo, so a sum of lines never drifts by a float error. */
-const lineTotal = (quantity: number, unitPrice: number): number => Math.round(quantity * unitPrice * 100) / 100
 
 /** The "Mark as sold" dialog: confirm or adjust each inquiry line's quantity and price, then record the sale. Shows no cost prices. */
 export function MarkSoldModal({ inquiryId, customerName, onClose, returnFocusTo }: MarkSoldModalProps) {

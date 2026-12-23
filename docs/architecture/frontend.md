@@ -21,11 +21,12 @@ frontend/src/
     inquiry-cart/           public cart + submit: InquiryCartContext, InquiryPage, api, types
     inquiries/              staff inbox: InquiriesPage (status chips and the Follow-up due chip), InquiryRow (Mark as sold, Sold badge and
                             sale details), FollowUpControl, InquiryNotes, api, types
-    sales/                  MarkSoldModal, SaleDetails, VoidSaleModal, SalesSummarySection (the dashboard cards), api, types
+    sales/                  SalesPage, NewSalePage, SalePage, MarkSoldModal, SaleDetails, VoidSaleModal, SalesSummarySection (the dashboard cards),
+                            PeriodChips, amounts.ts (reading and totalling typed amounts), labels.ts, api, types
     products/               staff products: ProductsPage (URL-driven Expiry and Low stock filters), ProductFormPage (the Tracks expiry switch), StockPanel and BatchesTable (lots, receiving by lot, batch choice), api, types (+ categories, stock, batches)
     notifications/          NotificationBell (the top bar's bell and its panel of read and unread notifications), format, api, types
     dashboard/              DashboardPage (renders the sales cards, the Follow-ups due card and the expiry cards), ExpiryRow (a flagged lot, with an inline Write off), api, types
-    purchasing/             OrdersPage, OrderFormPage (with ProductPicker), OrderPage (with ReceiveModal and EditDetailsModal), SuppliersPage, SupplierModal, api, types
+    purchasing/             OrdersPage, OrderFormPage, OrderPage (with ReceiveModal and EditDetailsModal), SuppliersPage, SupplierModal, api, types
     reports/                ReportsPage, RangeSelector, one component per report (TopInquiredReport, DemandVsStockReport,
                             InquiryVolumeReport, OpenInquiriesReport), csv.ts (Export CSV), api, types
     users/                  UsersPage, api, types
@@ -34,8 +35,8 @@ frontend/src/
     audit/                  AuditLogPage (filters, paging, states), AuditFilters, AuditEntryRow (the Details table), areas.ts (the area names as shown), api (GET only), types
   shared/
     api/                    client.ts (fetch wrapper, ApiError, token store), types.ts (Paged, ProductType)
-    components/             Field, FilterBar (with TextFilter and SelectFilter), Modal, Pagination, SortableHeader, SortSelect
-    lib/                    format, formErrors, matches, scrollLock, sorting, useDebouncedSearch, useMediaQuery
+    components/             Field, FilterBar (with TextFilter and SelectFilter), Modal, Pagination, ProductPicker, SortableHeader, SortSelect
+    lib/                    format, formErrors, matches, newId, scrollLock, sorting, useDebouncedSearch, useMediaQuery
     test/                   mockApi, render helpers, auth helpers, fixtures, vitest setup
     styles/                 global.css (imported once, from main.tsx)
 ```
@@ -82,7 +83,9 @@ The allowed slice-to-slice dependencies (`SLICES` in `eslint.config.js`; a slice
 | `sales` | `auth` |
 | `audit` | nothing (only `shared`) |
 
-`sales` owns everything about recording, voiding and totalling sales and exports its parts through `index.ts` (`MarkSoldModal`, `SaleDetails`, `SalesSummarySection` and the `Sale` types). It reads `useAuth().can('sales')` from `auth` to decide what to show (`SaleDetails` shows **Void sale**, `SalesSummarySection` renders nothing without the permission). The `inquiries` page renders `MarkSoldModal` and `SaleDetails` on a row, and the dashboard renders `SalesSummarySection`, so neither needs to know how sales work; `sales` imports neither of them, so there is no cycle. Sales is a module without a page of its own: it has the `sales` key in `PermissionKey` (and a row on the Roles page) but no entry in `modulePaths`, so it adds no menu item and no route.
+`sales` owns everything about recording, listing, voiding and totalling sales and exports its parts through `index.ts` (its three pages, `MarkSoldModal`, `SaleDetails`, `SalesSummarySection` and the `Sale` types). It reads `useAuth().can('sales')` from `auth` to decide what to show (`SaleDetails` shows **Void sale**, `SalesSummarySection` renders nothing without the permission). The `inquiries` page renders `MarkSoldModal` and `SaleDetails` on a row, and the dashboard renders `SalesSummarySection`, so neither needs to know how sales work; `sales` imports neither of them, so there is no cycle. The pages belong to the `record_sales` permission, whose `modulePaths` entry is the menu item **Sales**; `sales` itself has a row on the Roles page but no entry in `modulePaths`.
+
+**The Sales pages.** `SalesPage` (`/admin/sales`) is a server-paged, server-sorted table; it shows the period chips and sends `period` only for a holder of `sales`, since the server gives everyone else today's sales. `NewSalePage` creates the sale's id once per form (`newId` in `shared/lib`, because `crypto.randomUUID` is missing on plain HTTP), so pressing **Record sale** again after a network error is safe. The answer can therefore be a sale recorded earlier: `announce` says "Sale recorded." only when the sale is completed and equals what was sent, and warns otherwise. Errors keyed `lines[i]` are moved to the product sent at position i, so they stay with their row when another is removed. `SalePage` reuses `VoidSaleModal`; its **View inquiry** link passes the customer's name in the history state (`state={{ customer }}`), which `InquiriesPage` reads on arrival to search that customer under **All**. The name stays out of the address, and `sales` needs no edge to `inquiries`.
 
 **Inquiry follow-up** picks its date with the shared `DatePicker` (`shared/components`): a themed month calendar in place of the browser's date popup, which CSS cannot style. It takes and returns `yyyy-MM-dd` strings, treats them as UTC so a day never shifts, and enforces `min`/`max` itself. It is the only themed date input; the expiry fields of the stock panel and the batch editor use the browser's own `type="date"` input (an expiry date can be years away, and the receive field sets `min` to today in Manila).
 
@@ -114,6 +117,7 @@ inside a slice may import `@/app/AppProviders` (integration tests render the com
 Rule of thumb: **used by two or more slices and domain-agnostic => `shared`**. Otherwise it belongs to the slice that owns the
 concept.
 
+- `ProductPicker`: the product search of the order form and the New sale form; each passes its own request and wording -> `shared`.
 - `Field`, `Modal`, `Pagination`, `formatMoney`, `splitErrors`, the HTTP client: generic, used by several slices -> `shared`.
 - `ProductCard`: only the public catalog shows it -> `catalog`, even though it looks like a "component".
 - `Paged<T>` and `ProductType`: shapes used by several slices (the public catalog and staff products both speak

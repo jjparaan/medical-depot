@@ -1,0 +1,269 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it } from 'vitest'
+import { signedIn } from '@/shared/test/auth'
+import { sale, saleProductOption } from '@/shared/test/fixtures'
+import { jsonResponse, mockApi } from '@/shared/test/mockApi'
+import type { MockRequest } from '@/shared/test/mockApi'
+import { renderApp } from '@/shared/test/render'
+import type { RecordWalkInSale, Sale } from './types'
+
+const OPTIONS = 'GET /api/admin/sales/product-options'
+const CREATE = 'POST /api/admin/sales'
+const LIST = 'GET /api/admin/sales'
+const NEW = '/admin/sales/new'
+const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+
+const gauze = saleProductOption({ id: 'p2', name: 'Gauze Pad', sku: 'GZ-1', price: 12, available: 2 })
+
+/** The sale the server would record for what was sent. */
+const recorded = (request: RecordWalkInSale, overrides: Partial<Sale> = {}): Sale =>
+  sale({
+    id: 's9',
+    inquiryId: null,
+    source: request.source,
+    customerName: request.customerName,
+    total: request.lines.reduce((sum, line) => sum + line.quantity * line.unitPrice, 0),
+    lines: request.lines.map((line) => ({ ...line, productName: `Product ${line.productId}`, lineTotal: line.quantity * line.unitPrice })),
+    ...overrides,
+  })
+
+const routes = () => ({
+  ...signedIn('Staff'),
+  [OPTIONS]: () => [saleProductOption(), gauze],
+  [CREATE]: ({ body }: MockRequest) => jsonResponse(201, recorded(body as RecordWalkInSale)),
+  'GET /api/admin/sales/s9': () => recorded({ id: 's9', source: 'WalkIn', customerName: null, lines: [{ productId: 'p2', quantity: 1, unitPrice: 12 }] }),
+})
+
+type Typist = ReturnType<typeof userEvent.setup>
+
+async function addProduct(user: Typist, name: RegExp) {
+  await user.type(await screen.findByLabelText('Add a product'), 'a')
+  const results = await screen.findByRole('list', { name: 'Matching products' })
+  await user.click(within(results).getByRole('button', { name }))
+}
+const line = (name: string) => screen.getByRole('group', { name: new RegExp(name) })
+const record = (user: Typist) => user.click(screen.getByRole('button', { name: 'Record sale' }))
+async function retype(user: Typist, input: HTMLElement, value: string) {
+  await user.clear(input)
+  if (value) await user.type(input, value)
+}
+
+describe('NewSalePage', () => {
+  it('adds products with their price, totals them, and warns above the available stock', async () => {
+    const user = userEvent.setup()
+    mockApi(routes())
+    renderApp(NEW)
+    expect(await screen.findByLabelText('Source')).toHaveValue('WalkIn')
+
+    await addProduct(user, /Paracetamol/)
+    await addProduct(user, /Gauze/)
+
+    expect(within(line('Gauze')).getByLabelText('Unit price')).toHaveValue('12.00')
+    expect(within(line('Gauze')).getByLabelText('Quantity')).toHaveValue('1')
+    await retype(user, within(line('Gauze')).getByLabelText('Quantity'), '3')
+    expect(within(line('Gauze')).getByLabelText('Quantity')).toHaveAccessibleDescription('Only 2 available.')
+    expect(line('Gauze')).toHaveTextContent('Line total ₱36.00')
+    expect(screen.getByText('Total ₱40.50')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Remove Paracetamol 500mg' }))
+    expect(screen.getByText('Total ₱36.00')).toBeInTheDocument()
+    expect(line('Gauze')).toHaveFocus()
+    await user.click(screen.getByRole('button', { name: 'Remove Gauze Pad' }))
+    expect(screen.getByLabelText('Add a product')).toHaveFocus()
+  })
+
+  it('shows the price and available stock of a match and will not add a product twice', async () => {
+    const user = userEvent.setup()
+    mockApi(routes())
+    renderApp(NEW)
+    await addProduct(user, /Gauze/)
+
+    await user.type(screen.getByLabelText('Add a product'), 'a')
+    const results = await screen.findByRole('list', { name: 'Matching products' })
+
+    expect(within(results).getByRole('button', { name: /Paracetamol/ })).toHaveTextContent('PCM-500 · ₱4.50 · 10 available')
+    expect(within(results).getByRole('button', { name: /Gauze/ })).toBeDisabled()
+    expect(within(results).getByRole('button', { name: /Gauze/ })).toHaveTextContent('Already on the sale')
+  })
+
+  it('records the sale, says so and opens it', async () => {
+    const user = userEvent.setup()
+    const api = mockApi(routes())
+    renderApp(NEW)
+    await addProduct(user, /Gauze/)
+    await user.selectOptions(screen.getByLabelText('Source'), 'Phone')
+    await user.type(screen.getByLabelText('Customer name (optional)'), ' Ana Cruz ')
+    await retype(user, within(line('Gauze')).getByLabelText('Unit price'), '10.50')
+
+    await record(user)
+
+    expect(await screen.findByText('Sale recorded.')).toBeInTheDocument()
+    expect(api.callsTo(CREATE)[0].body).toEqual({
+      id: expect.stringMatching(GUID),
+      source: 'Phone',
+      customerName: 'Ana Cruz',
+      lines: [{ productId: 'p2', quantity: 1, unitPrice: 10.5 }],
+    })
+    expect(await screen.findByRole('table', { name: 'Products sold' })).toBeInTheDocument()
+  })
+
+  it('checks the form before sending it and goes to the first problem', async () => {
+    const user = userEvent.setup()
+    const api = mockApi(routes())
+    renderApp(NEW)
+    await screen.findByLabelText('Add a product')
+
+    await record(user)
+
+    expect(screen.getByLabelText('Add a product')).toHaveAccessibleDescription('Add at least one product.')
+    expect(screen.getByLabelText('Add a product')).toHaveFocus()
+
+    await addProduct(user, /Gauze/)
+    expect(screen.queryByText('Add at least one product.')).not.toBeInTheDocument()
+    const quantity = within(line('Gauze')).getByLabelText('Quantity')
+    await retype(user, quantity, '0')
+    await retype(user, within(line('Gauze')).getByLabelText('Unit price'), '1.234')
+    await record(user)
+
+    expect(quantity).toHaveAccessibleDescription('Enter a whole number from 1 to 999.')
+    expect(quantity).toHaveFocus()
+    expect(within(line('Gauze')).getByLabelText('Unit price')).toHaveAccessibleDescription('Enter a price of 0 or more with at most 2 decimals.')
+    expect(api.callsTo(CREATE)).toHaveLength(0)
+
+    await retype(user, quantity, '2')
+    expect(quantity).not.toHaveAttribute('aria-invalid')
+  })
+
+  it('puts server errors on their fields and lines, also after a line is removed', async () => {
+    const user = userEvent.setup()
+    mockApi({
+      ...routes(),
+      [CREATE]: () =>
+        jsonResponse(400, {
+          title: 'One or more validation errors occurred.',
+          errors: {
+            customerName: ['Name must be 120 characters or fewer.'],
+            'lines[1].productId': ['Product not found.'],
+            'lines[1].unitPrice': ['Unit price is too high.'],
+          },
+        }),
+    })
+    renderApp(NEW)
+    await addProduct(user, /Paracetamol/)
+    await addProduct(user, /Gauze/)
+
+    await record(user)
+
+    expect(await within(line('Gauze')).findByText('Product not found.')).toBeInTheDocument()
+    expect(screen.getByLabelText('Customer name (optional)')).toHaveAccessibleDescription('Name must be 120 characters or fewer.')
+    expect(screen.getByLabelText('Customer name (optional)')).toHaveFocus()
+    await user.click(screen.getByRole('button', { name: 'Remove Paracetamol 500mg' }))
+    expect(within(line('Gauze')).getByLabelText('Unit price')).toHaveAccessibleDescription('Unit price is too high.')
+  })
+
+  it.each([
+    'Not enough stock for Gauze Pad. On hand: 2.',
+    'This sale was already recorded and nothing was changed. Ask someone who can see all sales to check it.',
+  ])('shows the sentence of a conflict: %s', async (title) => {
+    const user = userEvent.setup()
+    mockApi({ ...routes(), [CREATE]: () => jsonResponse(409, { title }) })
+    renderApp(NEW)
+    await addProduct(user, /Gauze/)
+
+    await record(user)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(title)
+    expect(screen.queryByText('Sale recorded.')).not.toBeInTheDocument()
+  })
+
+  it('sends the same id again after a network error, and a new one for the next sale', async () => {
+    const user = userEvent.setup()
+    let fail = true
+    const api = mockApi({
+      ...routes(),
+      [CREATE]: ({ body }) => {
+        if (fail) throw new TypeError('Failed to fetch')
+        return recorded(body as RecordWalkInSale)
+      },
+    })
+    renderApp(NEW)
+    await addProduct(user, /Gauze/)
+    await record(user)
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Could not confirm that the sale was recorded. Press Record sale again: it will not be recorded twice.',
+    )
+
+    fail = false
+    await record(user)
+    expect(await screen.findByText('Sale recorded.')).toBeInTheDocument()
+
+    await user.click(await screen.findByRole('link', { name: 'New sale' }))
+    await addProduct(user, /Gauze/)
+    await record(user)
+    await waitFor(() => expect(api.callsTo(CREATE)).toHaveLength(3))
+    const ids = api.callsTo(CREATE).map((call) => (call.body as RecordWalkInSale).id)
+    expect(ids[1]).toBe(ids[0])
+    expect(ids[2]).not.toBe(ids[0])
+  })
+
+  it('does not say recorded when a resend finds the sale voided', async () => {
+    const user = userEvent.setup()
+    mockApi({ ...routes(), [CREATE]: ({ body }) => recorded(body as RecordWalkInSale, { status: 'Voided' }) })
+    renderApp(NEW)
+    await addProduct(user, /Gauze/)
+
+    await record(user)
+
+    expect(await screen.findByText('This sale was already recorded and has since been voided.')).toBeInTheDocument()
+    expect(await screen.findByRole('table', { name: 'Products sold' })).toBeInTheDocument()
+    expect(screen.queryByText('Sale recorded.')).not.toBeInTheDocument()
+  })
+
+  it('warns when a resend finds the sale recorded before the last changes', async () => {
+    const user = userEvent.setup()
+    let first: RecordWalkInSale | null = null
+    mockApi({
+      ...routes(),
+      [CREATE]: ({ body }) => {
+        if (first) return recorded(first)
+        first = body as RecordWalkInSale
+        throw new TypeError('Failed to fetch')
+      },
+    })
+    renderApp(NEW)
+    await addProduct(user, /Gauze/)
+    await record(user)
+    await screen.findByRole('alert')
+    await retype(user, within(line('Gauze')).getByLabelText('Quantity'), '2')
+
+    await record(user)
+
+    expect(
+      await screen.findByText('This sale was already recorded before your last changes. The changes were not saved.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Sale recorded.')).not.toBeInTheDocument()
+  })
+
+  it('cannot be sent twice while it is being recorded, and does not pull back someone who left', async () => {
+    const user = userEvent.setup()
+    let answer: () => void = () => {}
+    mockApi({
+      ...routes(),
+      [CREATE]: ({ body }) =>
+        new Promise<Response>((resolve) => (answer = () => resolve(jsonResponse(201, recorded(body as RecordWalkInSale))))),
+      [LIST]: () => ({ items: [], total: 0, page: 1, pageSize: 20 }),
+    })
+    renderApp(NEW)
+    await addProduct(user, /Gauze/)
+    await record(user)
+    expect(screen.getByRole('button', { name: 'Record sale' })).toBeDisabled()
+    await user.click(screen.getByRole('link', { name: 'Cancel' }))
+    await screen.findByText('No sales found.')
+
+    answer()
+
+    expect(await screen.findByText('Sale recorded.')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Sales' })).toBeInTheDocument()
+  })
+})

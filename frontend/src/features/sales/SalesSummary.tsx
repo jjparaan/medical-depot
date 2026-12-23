@@ -1,16 +1,10 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { salesApi } from './api'
+import { PeriodChips } from './PeriodChips'
 import type { SalesPeriod } from './types'
 import { useAuth } from '@/features/auth'
 import { formatMoney } from '@/shared/lib/format'
-
-const periods: { label: string; value: SalesPeriod }[] = [
-  { label: 'Today', value: 'today' },
-  { label: '7 days', value: '7d' },
-  { label: 'This month', value: 'month' },
-  { label: 'All time', value: 'all' },
-]
 
 function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
@@ -45,19 +39,7 @@ function Cards() {
     <div className="stack">
       <h2>Sales</h2>
 
-      <div className="chips" role="group" aria-label="Sales period">
-        {periods.map((option) => (
-          <button
-            key={option.value}
-            type="button"
-            className="chip"
-            aria-pressed={period === option.value}
-            onClick={() => setPeriod(option.value)}
-          >
-            {option.label}
-          </button>
-        ))}
-      </div>
+      <PeriodChips label="Sales period" value={period} onChange={setPeriod} />
 
       {summary.isPending && <p role="status">Loading sales…</p>}
       {summary.isError && (

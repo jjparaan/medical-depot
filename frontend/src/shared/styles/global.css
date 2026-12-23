@@ -330,6 +330,8 @@ input[type='checkbox']:disabled { opacity: 0.55; cursor: not-allowed; }
 .users-table th, .users-table td { padding: 0.5rem 0.75rem; text-align: left; vertical-align: middle; border-bottom: 1px solid var(--color-border); }
 .users-table thead th { font-size: 0.875rem; color: var(--color-muted); background: #eef2f4; }
 .users-table tbody th { font-weight: 600; overflow-wrap: anywhere; }
+/* A long name without spaces must not widen the table or the phone's card. */
+.sale-customer { overflow-wrap: anywhere; }
 .users-username { color: var(--color-muted); overflow-wrap: anywhere; }
 .users-status { display: inline-flex; flex-wrap: wrap; gap: 0.25rem; }
 .users-col--actions, .users-cell--actions { width: 1%; white-space: nowrap; text-align: right; }

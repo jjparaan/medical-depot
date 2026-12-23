@@ -1,0 +1,299 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useRef, useState } from 'react'
+import type { FormEvent } from 'react'
+import { flushSync } from 'react-dom'
+import { Link, useNavigate } from 'react-router-dom'
+import { lineTotal, MAX_QUANTITY, parsePrice, parseQuantity, PRICE_MESSAGE } from './amounts'
+import { salesApi } from './api'
+import { sourceLabels } from './labels'
+import type { RecordWalkInSale, Sale, SaleProductOption, WalkInSource } from './types'
+import { ApiError } from '@/shared/api/client'
+import { Field, firstError } from '@/shared/components/Field'
+import { ProductPicker } from '@/shared/components/ProductPicker'
+import { splitErrors } from '@/shared/lib/formErrors'
+import { formatMoney } from '@/shared/lib/format'
+import { newId } from '@/shared/lib/newId'
+import { notify } from '@/shared/lib/notify'
+
+const MAX_LINES = 100
+const MAX_NAME_LENGTH = 120
+const QUANTITY_MESSAGE = `Enter a whole number from 1 to ${MAX_QUANTITY}.`
+const REFUSED_MESSAGE = 'Could not record the sale. Please try again.'
+const UNCONFIRMED_MESSAGE =
+  'Could not confirm that the sale was recorded. Press Record sale again: it will not be recorded twice.'
+const sources: WalkInSource[] = ['WalkIn', 'Phone', 'Chat', 'Other']
+
+interface Row {
+  product: SaleProductOption
+  // Text, as typed: a half-written number must stay on screen.
+  quantity: string
+  unitPrice: string
+}
+
+type RowErrors = { productId?: string; quantity?: string; unitPrice?: string }
+
+interface Errors {
+  fields: Record<string, string[]>
+  /** By product, so that a message stays with its row when another row is removed. */
+  rows: Record<string, RowErrors>
+  form: string | null
+}
+
+const noErrors: Errors = { fields: {}, rows: {}, form: null }
+
+const rowQuantity = (row: Row) => parseQuantity(row.quantity) || null // 0 is not a sale
+const rowTotal = (row: Row) => lineTotal(rowQuantity(row) ?? 0, parsePrice(row.unitPrice) ?? 0)
+
+/** What the form can tell before asking the server. */
+function check(rows: Row[]): Errors | null {
+  const fields: Record<string, string[]> = {}
+  const byRow: Record<string, RowErrors> = {}
+  if (rows.length === 0) fields.lines = ['Add at least one product.']
+  if (rows.length > MAX_LINES) fields.lines = [`A sale can have at most ${MAX_LINES} products.`]
+  for (const row of rows) {
+    const errors: RowErrors = {}
+    if (rowQuantity(row) === null) errors.quantity = QUANTITY_MESSAGE
+    if (parsePrice(row.unitPrice) === null) errors.unitPrice = PRICE_MESSAGE
+    if (Object.keys(errors).length > 0) byRow[row.product.id] = errors
+  }
+  return Object.keys(fields).length + Object.keys(byRow).length > 0 ? { fields, rows: byRow, form: null } : null
+}
+
+/** The server's answer to a refused sale, with `lines[i].…` moved onto the row that was sent at position i. */
+function serverErrors(error: unknown, sent: RecordWalkInSale): Errors {
+  // A conflict (not enough stock, already recorded) says why in its own sentence.
+  if (error instanceof ApiError && error.status === 409) return { ...noErrors, form: error.message }
+
+  // Without a clear refusal the sale may have been recorded all the same.
+  const fallback = error instanceof ApiError && error.status < 500 ? REFUSED_MESSAGE : UNCONFIRMED_MESSAGE
+  const rowKeys = sent.lines.flatMap((_, i) => ['productId', 'quantity', 'unitPrice'].map((field) => `lines[${i}].${field}`))
+  const { fieldErrors, formMessage } = splitErrors(error, ['source', 'customerName', 'lines', ...rowKeys], fallback)
+  const rows: Record<string, RowErrors> = {}
+  sent.lines.forEach((line, i) => {
+    rows[line.productId] = {
+      productId: firstError(fieldErrors, `lines[${i}].productId`),
+      quantity: firstError(fieldErrors, `lines[${i}].quantity`),
+      unitPrice: firstError(fieldErrors, `lines[${i}].unitPrice`),
+    }
+  })
+  return { fields: fieldErrors, rows, form: formMessage }
+}
+
+/** Whether the recorded sale is what was sent; it is not when an earlier send got through and the form was changed after it. */
+const matches = (sale: Sale, sent: RecordWalkInSale) =>
+  sale.source === sent.source &&
+  sale.customerName === sent.customerName &&
+  sale.lines.length === sent.lines.length &&
+  sent.lines.every((line) =>
+    sale.lines.some((l) => l.productId === line.productId && l.quantity === line.quantity && l.unitPrice === line.unitPrice),
+  )
+
+function announce(sale: Sale, sent: RecordWalkInSale) {
+  if (sale.status === 'Voided') notify.warning('This sale was already recorded and has since been voided.')
+  else if (!matches(sale, sent)) notify.warning('This sale was already recorded before your last changes. The changes were not saved.')
+  else notify.success('Sale recorded.')
+}
+
+/** Records a sale that did not come from an inquiry. */
+export function NewSalePage() {
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  // One id per form: sending the same sale again, for example after a network error, cannot sell twice.
+  const [id] = useState(newId)
+  const [source, setSource] = useState<WalkInSource>('WalkIn')
+  const [customerName, setCustomerName] = useState('')
+  const [rows, setRows] = useState<Row[]>([])
+  const [errors, setErrors] = useState<Errors>(noErrors)
+  const form = useRef<HTMLFormElement>(null)
+  const search = useRef<HTMLInputElement>(null)
+
+  /** Rendered at once, so that the first field marked invalid can be found. */
+  function showErrors(next: Errors) {
+    flushSync(() => setErrors(next))
+    form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
+  }
+
+  const record = useMutation({
+    mutationFn: salesApi.recordWalkIn,
+    onSuccess: (sale, sent) => {
+      announce(sale, sent)
+      void queryClient.invalidateQueries({ queryKey: ['admin'] })
+    },
+    onError: (error, sent) => {
+      showErrors(serverErrors(error, sent))
+      // Stock moved under us, so what is cached about it is out of date.
+      if (error instanceof ApiError && error.status === 409) void queryClient.invalidateQueries({ queryKey: ['admin'] })
+    },
+  })
+
+  function onSubmit(event: FormEvent) {
+    event.preventDefault()
+    if (record.isPending) return
+    const problems = check(rows)
+    if (problems) {
+      showErrors(problems)
+      return
+    }
+    setErrors(noErrors)
+    record.mutate(
+      {
+        id,
+        source,
+        customerName: customerName.trim() || null,
+        lines: rows.map((row) => ({
+          productId: row.product.id,
+          quantity: Number(row.quantity),
+          unitPrice: Number(row.unitPrice),
+        })),
+      },
+      // Given here rather than to useMutation: it is not called once the form is gone, so someone who left is not pulled back.
+      { onSuccess: (sale) => navigate(`/admin/sales/${sale.id}`) },
+    )
+  }
+
+  /** A message about a value goes once that value is edited, and so does the form's own. */
+  const clearField = (key: string) =>
+    setErrors((current) => ({ ...current, form: null, fields: { ...current.fields, [key]: [] } }))
+
+  function add(product: SaleProductOption) {
+    setRows((current) => [...current, { product, quantity: '1', unitPrice: product.price.toFixed(2) }])
+    clearField('lines')
+  }
+
+  function change(productId: string, field: 'quantity' | 'unitPrice', value: string) {
+    setRows((current) => current.map((row) => (row.product.id === productId ? { ...row, [field]: value } : row)))
+    setErrors((current) => ({
+      ...current,
+      form: null,
+      rows: { ...current.rows, [productId]: { ...current.rows[productId], [field]: undefined } },
+    }))
+  }
+
+  function remove(productId: string) {
+    const index = rows.findIndex((row) => row.product.id === productId)
+    const neighbour = rows[index + 1] ?? rows[index - 1]
+    flushSync(() => {
+      setRows((current) => current.filter((row) => row.product.id !== productId))
+      setErrors((current) => ({ ...current, form: null, rows: { ...current.rows, [productId]: {} } }))
+    })
+    // The row itself, not a field or button in it: no keyboard pops up and a second Enter removes nothing.
+    if (neighbour) document.getElementById(`line-${neighbour.product.id}`)?.focus()
+    else search.current?.focus()
+  }
+
+  return (
+    <form ref={form} className="stack" onSubmit={onSubmit} noValidate>
+      <h1>New sale</h1>
+
+      <div className="card form-grid form-grid--2">
+        <Field id="sale-source" label="Source" error={firstError(errors.fields, 'source')}>
+          <select
+            id="sale-source"
+            value={source}
+            onChange={(event) => {
+              setSource(event.target.value as WalkInSource)
+              clearField('source')
+            }}
+          >
+            {sources.map((value) => (
+              <option key={value} value={value}>
+                {sourceLabels[value]}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field id="sale-customer" label="Customer name (optional)" error={firstError(errors.fields, 'customerName')}>
+          <input
+            id="sale-customer"
+            autoComplete="off"
+            maxLength={MAX_NAME_LENGTH}
+            value={customerName}
+            onChange={(event) => {
+              setCustomerName(event.target.value)
+              clearField('customerName')
+            }}
+          />
+        </Field>
+      </div>
+
+      <div className="card stack">
+        <h2>Products</h2>
+        <ProductPicker
+          queryKey={['admin', 'sales', 'product-options']}
+          search={salesApi.productOptions}
+          describe={(product) => `${product.sku} · ${formatMoney(product.price)} · ${product.available} available`}
+          taken={rows.map((row) => row.product.id)}
+          takenLabel="Already on the sale"
+          onPick={add}
+          error={firstError(errors.fields, 'lines')}
+          inputRef={search}
+        />
+        {rows.length === 0 && <p className="muted">No products yet.</p>}
+        {rows.map((row) => {
+          const { product } = row
+          const rowErrors = errors.rows[product.id] ?? {}
+          return (
+            <fieldset key={product.id} id={`line-${product.id}`} tabIndex={-1} className="order-line">
+              <legend>
+                {product.name} ({product.sku})
+              </legend>
+              {rowErrors.productId && <p className="field-error">{rowErrors.productId}</p>}
+              <div className="order-line__fields">
+                <Field
+                  id={`quantity-${product.id}`}
+                  label="Quantity"
+                  error={rowErrors.quantity}
+                  hint={(rowQuantity(row) ?? 0) > product.available ? `Only ${product.available} available.` : undefined}
+                >
+                  <input
+                    id={`quantity-${product.id}`}
+                    inputMode="numeric"
+                    autoComplete="off"
+                    value={row.quantity}
+                    onChange={(event) => change(product.id, 'quantity', event.target.value)}
+                  />
+                </Field>
+                <Field id={`price-${product.id}`} label="Unit price" error={rowErrors.unitPrice}>
+                  <input
+                    id={`price-${product.id}`}
+                    inputMode="decimal"
+                    autoComplete="off"
+                    value={row.unitPrice}
+                    onChange={(event) => change(product.id, 'unitPrice', event.target.value)}
+                  />
+                </Field>
+              </div>
+              <div className="row row--between">
+                <span>Line total {formatMoney(rowTotal(row))}</span>
+                <button
+                  type="button"
+                  className="btn btn-danger"
+                  aria-label={`Remove ${product.name}`}
+                  onClick={() => remove(product.id)}
+                >
+                  Remove
+                </button>
+              </div>
+            </fieldset>
+          )
+        })}
+        <p className="price order-total">Total {formatMoney(rows.reduce((sum, row) => sum + rowTotal(row), 0))}</p>
+      </div>
+
+      {/* Beside the button that was pressed: the form can be longer than the screen. */}
+      {errors.form && (
+        <div role="alert" className="alert alert--error">
+          {errors.form}
+        </div>
+      )}
+      <div className="row row--actions">
+        <Link to="/admin/sales" className="btn">
+          Cancel
+        </Link>
+        <button type="submit" className="btn btn-primary" disabled={record.isPending}>
+          Record sale
+        </button>
+      </div>
+    </form>
+  )
+}
