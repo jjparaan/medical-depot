@@ -2,6 +2,7 @@ using MedicalDepot.Domain.Catalog;
 using MedicalDepot.Domain.Common;
 using MedicalDepot.Domain.Inquiries;
 using MedicalDepot.Domain.Inventory;
+using MedicalDepot.Domain.Purchasing;
 using MedicalDepot.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -125,6 +126,29 @@ public static class DemoDataSeeder
                 Message = "I have a prescription for this.", Status = InquiryStatus.Contacted,
                 CreatedAt = now.AddDays(-1), Items = [Line("AMX500", 2)],
             });
+
+        // Two suppliers, and an order on the way for the products that are low or out of stock.
+        Supplier AddSupplier(string name, string contact, string phone, string email)
+        {
+            var supplier = new Supplier
+            {
+                Name = name, NameKey = name.ToUpperInvariant(), ContactPerson = contact, Phone = phone, Email = email, CreatedAt = now,
+            };
+            db.Suppliers.Add(supplier);
+            return supplier;
+        }
+        PurchaseOrderLine OrderLine(string sku, int quantity, int position) => new()
+        {
+            ProductId = Find(sku).Id, Quantity = quantity, UnitCost = Find(sku).CostPrice, Position = position,
+        };
+        var pharma = AddSupplier("Metro Pharma Distributors", "Liza Ramos", "0917 555 0101", "orders@metropharma.example.com");
+        AddSupplier("CareMove Medical Supply", "Ramon Cruz", "0917 555 0102", "sales@caremove.example.com");
+        db.PurchaseOrders.Add(new PurchaseOrder
+        {
+            SupplierId = pharma.Id, Status = PurchaseOrderStatus.Ordered, ExpectedOn = today.AddDays(5), Notes = "Demo order",
+            CreatedBy = "Demo data", CreatedAt = now.AddDays(-2), OrderedAt = now.AddDays(-2),
+            Lines = [OrderLine("VITC500", 300, 0), OrderLine("IBU200", 200, 1)],
+        });
 
         await db.SaveChangesAsync();
     }

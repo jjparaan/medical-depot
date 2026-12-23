@@ -6,6 +6,7 @@ using MedicalDepot.Domain.Catalog;
 using MedicalDepot.Domain.Inquiries;
 using MedicalDepot.Domain.Inventory;
 using MedicalDepot.Domain.Notifications;
+using MedicalDepot.Domain.Purchasing;
 using MedicalDepot.Domain.Sales;
 using MedicalDepot.Domain.Settings;
 using MedicalDepot.Infrastructure.Identity;
@@ -31,6 +32,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public DbSet<RolePermission> RolePermissions => Set<RolePermission>();
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
     public DbSet<NotificationRead> NotificationReads => Set<NotificationRead>();
+    public DbSet<Supplier> Suppliers => Set<Supplier>();
+    public DbSet<PurchaseOrder> PurchaseOrders => Set<PurchaseOrder>();
+    public DbSet<PurchaseOrderLine> PurchaseOrderLines => Set<PurchaseOrderLine>();
 
     private static readonly JsonSerializerOptions ChangesJson = new(JsonSerializerDefaults.Web);
 
@@ -50,6 +54,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
 
     public Task LockInquiryAsync(Guid inquiryId, CancellationToken cancellationToken = default) =>
         Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM \"Inquiries\" WHERE \"Id\" = {inquiryId} FOR NO KEY UPDATE", cancellationToken);
+
+    public Task LockPurchaseOrderAsync(Guid purchaseOrderId, CancellationToken cancellationToken = default) =>
+        Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM \"PurchaseOrders\" WHERE \"Id\" = {purchaseOrderId} FOR NO KEY UPDATE", cancellationToken);
+
+    public async Task<int> NextPurchaseOrderSequenceAsync(CancellationToken cancellationToken = default) =>
+        // Read as a list: nextval must not be wrapped in a subquery that EF composes on top.
+        (await Database.SqlQueryRaw<int>("SELECT nextval('\"PurchaseOrderNumbers\"')::int AS \"Value\"").ToListAsync(cancellationToken))[0];
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -91,6 +102,43 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             e.HasOne(m => m.Product).WithMany().HasForeignKey(m => m.ProductId).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(m => m.BatchId);
             e.HasOne(m => m.Batch).WithMany().HasForeignKey(m => m.BatchId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(m => m.PurchaseOrderLineId);
+            e.HasOne<PurchaseOrderLine>().WithMany().HasForeignKey(m => m.PurchaseOrderLineId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<Supplier>(e =>
+        {
+            e.Property(s => s.Name).HasMaxLength(150).IsRequired();
+            e.Property(s => s.NameKey).HasMaxLength(150).IsRequired();
+            e.Property(s => s.ContactPerson).HasMaxLength(100);
+            e.Property(s => s.Phone).HasMaxLength(30);
+            e.Property(s => s.Email).HasMaxLength(254);
+            e.Property(s => s.Notes).HasMaxLength(1000);
+            e.HasIndex(s => s.NameKey).IsUnique();
+        });
+
+        builder.HasSequence<int>("PurchaseOrderNumbers");
+
+        builder.Entity<PurchaseOrder>(e =>
+        {
+            e.Property(o => o.Sequence).HasDefaultValueSql("nextval('\"PurchaseOrderNumbers\"')");
+            e.Property(o => o.Status).HasConversion<string>().HasMaxLength(20);
+            e.Property(o => o.ExpectedOn).HasColumnType("date");
+            e.Property(o => o.Notes).HasMaxLength(1000);
+            e.Property(o => o.CreatedBy).HasMaxLength(200).IsRequired();
+            e.HasIndex(o => o.Sequence).IsUnique();
+            e.HasIndex(o => o.SupplierId);
+            e.HasIndex(o => new { o.Status, o.CreatedAt });
+            e.HasOne(o => o.Supplier).WithMany().HasForeignKey(o => o.SupplierId).OnDelete(DeleteBehavior.Restrict);
+            e.HasMany(o => o.Lines).WithOne().HasForeignKey(l => l.PurchaseOrderId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<PurchaseOrderLine>(e =>
+        {
+            e.Property(l => l.UnitCost).HasPrecision(12, 2);
+            e.HasIndex(l => l.PurchaseOrderId);
+            e.HasIndex(l => l.ProductId);
+            e.HasOne(l => l.Product).WithMany().HasForeignKey(l => l.ProductId).OnDelete(DeleteBehavior.Restrict);
         });
 
         builder.Entity<StockBatch>(e =>

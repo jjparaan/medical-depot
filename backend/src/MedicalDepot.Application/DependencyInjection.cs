@@ -6,6 +6,7 @@ using MedicalDepot.Application.Dashboard;
 using MedicalDepot.Application.Inquiries;
 using MedicalDepot.Application.Inventory;
 using MedicalDepot.Application.Notifications;
+using MedicalDepot.Application.Purchasing;
 using MedicalDepot.Application.Rbac;
 using MedicalDepot.Application.Reports;
 using MedicalDepot.Application.Sales;
@@ -47,6 +48,17 @@ public static class DependencyInjection
         services.AddScoped<RecordStockMovement>();
         services.AddScoped<ListBatches>();
         services.AddScoped<UpdateBatch>();
+
+        // Purchasing
+        services.AddScoped<ListSuppliers>();
+        services.AddScoped<CreateSupplier>();
+        services.AddScoped<UpdateSupplier>();
+        services.AddScoped<ListPurchaseOrders>();
+        services.AddScoped<GetPurchaseOrder>();
+        services.AddScoped<ListProductOptions>();
+        services.AddScoped<SavePurchaseOrder>();
+        services.AddScoped<ChangePurchaseOrderStatus>();
+        services.AddScoped<ReceivePurchaseOrder>();
 
         // Inquiries
         services.AddScoped<SubmitInquiry>();

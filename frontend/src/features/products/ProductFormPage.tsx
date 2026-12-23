@@ -108,23 +108,43 @@ const toInput = (v: FormValues): ProductInput => ({
 
 export function ProductFormPage() {
   const { id } = useParams()
-  const product = useQuery({ queryKey: ['admin', 'product', id], queryFn: () => productsApi.product(id!), enabled: !!id })
+  return id ? (
+    <EditProduct key={id} id={id} />
+  ) : (
+    <div className="stack">
+      <ProductForm />
+    </div>
+  )
+}
 
-  if (id && product.isPending) return <p role="status">Loading product…</p>
-  if (id && product.isError) {
-    return (
-      <div role="alert" className="alert alert--error">
-        Could not load this product. <Link to="/admin/products" className="tap-link">
-          Back to products
-        </Link>
-      </div>
-    )
+function EditProduct({ id }: { id: string }) {
+  // Read afresh on arrival: a cached copy can be out of date (receiving stock changes the cost price).
+  const product = useQuery({
+    queryKey: ['admin', 'product', id],
+    queryFn: () => productsApi.product(id),
+    refetchOnMount: 'always',
+  })
+  // The form keeps the product it started from, so a later read never discards what has been typed.
+  const [initial, setInitial] = useState<AdminProduct | null>(null)
+  if (!initial && product.isFetchedAfterMount && product.isSuccess) setInitial(product.data)
+
+  if (!initial) {
+    if (product.isError && !product.isFetching) {
+      return (
+        <div role="alert" className="alert alert--error">
+          Could not load this product. <Link to="/admin/products" className="tap-link">
+            Back to products
+          </Link>
+        </div>
+      )
+    }
+    return <p role="status">Loading product…</p>
   }
 
   return (
     <div className="stack">
-      <ProductForm key={id ?? 'new'} product={product.data} />
-      {product.data && <StockPanel product={product.data} />}
+      <ProductForm product={initial} />
+      <StockPanel product={product.data ?? initial} />
     </div>
   )
 }

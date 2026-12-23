@@ -96,8 +96,8 @@ describe('Reports access', () => {
     const owner = renderApp('/admin/reports')
 
     const nav = await screen.findByRole('navigation', { name: 'Admin' })
-    expect(within(nav).getAllByRole('link').map((a) => a.textContent).slice(0, 5)).toEqual([
-      'Dashboard', 'Products', 'Inquiries', 'Reports', 'Users',
+    expect(within(nav).getAllByRole('link').map((a) => a.textContent).slice(0, 6)).toEqual([
+      'Dashboard', 'Products', 'Purchasing', 'Inquiries', 'Reports', 'Users',
     ])
     expect(within(nav).getByRole('link', { name: 'Reports' })).toHaveAttribute('href', '/admin/reports')
     owner.unmount()

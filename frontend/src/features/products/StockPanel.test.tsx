@@ -56,6 +56,23 @@ describe('StockPanel', () => {
     expect(sold).toHaveTextContent('-5')
   })
 
+  it('shows what is on order next to the stock on hand', async () => {
+    setup()
+
+    renderRoute(<StockPanel product={adminProduct({ onOrder: 30 })} />)
+
+    expect(await screen.findByText(/On order/)).toHaveTextContent('On order: 30')
+  })
+
+  it('says nothing about orders when nothing is on order', async () => {
+    setup()
+
+    renderRoute(<StockPanel product={adminProduct({ onOrder: 0 })} />)
+
+    await screen.findByRole('list', { name: 'Stock history' })
+    expect(screen.queryByText(/On order/)).not.toBeInTheDocument()
+  })
+
   it('records received stock as a positive change and clears the form', async () => {
     const user = userEvent.setup()
     const api = setup()

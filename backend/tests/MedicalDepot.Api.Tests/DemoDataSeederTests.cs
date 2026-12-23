@@ -1,5 +1,6 @@
 using MedicalDepot.Application.Catalog;
 using MedicalDepot.Application.Common;
+using MedicalDepot.Domain.Purchasing;
 using MedicalDepot.Infrastructure.Seeding;
 using Microsoft.EntityFrameworkCore;
 
@@ -21,6 +22,13 @@ public class DemoDataSeederTests(ApiFactory factory) : IClassFixture<ApiFactory>
             Assert.Equal(1, await db.Products.CountAsync(p => p.IsPrescriptionOnly));
             Assert.Equal(2, await db.Inquiries.CountAsync());
             Assert.True(await db.StockMovements.AnyAsync());
+
+            Assert.Equal(2, await db.Suppliers.CountAsync());
+            var order = await db.PurchaseOrders.Include(o => o.Lines).SingleAsync();
+            Assert.Equal(PurchaseOrderStatus.Ordered, order.Status);
+            Assert.NotNull(order.OrderedAt);
+            Assert.NotEmpty(order.Lines);
+            Assert.All(order.Lines, l => Assert.Equal(0, l.ReceivedQuantity));
         });
 
         var catalogue = await (await factory.CreateClient().GetAsync("/api/catalog/products?pageSize=48"))

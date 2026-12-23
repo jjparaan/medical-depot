@@ -407,7 +407,7 @@ public class AuditReadTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal([(idA, $"{prefix} Aaron"), (idB, $"{prefix} Bella")], mine.Select(a => (a.Id, a.Name)));
         Assert.All(mine, a => Assert.Empty(a.Roles)); // not real accounts, so no roles
         Assert.Equal(filters.Actors.Count, filters.Actors.Select(a => a.Id).Distinct().Count());
-        Assert.Equal(["Sales", "Stock", "Products", "Users", "Roles", "Settings", "Inquiries", "SignIn"], filters.Areas);
+        Assert.Equal(["Sales", "Stock", "Purchasing", "Products", "Users", "Roles", "Settings", "Inquiries", "SignIn"], filters.Areas);
     }
 
     [Fact]

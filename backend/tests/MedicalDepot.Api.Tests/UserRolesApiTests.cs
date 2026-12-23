@@ -43,7 +43,7 @@ public class UserRolesApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var owner = await factory.ClientAsync(Roles.Owner);
         try
         {
-            await RolesApi.SetAsync(superAdmin, Roles.Owner, "dashboard", "products", "inquiries", "sales", "users");
+            await RolesApi.SetAsync(superAdmin, Roles.Owner, "dashboard", "products", "purchasing", "inquiries", "sales", "users");
 
             var names = await NamesAsync(owner);
 
@@ -55,7 +55,7 @@ public class UserRolesApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
         }
         finally
         {
-            await RolesApi.SetAsync(superAdmin, Roles.Owner, "dashboard", "products", "inquiries", "sales", "reports", "users", "audit");
+            await RolesApi.SetAsync(superAdmin, Roles.Owner, "dashboard", "products", "purchasing", "inquiries", "sales", "reports", "users", "audit");
         }
 
         var created = await superAdmin.PostJsonAsync("/api/admin/users",

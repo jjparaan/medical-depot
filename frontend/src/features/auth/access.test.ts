@@ -23,6 +23,9 @@ describe('canOpenAdminPath', () => {
     ['/admin/roles', ['system_config'], false],
     ['/admin/roles/anything', ['roles'], true],
     ['/admin/roles', ['roles'], true],
+    ['/admin/purchasing', ['purchasing'], true],
+    ['/admin/purchasing/orders/new', ['purchasing'], true],
+    ['/admin/purchasing', ['products'], false],
     ['/admin/audit', ['audit'], true],
     ['/admin/audit', ['roles', 'users'], false],
     ['/admin/audit/anything', ['audit'], true],
@@ -58,6 +61,8 @@ describe('defaultAdminPath', () => {
     [['dashboard', 'reports'], '/admin/dashboard'],
     [['system_config'], '/admin/system-config'],
     [['roles'], '/admin/roles'],
+    [['purchasing'], '/admin/purchasing'],
+    [['purchasing', 'inquiries'], '/admin/purchasing'],
     [['audit'], '/admin/audit'],
     [['audit', 'roles'], '/admin/roles'], // menu order puts Audit log last
     [['roles', 'system_config', 'users'], '/admin/users'], // menu order, not the order they are listed in

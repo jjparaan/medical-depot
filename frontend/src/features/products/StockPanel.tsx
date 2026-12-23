@@ -107,6 +107,11 @@ export function StockPanel({ product }: { product: AdminProduct }) {
         <span>
           On hand: <strong>{product.stockOnHand}</strong>
         </span>
+        {product.onOrder > 0 && (
+          <span>
+            On order: <strong>{product.onOrder}</strong>
+          </span>
+        )}
         {low && <span className="badge badge--bad">Low stock</span>}
       </p>
 

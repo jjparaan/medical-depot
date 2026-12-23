@@ -57,6 +57,7 @@ app.MapRoles();
 app.MapSystemSettings();
 app.MapAdminCatalog();
 app.MapStock();
+app.MapPurchasing();
 app.MapPublicCatalog();
 app.MapInquiries();
 app.MapSales();

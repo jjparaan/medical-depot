@@ -38,9 +38,10 @@ Plain C# with no package or project references.
 - `Inventory/`: `StockMovement` (with a nullable `BatchId`), `StockReason`, `StockBatch` (a lot of one product: lot number, `LotKey`, expiry date; `OpeningLot` is the lot `OPENING`) (the stock ledger; stock on hand is the sum of the movements, and for a product that tracks expiry the batches add up to it)
 - `Inquiries/`: `Inquiry` (with `FollowUpOn`, a `DateOnly?`, and its `Notes`), `InquiryItem`, `InquiryNote`, `InquiryStatus`
 - `Sales/`: `Sale`, `SaleLine`, `SaleLineAllocation` (which batches a sale line took from), `SaleStatus` (a sale recorded from an inquiry; the lines freeze unit price and unit cost)
+- `Purchasing/`: `Supplier` (with `NameKey`, unique), `PurchaseOrder` (with `Sequence` from a database sequence, `ClosedShort`), `PurchaseOrderLine` (`Quantity`, `UnitCost`, `ReceivedQuantity`, `Position`), `PurchaseOrderStatus`; `StockMovement.PurchaseOrderLineId` (nullable) links a receipt to its line, so there is no receipt table
 - `Settings/`: `SystemSetting`, and `SettingDefinitions` (the built-in settings registry: name, default, type, range, remarks, plus `SettingDefinition.TryNormalize`, which checks a value against its definition; `SettingKind` is `Integer`, `Decimal` or `IntegerList`, the last a comma-separated list of whole numbers such as `report_range_days`, normalised to sorted, distinct values)
 - `Auth/`: `Roles` (`BuiltIn`, the four built-in role names, and `IsBuiltIn`), `Permissions` (the module registry: key, label, description, `SuperAdminOnly`, `OwnerOrAbove`, and `IsGrantable(key, role)`, which says whether a stored grant counts: never for a SuperAdmin-only module, and for Users only to the Owner role), `RolePermission` (one stored grant)
-- `Audit/`: `AuditEntry` (one line of the audit log: `At`, actor id and name, `Area`, `Action`, `Summary`, target type, id and label, `Changes`, and for sign-ins `Username` and `IpAddress`), `AuditChange` (`Field`, `Before`, `After`) and `AuditAreas` (`Sales`, `Stock`, `Products`, `Users`, `Roles`, `Settings`, `Inquiries`, `SignIn`, in that order, as `AuditAreas.All`)
+- `Audit/`: `AuditEntry` (one line of the audit log: `At`, actor id and name, `Area`, `Action`, `Summary`, target type, id and label, `Changes`, and for sign-ins `Username` and `IpAddress`), `AuditChange` (`Field`, `Before`, `After`) and `AuditAreas` (`Sales`, `Stock`, `Purchasing`, `Products`, `Users`, `Roles`, `Settings`, `Inquiries`, `SignIn`, in that order, as `AuditAreas.All`)
 - `Common/`: `Slugger`
 
 `AppUser` is deliberately not here: it derives from Identity's `IdentityUser`, so it lives in Infrastructure.
@@ -55,7 +56,8 @@ sees `IResult`, `HttpContext` or any other ASP.NET Core type.
 | --- | --- |
 | `Auth/` | `Login` (records every sign-in outcome), `GetMe` |
 | `Catalog/` | public: `ListPublicCategories`, `ListPublicProducts`, `GetPublicProduct`; admin: `ListCategories`, `CreateCategory`, `ListProducts`, `GetProduct`, `CreateProduct`, `UpdateProduct` (shared rules in `ProductRules`) |
-| `Inventory/` | `ListStockMovements`, `RecordStockMovement`, `ListBatches`, `UpdateBatch` (shared ledger rules in `StockLedger`; `ExpiryRules` defines expired and expiring soon; `BatchAllocator` and `BatchPool` pick the batches a sale takes from) |
+| `Inventory/` | `ListStockMovements`, `RecordStockMovement`, `ListBatches`, `UpdateBatch` (shared ledger rules in `StockLedger`; `StockMovementWriter` validates and writes one movement for both a manual movement and a receipt; `ExpiryRules` defines expired and expiring soon; `BatchAllocator` and `BatchPool` pick the batches a sale takes from) |
+| `Purchasing/` | `ListSuppliers`, `CreateSupplier`, `UpdateSupplier`, `ListPurchaseOrders`, `GetPurchaseOrder`, `ListProductOptions`, `SavePurchaseOrder`, `ChangePurchaseOrderStatus`, `ReceivePurchaseOrder` |
 | `Inquiries/` | `SubmitInquiry`, `ListInquiries`, `ListInquiryCustomers`, `UpdateInquiryStatus`, `UpdateInquiriesStatus`, `AddInquiryNote`, `SetInquiryFollowUp`, `GetFollowUpCount` (helper: `InquiryQueries`, with `WithItemsAndSale`, `NotesFor` and `DueOn`) |
 | `Sales/` | `GetSaleDraft`, `RecordSale`, `VoidSale`, `GetSalesSummary` (helpers: `SalesPeriodRules`, the dashboard periods, and `SaleNotes`, the ledger notes) |
 | `Dashboard/` | `GetDashboardSummary` (stock, inquiry and expiry figures) |
@@ -104,6 +106,13 @@ Batches and expiry live in `Inventory/` (with a few lines in `Sales/`, `Catalog/
 - **Routes.** `StockEndpoints` adds, under `products`: `GET /api/admin/products/{id}/batches` (`ListBatches`: every batch, empty ones included, soonest expiry first with undated last, each `{ id, lotNumber, expiryDate, quantity, status }`) and `PUT /api/admin/products/{id}/batches/{batchId}` (`UpdateBatch`, body `{ lotNumber, expiryDate }`). The stock-movement request gains `batchId`, `lotNumber` and `expiryDate`, and a stock movement in the responses gains `batchId` and `lotNumber`. `GET /api/admin/products` gains `expiry=expired|soon`; the admin product JSON and `ProductRequest` gain `tracksExpiry`; `GET /api/admin/dashboard/summary` gains the expiry fields.
 - **The bell** reads the same definitions through `NotificationFeed`; its read state is described in "Notification read state" below.
 - **Concurrency and audit.** Movements, sales and voids lock the product row before reading the ledger, and batch balances are read under the same lock, so two sales cannot both take the last units of a batch. Receiving a new lot adds the lot to the existing `stock.moved` summary (`Received: +20 × Vitamin C (lot VC-2301)`); editing a batch records `batch.updated` (area Stock) with a before and after change set.
+
+Purchasing lives in `Purchasing/` and adds three tables (`Suppliers`, `PurchaseOrders`, `PurchaseOrderLines`), a sequence for order numbers and `StockMovements.PurchaseOrderLineId`, through the `AddPurchasing` migration, which also grants `purchasing` to Owner and Staff once:
+
+- **One stock path.** `ReceivePurchaseOrder` writes ordinary `Received` movements through `StockMovementWriter`, the same validation, batch handling and `stock.moved` audit entry as `RecordStockMovement`. It also adds to the line's `ReceivedQuantity`, sets the product's `CostPrice` to the line's unit cost when that is above 0 and differs, and records one `purchase_order.received` entry.
+- **All or nothing, in one lock order.** A receipt is one transaction: it locks the order (`LockPurchaseOrderAsync`), then the products in ascending id order (the order sales use), and re-reads each product after its lock, so expiry tracking and cost price are current. Errors are collected for every line and the transaction rolls back if there is any. Status changes and edits lock the order row too, so of two callers the second sees what the first did (`409`).
+- **No idempotency key.** A receipt posted twice is two receipts, up to the outstanding quantity; the client must not resend blindly.
+- **On order.** `AdminProductDto.OnOrder` is the outstanding units on Ordered and Partly received orders, computed in the product projection, so the `products` front-end slice needs nothing from `purchasing`.
 
 The bell's read state lives in `Notifications/` and adds one table (`NotificationReads`), through the `AddNotificationReads` migration, and one setting:
 
@@ -184,7 +193,7 @@ read from the token by the API) when they need to know who is calling.
   `InitializeDatabaseAsync`, and maps the endpoints. No CORS policy is registered (unchanged).
 - `Composition/JwtAuthentication.cs`: JWT bearer validation configured from Infrastructure's `JwtOptions`. Together with
   `Program.cs` this is the only Api code allowed to use Infrastructure types.
-- `Endpoints/<Feature>Endpoints.cs`: thin. Each handler binds the request, calls one use case and maps the `Result` to an
+- `Endpoints/<Feature>Endpoints.cs`: thin (`PurchasingEndpoints` maps `/api/admin/suppliers` and `/api/admin/purchase-orders`, both requiring `purchasing`). Each handler binds the request, calls one use case and maps the `Result` to an
   HTTP response. Route, verb, status codes and JSON are exactly what they were before the refactor. `ReportEndpoints`
   maps `/api/admin/reports/*` (`options`, `top-inquired`, `demand-vs-stock`, `inquiry-volume`, `open-inquiries`) in a group
   that requires the `reports` permission, and `SalesEndpoints` maps `/api/admin/sales/*` (`summary`, `{id}/void`) in a group that

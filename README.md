@@ -1,6 +1,6 @@
 # Medical Depot
 
-Mobile-first web app for a pharmacy and medical-equipment business: a public catalogue with inquiries for consumers, and permission-based tools (products, stock, inquiries, sales, dashboard, reports, users, system settings, roles, audit log) for staff, the owner, investors and a superadmin.
+Mobile-first web app for a pharmacy and medical-equipment business: a public catalogue with inquiries for consumers, and permission-based tools (products, stock, suppliers and purchase orders, inquiries, sales, dashboard, reports, users, system settings, roles, audit log) for staff, the owner, investors and a superadmin.
 
 - Design: `docs/superpowers/specs/2026-12-04-medical-depot-design.md`
 - Phase 1 plan: `docs/superpowers/plans/2026-12-04-phase1-foundation-catalog-inventory.md`
@@ -14,8 +14,9 @@ Mobile-first web app for a pharmacy and medical-equipment business: a public cat
 ## Run it locally
 
 ```powershell
-# 1. API (creates and migrates the medical_depot database, seeds roles, the owner and the superadmin; demo products are
-#    off by default: set Seed__DemoData=true on an empty database to get the sample catalogue used by the manual test plan)
+# 1. API (creates and migrates the medical_depot database, seeds roles, the owner and the superadmin; demo data is
+#    off by default: set Seed__DemoData=true on an empty database to get the sample catalogue, suppliers and order used by
+#    the manual test plan)
 dotnet run --project backend/src/MedicalDepot.Api        # http://localhost:5080
 
 # 2. Web app (proxies /api to the API)
@@ -99,12 +100,13 @@ Notes:
 
 ## Roles & access (RBAC)
 
-Access is granted by **permissions**, and a permission is a **module**: it opens the module's screens and its API (read and write). Roles hold permissions; a user holds the permissions of all their roles. **System Config and Roles are reserved for SuperAdmin** (no other role can hold them) and **Users is reserved for Owner and SuperAdmin** (Staff, Investor and custom roles cannot hold it), so for Staff, Investor and custom roles the editable modules are dashboard, products, inquiries, sales, reports and audit only. A stored grant that breaks either rule is ignored, so no migration is needed.
+Access is granted by **permissions**, and a permission is a **module**: it opens the module's screens and its API (read and write). Roles hold permissions; a user holds the permissions of all their roles. **System Config and Roles are reserved for SuperAdmin** (no other role can hold them) and **Users is reserved for Owner and SuperAdmin** (Staff, Investor and custom roles cannot hold it), so for Staff, Investor and custom roles the editable modules are dashboard, products, purchasing, inquiries, sales, reports and audit only. A stored grant that breaks either rule is ignored, so no migration is needed.
 
 | Permission | Module | Covers |
 |---|---|---|
 | `dashboard` | Dashboard | `/admin/dashboard`, `GET /api/admin/dashboard/summary` (including the Expired and Expiring soon cards) |
 | `products` | Products | Products, categories, stock movements and batches (`/api/admin/products`, `/api/admin/categories`, stock movements, `/api/admin/products/{id}/batches`) |
+| `purchasing` | Purchasing | `/admin/purchasing`, `/api/admin/suppliers`, `/api/admin/purchase-orders`, including receiving stock (see [Suppliers and purchase orders](#suppliers-and-purchase-orders)) |
 | `inquiries` | Inquiries | `/api/admin/inquiries`, including the Mark-as-sold routes (`sale-draft`, `sale`) |
 | `sales` | Sales | No page of its own: `POST /api/admin/sales/{id}/void`, `GET /api/admin/sales/summary` and the dashboard's Revenue, Profit and Sales cards |
 | `reports` | Reports | `/admin/reports`, `GET /api/admin/reports/*` |
@@ -115,15 +117,15 @@ Access is granted by **permissions**, and a permission is a **module**: it opens
 
 **Default grants** (what the migration installs):
 
-| Role | dashboard | products | inquiries | sales | reports | users | system_config | roles | audit |
-|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
-| SuperAdmin | yes | yes | yes | yes | yes | yes | yes | yes | yes |
-| Owner | yes | yes | yes | yes | yes | yes | | | yes |
-| Staff | | yes | yes | | | | | | |
-| Investor | yes | | | | yes | | | | |
+| Role | dashboard | products | purchasing | inquiries | sales | reports | users | system_config | roles | audit |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| SuperAdmin | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
+| Owner | yes | yes | yes | yes | yes | yes | yes | | | yes |
+| Staff | | yes | yes | yes | | | | | | |
+| Investor | yes | | | | | yes | | | | |
 
 - **SuperAdmin is computed and locked.** It is granted every registered permission in code and has no stored rows, so a permission added in a future release reaches it automatically and nobody can lock the superadmin out. It cannot be edited on the Roles page or through `PUT /api/admin/roles`.
-- **The Roles page** (`/admin/roles`, needs `roles`, so only the superadmin) shows the roles in a list on the left (name, user count, "K of M modules" and a dot for unsaved changes) and the selected role on the right: a header with its name and user count, then a checklist with one row per module (checkbox, label and description; nine modules now, Audit log last). The System Config and Roles rows carry a "SuperAdmin only" pill and are disabled and unticked for every other role; the Users row carries an "Owner and SuperAdmin only" pill and is disabled and unticked for every role except Owner. Both cards have a maximum height and scroll inside themselves when there are many roles or modules, so the page does not grow; on a narrow screen (720 px or less) the list stacks above the detail. Selecting another role never loses edits: tick modules on as many roles as you like, then use the **one Save** for all of them (only changed roles are sent, atomically; **Discard** drops every edit). A role can be emptied: it then has no access and its users see "Your role has no access to any module yet."
+- **The Roles page** (`/admin/roles`, needs `roles`, so only the superadmin) shows the roles in a list on the left (name, user count, "K of M modules" and a dot for unsaved changes) and the selected role on the right: a header with its name and user count, then a checklist with one row per module (checkbox, label and description; ten modules now, Audit log last). The System Config and Roles rows carry a "SuperAdmin only" pill and are disabled and unticked for every other role; the Users row carries an "Owner and SuperAdmin only" pill and is disabled and unticked for every role except Owner. Both cards have a maximum height and scroll inside themselves when there are many roles or modules, so the page does not grow; on a narrow screen (720 px or less) the list stacks above the detail. Selecting another role never loses edits: tick modules on as many roles as you like, then use the **one Save** for all of them (only changed roles are sent, atomically; **Discard** drops every edit). A role can be emptied: it then has no access and its users see "Your role has no access to any module yet."
 - **Changes take effect immediately**, without signing in again: permissions are checked on every request against the stored grants, not read from the token. The web app re-reads `/api/auth/me` after you save a change to one of your own roles.
 - **Custom roles.** The four built-in roles (SuperAdmin, Owner, Staff, Investor) cannot be deleted. The SuperAdmin adds and deletes other roles on the Roles page: **Add role** creates one, and **Delete** appears in the header of a custom role's detail panel (built-in roles have none); Add role and Delete are disabled while any role has unsaved ticks. After **Add role** the new role is selected. A new role starts with no modules. Names are 2 to 40 characters (letters, digits, spaces and hyphens) and unique ignoring case. A role with accounts cannot be deleted ("N accounts still have this role. Move them first."; "1 account still has this role. Move it first." for one). There is **no new migration**: custom roles are ordinary rows in the existing role and grant tables.
 - **Assigning roles.** The Users forms offer Staff, Investor and each custom role whose modules are all modules the signed-in person holds (a SuperAdmin sees every custom role). An account on a custom role beyond the caller's modules is listed but cannot be edited, reset or unlocked by them ("That account has more access than you."). Owner and SuperAdmin accounts behave as before: the API refuses to create them, and only a SuperAdmin manages an Owner. Only the Owner and SuperAdmin reach these forms, and every module Staff and Investor hold is one the Owner holds, so the limit on custom roles only bites if the SuperAdmin takes a module away from the Owner (Staff and Investor stay assignable and manageable whatever the Owner then holds).
@@ -273,6 +275,39 @@ The public catalogue API is unchanged.
 
 **Upgrading (notification read state):** one migration (`AddNotificationReads`) adds the `NotificationReads` table (who read which notification, and when); the setting `notification_read_retention_hours` is created at startup. Nobody has read anything yet, so after the upgrade every notification starts unread.
 
+## Suppliers and purchase orders
+
+Stock can be bought from a supplier and received into stock against an order, so there is a record of who it came from, what is still on the way and what it cost. It is one module, **Purchasing** (permission `purchasing`, menu item after Products, with the tabs **Orders** and **Suppliers**). Owner and Staff hold it by default; custom roles start without it, and it does not need the Products module (an order's product search has its own route).
+
+- **Suppliers.** Name (required, unique ignoring case and outer spaces), contact person, phone, email and notes. A supplier is never deleted, only made inactive (the **Active** box in the edit dialog). An inactive supplier cannot be chosen for an order and a draft that has one cannot be marked as ordered; orders already placed with it can still be received.
+- **Orders.** An order (`PO-0001`; numbers come from a database sequence, so there can be gaps and a number is never reused) has a supplier, an optional expected date, notes and 1 to 100 lines, each a product (once per order), a quantity and a unit cost (prefilled with the product's cost price). The list filters by status and searches by order number or supplier name.
+
+| Status | What can be done |
+|---|---|
+| Draft | **Edit** everything, **Mark as ordered**, **Cancel order** |
+| Ordered | **Receive**, **Edit details** (expected date and notes), **Cancel order** |
+| Partly received | **Receive**, **Edit details**, **Close short** (the rest will not arrive) |
+| Received | nothing (an order closed short shows as **Received (short)**) |
+| Cancelled | nothing |
+
+- **Receiving.** **Receive** shows one row per outstanding line, prefilled with the outstanding quantity; `0` skips a line, and nothing above the outstanding quantity is accepted (extra units are a stock adjustment or a new order). A product that tracks expiry also needs a lot number and expiry date, checked as in the Stock panel; a line arriving in two lots is received twice. One receipt is all or nothing: each line adds an ordinary **Received** stock movement (note: the order number), and the order becomes Partly received or Received. The API takes no idempotency key, so the same receipt sent twice counts twice; the page disables **Receive** while it is sending, and if the answer is lost (network or server error) check the receiving history before trying again.
+- **Cost price.** Receiving sets the product's cost price to the line's unit cost (latest cost, not an average). A unit cost of 0 (free goods) leaves it unchanged.
+- **Product page.** The Stock panel shows **On order: n** beside On hand while units are outstanding on Ordered or Partly received orders.
+- **Not there (yet):** undoing a receipt (use a stock adjustment), returns to suppliers, payments, printing or emailing an order.
+
+| Method and path (all need `purchasing`) | What it does |
+|---|---|
+| `GET`, `POST /api/admin/suppliers`, `PUT /api/admin/suppliers/{id}` | list, add, edit (including `isActive`; send it, a missing value means active) |
+| `GET /api/admin/purchase-orders?status=&search=&page=&pageSize=`, `GET /api/admin/purchase-orders/{id}` | the list (newest first, 20 a page) and one order with its lines and receiving history |
+| `GET /api/admin/purchase-orders/product-options?search=` | up to 20 products (id, name, SKU, cost price, tracks expiry) |
+| `POST /api/admin/purchase-orders`, `PUT /api/admin/purchase-orders/{id}` | create a draft, edit it (on a placed order only the expected date and notes change; the rest of the body is ignored) |
+| `POST /api/admin/purchase-orders/{id}/order`, `/cancel`, `/close` | status changes; `409` with a sentence when the order's status does not allow it |
+| `POST /api/admin/purchase-orders/{id}/receipts` | `{ lines: [{ lineId, quantity, lotNumber?, expiryDate? }] }`; errors keyed `lines`, `lines[i].lineId`, `.quantity`, `.lotNumber`, `.expiryDate` (`i` is the position in the body) |
+
+**Demo data** (`Seed__DemoData=true`) adds two suppliers (Metro Pharma Distributors and CareMove Medical Supply) and one **Ordered** order with Metro for 300 Vitamin C and 200 Ibuprofen. Demo data is only seeded into an empty database (one with no products), so an existing database does not get them.
+
+**Upgrading:** one migration (`AddPurchasing`) creates the supplier and order tables, the order number sequence and `StockMovements.PurchaseOrderLineId`, and gives **Owner** and **Staff** the `purchasing` permission, once. Run the API as usual (migrations apply on startup in development), or `dotnet ef database update` for another database.
+
 ## Audit log
 
 An append-only record of who did what and when, with the before and after values of a change, and one **Audit log** page to read it (`/admin/audit`, permission `audit`, last item of the menu). It answers "who changed this price?", "who gave Staff access to Reports?" and "who reset this password?". **Owner and SuperAdmin** hold the module by default; the SuperAdmin can grant it to any other role on the Roles page (it is not SuperAdmin-only; SuperAdmin's own access stays locked on). The page and the API are read-only.
@@ -282,8 +317,9 @@ An append-only record of who did what and when, with the before and after values
 | Area | Entry | Summary |
 |---|---|---|
 | Sales | `sale.recorded`, `sale.voided` | `Recorded a sale of ₱1,234.50 to {customer}`, `Voided the sale to {customer}: {reason}` |
-| Stock | `stock.moved` (the manual stock movement only; the movements a sale or a void creates are covered by the sale's entry) | `{Reason}: {signed quantity} × {product}`, e.g. `Received: +20 × Vitamin C`, `Expired: -3 × Vitamin C`; one change, `Stock on hand`. For a product that tracks expiry the summary also names the lot, e.g. `Received: +20 × Vitamin C (lot VC-2301)` |
+| Stock | `stock.moved` (a manual stock movement, and each line of a purchase order receipt; the movements a sale or a void creates are covered by the sale's entry) | `{Reason}: {signed quantity} × {product}`, e.g. `Received: +20 × Vitamin C`, `Expired: -3 × Vitamin C`; one change, `Stock on hand`. For a product that tracks expiry the summary also names the lot, e.g. `Received: +20 × Vitamin C (lot VC-2301)` |
 | Stock | `batch.updated` | `Edited batch {lot} of {product}`; changes `Lot number` and `Expiry date` (before and after) |
+| Purchasing | `supplier.created`, `supplier.updated`, `purchase_order.created`, `purchase_order.updated`, `purchase_order.ordered`, `purchase_order.cancelled`, `purchase_order.closed_short`, `purchase_order.received` | `Added supplier {name}`, `Edited supplier {name}`, `Created purchase order PO-0001 for {supplier}`, `Edited purchase order PO-0001`, `Marked purchase order PO-0001 as ordered`, `Cancelled purchase order PO-0001`, `Closed purchase order PO-0001 short`, `Received {n} units of purchase order PO-0001` (one change per line received, and per cost price changed) |
 | Products | `product.created`, `product.updated`, `category.created` | `Created product {name}`, `Edited product {name}` (one change per changed field), `Created category {name}` |
 | Users | `user.created`, `user.updated`, `user.password_reset`, `user.unlocked` | `Created account {username} ({role})`, `Edited account {username}` (changes: Full name, Role, Active), `Reset the password of {username}`, `Unlocked account {username}` (only when the account was locked: unlocking one that is not locked changes nothing and records nothing) |
 | Roles | `role.created`, `role.deleted`, `role.access_changed` | `Created role {name}`, `Deleted role {name}`, `Changed access for {role}` (one entry per role whose access changed, one change per module with `Allowed` or `Not allowed`) |
@@ -307,7 +343,7 @@ An entry holds the time (stored in UTC), the person (id and name, copied when it
 
 | Method and path | Needs | What it does |
 |---|---|---|
-| `GET /api/admin/audit` | `audit` | `{ items, total, page, pageSize }`, newest first (time, then id). Query: `from`, `to` (`yyyy-MM-dd`, Philippine days, both inclusive), `actorId`, `role` (a stored role name, any case: only entries by accounts that hold it now), `area` (one of `Sales`, `Stock`, `Products`, `Users`, `Roles`, `Settings`, `Inquiries`, `SignIn`; any case), `search`, `page` (default 1), `pageSize` (default 25, 1 to 100). 400 keyed `from` or `to` ("Date is invalid."), `role` ("Role is invalid.") and `area` ("Area is invalid.") |
+| `GET /api/admin/audit` | `audit` | `{ items, total, page, pageSize }`, newest first (time, then id). Query: `from`, `to` (`yyyy-MM-dd`, Philippine days, both inclusive), `actorId`, `role` (a stored role name, any case: only entries by accounts that hold it now), `area` (one of `Sales`, `Stock`, `Purchasing`, `Products`, `Users`, `Roles`, `Settings`, `Inquiries`, `SignIn`; any case), `search`, `page` (default 1), `pageSize` (default 25, 1 to 100). 400 keyed `from` or `to` ("Date is invalid."), `role` ("Role is invalid.") and `area` ("Area is invalid.") |
 | `GET /api/admin/audit/filters` | `audit` | `{ actors: [{ id, name }], areas: [...] }`: the accounts that appear in the log (by name, under the name of their latest entry) and the fixed list of areas |
 
 An item is `{ id, at, actorId, actorName, area, action, summary, targetType, targetId, targetLabel, changes: [{ field, before, after }], username, ipAddress }`. The group has no POST, PUT or DELETE.
@@ -325,4 +361,4 @@ An item is `{ id, at, actorId, actorName, area, action, summary, targetType, tar
 
 Back end (Clean Architecture, `backend/src`): `MedicalDepot.Domain` (entities, registries, no dependencies) ← `MedicalDepot.Application` (use cases per feature + ports) ← `MedicalDepot.Infrastructure` (EF Core/PostgreSQL, Identity, JWT, caches, seeders, migrations) and `MedicalDepot.Api` (thin minimal-API endpoints + composition root). Tests in `backend/tests`: `Api.Tests` (integration), `Application.Tests` (unit), `Architecture.Tests` (dependency rules). See [docs/architecture/backend.md](docs/architecture/backend.md).
 
-Front end (vertical slices, `frontend/src`): `app/` (routes, providers, layouts), `features/<slice>` (auth, catalog, inquiry-cart, inquiries, sales, products, notifications, dashboard, reports, users, settings, roles, audit), `shared/` (api client, components, lib, test helpers, styles). See [docs/architecture/frontend.md](docs/architecture/frontend.md).
+Front end (vertical slices, `frontend/src`): `app/` (routes, providers, layouts), `features/<slice>` (auth, catalog, inquiry-cart, inquiries, sales, products, purchasing, notifications, dashboard, reports, users, settings, roles, audit), `shared/` (api client, components, lib, test helpers, styles). See [docs/architecture/frontend.md](docs/architecture/frontend.md).

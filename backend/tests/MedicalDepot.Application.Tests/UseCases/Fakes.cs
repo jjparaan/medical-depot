@@ -5,6 +5,7 @@ using MedicalDepot.Domain.Catalog;
 using MedicalDepot.Domain.Inquiries;
 using MedicalDepot.Domain.Inventory;
 using MedicalDepot.Domain.Notifications;
+using MedicalDepot.Domain.Purchasing;
 using MedicalDepot.Domain.Sales;
 using MedicalDepot.Domain.Settings;
 using Microsoft.EntityFrameworkCore;
@@ -159,6 +160,9 @@ internal sealed class FakeAppDbContext : IAppDbContext
     public DbSet<RolePermission> RolePermissions => throw new NotSupportedException();
     public DbSet<AuditEntry> AuditEntries => Audit;
     public DbSet<NotificationRead> NotificationReads => throw new NotSupportedException();
+    public DbSet<Supplier> Suppliers => throw new NotSupportedException();
+    public DbSet<PurchaseOrder> PurchaseOrders => throw new NotSupportedException();
+    public DbSet<PurchaseOrderLine> PurchaseOrderLines => throw new NotSupportedException();
     public ChangeTracker ChangeTracker => throw new NotSupportedException();
     public EntityEntry<TEntity> Entry<TEntity>(TEntity entity) where TEntity : class => throw new NotSupportedException();
     public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
@@ -171,6 +175,8 @@ internal sealed class FakeAppDbContext : IAppDbContext
     }
     public Task LockProductAsync(Guid productId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     public Task LockInquiryAsync(Guid inquiryId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    public Task LockPurchaseOrderAsync(Guid purchaseOrderId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    public Task<int> NextPurchaseOrderSequenceAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
     public Task<IDbContextTransaction> BeginTransactionAsync(CancellationToken cancellationToken = default)
     {

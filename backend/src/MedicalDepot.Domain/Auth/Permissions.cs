@@ -18,6 +18,7 @@ public static class Permissions
 {
     public const string Dashboard = "dashboard";
     public const string Products = "products";
+    public const string Purchasing = "purchasing";
     public const string Inquiries = "inquiries";
     public const string Sales = "sales";
     public const string Reports = "reports";
@@ -30,6 +31,7 @@ public static class Permissions
     [
         new(Dashboard, "Dashboard", "Stock and inquiry summary figures."),
         new(Products, "Products", "Products, categories and stock movements."),
+        new(Purchasing, "Purchasing", "Suppliers, purchase orders and receiving stock."),
         new(Inquiries, "Inquiries", "Customer inquiries and their status."),
         new(Sales, "Sales", "Void sales and see revenue and profit."),
         new(Reports, "Reports", "Inquiry demand and stock reports."),

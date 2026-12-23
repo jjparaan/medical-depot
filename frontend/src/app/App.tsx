@@ -7,6 +7,7 @@ import { AdminHome } from './pages/AdminHome'
 import { DashboardPage } from '@/features/dashboard'
 import { InquiriesPage } from '@/features/inquiries'
 import { ProductFormPage, ProductsPage } from '@/features/products'
+import { OrderFormPage, OrderPage, OrdersPage, SuppliersPage } from '@/features/purchasing'
 import { AuditLogPage } from '@/features/audit'
 import { ReportsPage } from '@/features/reports'
 import { RolesPage } from '@/features/roles'
@@ -34,6 +35,13 @@ export function App() {
             <Route path="products" element={<ProductsPage />} />
             <Route path="products/new" element={<ProductFormPage />} />
             <Route path="products/:id" element={<ProductFormPage />} />
+          </Route>
+          <Route element={<ProtectedRoute permission="purchasing" />}>
+            <Route path="purchasing" element={<OrdersPage />} />
+            <Route path="purchasing/suppliers" element={<SuppliersPage />} />
+            <Route path="purchasing/orders/new" element={<OrderFormPage />} />
+            <Route path="purchasing/orders/:id" element={<OrderPage />} />
+            <Route path="purchasing/orders/:id/edit" element={<OrderFormPage />} />
           </Route>
           <Route element={<ProtectedRoute permission="inquiries" />}>
             <Route path="inquiries" element={<InquiriesPage />} />
