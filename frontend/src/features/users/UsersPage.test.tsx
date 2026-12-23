@@ -164,7 +164,6 @@ describe('UsersPage', () => {
     const again = await openAdd(user)
     expect(within(again).getByLabelText('Password')).toHaveValue('')
     expect(within(again).getByLabelText('Full name')).toHaveValue('')
-    expect(screen.queryByText('User added.')).not.toBeInTheDocument()
   })
 
   it('can create an investor', async () => {

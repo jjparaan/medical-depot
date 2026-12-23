@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { productsApi } from './api'
 import { ApiError } from '@/shared/api/client'
 import type { AdminProduct, ProductInput } from './types'
@@ -9,6 +9,7 @@ import type { ProductType } from '@/shared/api/types'
 import { CheckField, Field, firstError } from '@/shared/components/Field'
 import { splitErrors } from '@/shared/lib/formErrors'
 import { StockPanel } from './StockPanel'
+import { notify } from '@/shared/lib/notify'
 
 interface FormValues {
   sku: string
@@ -130,13 +131,10 @@ export function ProductFormPage() {
 
 function ProductForm({ product }: { product?: AdminProduct }) {
   const navigate = useNavigate()
-  const location = useLocation()
   const queryClient = useQueryClient()
-  const flash = (location.state as { flash?: string } | null)?.flash
 
   const [values, setValues] = useState<FormValues>(product ? fromProduct(product) : emptyValues)
   const [errors, setErrors] = useState<Record<string, string[]>>({})
-  const [saved, setSaved] = useState(false)
   const [newCategory, setNewCategory] = useState('')
   const [categoryError, setCategoryError] = useState<string | null>(null)
 
@@ -149,10 +147,10 @@ function ProductForm({ product }: { product?: AdminProduct }) {
     mutationFn: (input: ProductInput) =>
       product ? productsApi.updateProduct(product.id, input) : productsApi.createProduct(input),
     onSuccess: async (result) => {
+      notify.success(product ? 'Product saved.' : 'Product created.')
       await queryClient.invalidateQueries({ queryKey: ['admin'] })
       await queryClient.invalidateQueries({ queryKey: ['catalog'] })
-      if (product) setSaved(true)
-      else navigate(`/admin/products/${result.id}`, { replace: true, state: { flash: 'Product created.' } })
+      if (!product) navigate(`/admin/products/${result.id}`, { replace: true })
     },
     onError: (error) => {
       // A conflict carries the server's own sentence (for example "Move or write off the stock in its batches first.").
@@ -181,7 +179,6 @@ function ProductForm({ product }: { product?: AdminProduct }) {
 
   function onSubmit(event: FormEvent) {
     event.preventDefault()
-    setSaved(false)
     const local = validate(values)
     setErrors(local)
     if (Object.keys(local).length === 0) save.mutate(toInput(values))
@@ -192,8 +189,6 @@ function ProductForm({ product }: { product?: AdminProduct }) {
   return (
     <form className="stack" onSubmit={onSubmit} noValidate>
       <h1>{product ? 'Edit product' : 'New product'}</h1>
-      {flash && <div role="status" className="alert alert--success">{flash}</div>}
-      {saved && <div role="status" className="alert alert--success">Saved.</div>}
       {error('form') && <div role="alert" className="alert alert--error">{error('form')}</div>}
 
       <div className="form-grid form-grid--2">

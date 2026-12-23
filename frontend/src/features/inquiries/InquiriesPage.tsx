@@ -7,6 +7,7 @@ import { InquiryRow } from './InquiryRow'
 import type { InquiryStatus } from './types'
 import { ApiError } from '@/shared/api/client'
 import { Pagination } from '@/shared/components/Pagination'
+import { notify } from '@/shared/lib/notify'
 
 const SEARCH_DEBOUNCE_MS = 300
 
@@ -93,21 +94,29 @@ export function InquiriesPage() {
 
   // After a failure the list may be stale (for example a row that was sold elsewhere), so refresh it either way.
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['admin'] })
+  // A toast, not a banner: the button clicked can be far down the list. A conflict carries the server's own sentence
+  // (for example "Void the sale before reopening this inquiry.").
+  const failed = (failure: unknown) => {
+    notify.error(failure instanceof ApiError && failure.status === 409 ? failure.message : 'Could not update the inquiry. Please try again.')
+    void refresh()
+  }
   const update = useMutation({
     mutationFn: ({ id, to }: { id: string; to: InquiryStatus }) => adminInquiriesApi.updateInquiryStatus(id, to),
-    onSuccess: refresh,
-    onError: refresh,
+    onSuccess: (_saved, { to }) => {
+      notify.success(`Inquiry marked ${to}.`)
+      return refresh()
+    },
+    onError: failed,
   })
   const bulk = useMutation({
     mutationFn: (ids: string[]) => adminInquiriesApi.updateInquiriesStatus(ids, 'Contacted'),
-    onSuccess: refresh,
-    onError: refresh,
+    onSuccess: ({ updated }) => {
+      notify.success(`${updated} ${updated === 1 ? 'inquiry' : 'inquiries'} marked Contacted.`)
+      return refresh()
+    },
+    onError: failed,
   })
   const busy = update.isPending || bulk.isPending
-  const failure = update.isError ? update.error : bulk.isError ? bulk.error : null
-  // A conflict carries the server's own sentence (for example "Void the sale before reopening this inquiry.").
-  const failureMessage =
-    failure instanceof ApiError && failure.status === 409 ? failure.message : 'Could not update the inquiry. Please try again.'
   const changeStatus = (id: string, to: InquiryStatus) => update.mutate({ id, to })
 
   return (
@@ -164,11 +173,6 @@ export function InquiriesPage() {
         </label>
       </div>
 
-      {(update.isError || bulk.isError) && (
-        <div role="alert" className="alert alert--error">
-          {failureMessage}
-        </div>
-      )}
       {current.isPending && <p role="status">Loading inquiries…</p>}
       {current.isError && (
         <div role="alert" className="alert alert--error">

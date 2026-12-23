@@ -289,7 +289,7 @@ describe('Locked accounts', () => {
     expect(within(dialog).queryByRole('button', { name: 'Unlock account' })).not.toBeInTheDocument()
   })
 
-  it('lets a SuperAdmin unlock a locked account, then confirms and moves focus to the confirmation', async () => {
+  it('lets a SuperAdmin unlock a locked account, then confirms and moves focus to the dialog heading', async () => {
     const user = userEvent.setup()
     let locked = true
     const api = mockApi({
@@ -308,9 +308,8 @@ describe('Locked accounts', () => {
     expect(dialog).toHaveTextContent('3 failed sign-in attempts')
     await user.click(within(dialog).getByRole('button', { name: 'Unlock account' }))
 
-    const status = await within(dialog).findByRole('status')
-    expect(status).toHaveTextContent('Account unlocked.')
-    expect(status).toHaveFocus()
+    expect(await screen.findByText('Account unlocked. They can sign in again.')).toBeInTheDocument()
+    expect(within(dialog).getByRole('heading', { name: /^Edit / })).toHaveFocus()
     expect(api.callsTo(UNLOCK)).toHaveLength(1)
     expect(within(dialog).queryByText('Account locked')).not.toBeInTheDocument()
     // The list behind the dialog is refetched, so its Locked badge goes too.
@@ -345,7 +344,7 @@ describe('Locked accounts', () => {
 
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('Only a SuperAdmin can unlock accounts.')
     expect(within(dialog).getByRole('heading', { name: 'Account locked' })).toBeInTheDocument()
-    expect(within(dialog).queryByRole('status')).not.toBeInTheDocument()
+    expect(screen.queryByText(/^(Account unlocked|Password reset)\./)).not.toBeInTheDocument()
   })
 
   it('shows a generic alert when the network fails during unlock', async () => {
@@ -395,9 +394,7 @@ describe('Reset password', () => {
     await user.type(within(dialog).getByLabelText('New password'), 'N3w!password')
     await user.click(within(dialog).getByRole('button', { name: 'Reset password' }))
 
-    expect(await within(dialog).findByRole('status')).toHaveTextContent(
-      'Password reset. Share it with the user securely; their current sign-in has been ended.',
-    )
+    expect(await screen.findByText('Password reset. Share it with the user securely; their current sign-in has been ended.')).toBeInTheDocument()
     expect(api.callsTo(RESET)).toHaveLength(1)
     expect(api.callsTo(RESET)[0].body).toEqual({ newPassword: 'N3w!password' })
     expect(within(dialog).getByLabelText('New password')).toHaveValue('')
@@ -419,7 +416,7 @@ describe('Reset password', () => {
     const dialog = await openEditor(user)
     await user.type(within(dialog).getByLabelText('New password'), 'N3w!password')
     await user.click(within(dialog).getByRole('button', { name: 'Reset password' }))
-    await within(dialog).findByRole('status')
+    await screen.findByText(/^Password reset\./)
 
     await waitFor(() => {
       const remembered = client!.getMutationCache().getAll().map((m) => JSON.stringify(m.state.variables ?? null))
@@ -445,7 +442,7 @@ describe('Reset password', () => {
     await waitFor(() => expect(field).toBeInvalid())
     expect(field).toHaveAccessibleDescription('Passwords must be at least 8 characters.')
     expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument()
-    expect(within(dialog).queryByRole('status')).not.toBeInTheDocument()
+    expect(screen.queryByText(/^(Account unlocked|Password reset)\./)).not.toBeInTheDocument()
   })
 
   it('shows an alert when the reset is refused', async () => {
@@ -458,6 +455,6 @@ describe('Reset password', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Reset password' }))
 
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('Only a SuperAdmin can manage Owner accounts.')
-    expect(within(dialog).queryByRole('status')).not.toBeInTheDocument()
+    expect(screen.queryByText(/^(Account unlocked|Password reset)\./)).not.toBeInTheDocument()
   })
 })

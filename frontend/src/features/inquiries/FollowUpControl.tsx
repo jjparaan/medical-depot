@@ -6,6 +6,7 @@ import { ApiError } from '@/shared/api/client'
 import { DatePicker } from '@/shared/components/DatePicker'
 import { splitErrors } from '@/shared/lib/formErrors'
 import { daysFromTodayInManila, followUpStatus, formatDateOnly, todayInManila } from '@/shared/lib/format'
+import { notify } from '@/shared/lib/notify'
 
 /** The server accepts a date up to a year ahead. */
 const MAX_DAYS_AHEAD = 365
@@ -35,7 +36,8 @@ export function FollowUpControl({ inquiry }: { inquiry: Inquiry }) {
 
   const save = useMutation({
     mutationFn: (followUpOn: string | null) => adminInquiriesApi.setFollowUp(inquiry.id, followUpOn),
-    onSuccess: async () => {
+    onSuccess: async (_saved, followUpOn) => {
+      notify.success(followUpOn ? 'Follow-up saved.' : 'Follow-up cleared.')
       await queryClient.invalidateQueries({ queryKey: ['admin'] })
       close()
     },

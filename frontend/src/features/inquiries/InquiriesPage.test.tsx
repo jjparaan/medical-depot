@@ -192,7 +192,7 @@ describe('InquiriesPage grouped view', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Mark all new as contacted for Juan Dela Cruz' }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Could not update the inquiry')
+    expect(await screen.findByText(/Could not update the inquiry/)).toBeInTheDocument()
   })
 
   it('neutralises hostile email values in the mailto link', async () => {
@@ -502,6 +502,7 @@ describe('InquiriesPage sales', () => {
       expect(await screen.findByText('Sold')).toBeInTheDocument()
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
       expect(api.callsTo(RECORD)).toHaveLength(1)
+      expect(await screen.findByText('Sale recorded.')).toBeInTheDocument()
     })
 
     it('explains a 409 on a stale sold row with the server sentence and refetches the list', async () => {
@@ -522,8 +523,8 @@ describe('InquiriesPage sales', () => {
 
       await user.click(await screen.findByRole('button', { name: 'Reopen for Maria Santos' }))
 
-      expect(await screen.findByRole('alert')).toHaveTextContent('Void the sale before reopening this inquiry.')
-      expect(screen.getByRole('alert')).not.toHaveTextContent('Could not update the inquiry')
+      expect(await screen.findByText('Void the sale before reopening this inquiry.')).toBeInTheDocument()
+      expect(screen.queryByText(/Could not update the inquiry/)).not.toBeInTheDocument()
       expect(await screen.findByText('Sold')).toBeInTheDocument()
       expect(api.callsTo(CUSTOMERS).length + api.callsTo(INQUIRIES).length).toBeGreaterThan(loadsBefore)
     })

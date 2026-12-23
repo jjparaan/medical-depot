@@ -7,6 +7,7 @@ import { ApiError } from '@/shared/api/client'
 import { Field, firstError } from '@/shared/components/Field'
 import { Modal } from '@/shared/components/Modal'
 import { splitErrors } from '@/shared/lib/formErrors'
+import { notify } from '@/shared/lib/notify'
 
 const TITLE_ID = 'void-sale-title'
 const FALLBACK_MESSAGE = 'Could not void the sale. Please try again.'
@@ -27,6 +28,7 @@ export function VoidSaleModal({ sale, onClose, returnFocusTo }: VoidSaleModalPro
   const voidSale = useMutation({
     mutationFn: () => salesApi.void(sale.id, reason.trim()),
     onSuccess: async () => {
+      notify.success('Sale voided. The stock is back.')
       await queryClient.invalidateQueries({ queryKey: ['admin'] })
       onClose()
     },

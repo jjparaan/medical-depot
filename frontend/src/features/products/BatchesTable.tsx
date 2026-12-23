@@ -5,6 +5,7 @@ import { ApiError } from '@/shared/api/client'
 import type { AdminProduct, Batch, BatchStatus } from './types'
 import { CheckField, Field, firstError } from '@/shared/components/Field'
 import { formatExpiryDate } from '@/shared/lib/format'
+import { notify } from '@/shared/lib/notify'
 
 const statusBadge: Partial<Record<BatchStatus, { label: string; className: string }>> = {
   Expired: { label: 'Expired', className: 'badge badge--bad' },
@@ -34,6 +35,7 @@ export function BatchesTable({ product }: { product: AdminProduct }) {
     onSuccess: async () => {
       setEditing(null)
       setErrors({})
+      notify.success('Batch saved.')
       await queryClient.invalidateQueries({ queryKey: ['admin'] })
     },
     onError: (error) => {

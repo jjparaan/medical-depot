@@ -7,6 +7,7 @@ import { Field, firstError } from '@/shared/components/Field'
 import { Modal } from '@/shared/components/Modal'
 import { splitErrors } from '@/shared/lib/formErrors'
 import { formatLocalDateTime } from '@/shared/lib/format'
+import { notify } from '@/shared/lib/notify'
 
 const MAX_TEXT = 500
 const MAX_NAME = 100
@@ -45,7 +46,6 @@ export function SystemConfigPage() {
   const [drafts, setDrafts] = useState<Record<string, Draft>>({})
   const [rowErrors, setRowErrors] = useState<Record<string, RowErrors>>({})
   const [formError, setFormError] = useState<string | null>(null)
-  const [status, setStatus] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
 
   const settings = useQuery({ queryKey: SETTINGS_KEY, queryFn: settingsApi.settings })
@@ -62,10 +62,9 @@ export function SystemConfigPage() {
       setDrafts({})
       setRowErrors({})
       setFormError(null)
-      setStatus(`Saved ${plural(items.length)}.`)
+      notify.success(`Saved ${plural(items.length)}.`)
     },
     onError: (error, items) => {
-      setStatus(null)
       // The server reports row errors by position in the request, which is the list of changed rows we sent.
       const keys = items.flatMap((_, index) => [`items[${index}].value`, `items[${index}].remarks`])
       const { fieldErrors, formMessage } = splitErrors(error, keys, 'Could not save the settings. Please try again.')
@@ -91,14 +90,12 @@ export function SystemConfigPage() {
       return rest
     })
     setFormError(null)
-    setStatus(null)
   }
 
   function discard() {
     setDrafts({})
     setRowErrors({})
     setFormError(null)
-    setStatus(null)
   }
 
   function onSubmit(event: FormEvent) {
@@ -116,7 +113,6 @@ export function SystemConfigPage() {
       if (errors.value || errors.remarks) problems[row.id] = errors
       return { id: row.id, ...next }
     })
-    setStatus(null)
     setFormError(null)
     if (Object.keys(problems).length > 0) {
       setRowErrors(problems)
@@ -157,11 +153,6 @@ export function SystemConfigPage() {
             </div>
           </div>
 
-          {status && (
-            <div role="status" className="alert alert--success">
-              {status}
-            </div>
-          )}
           {formError && (
             <div role="alert" className="alert alert--error">
               {formError}
@@ -240,7 +231,7 @@ export function SystemConfigPage() {
           onClose={() => setAdding(false)}
           onAdded={(created) => {
             queryClient.setQueryData<SystemSetting[]>(SETTINGS_KEY, (current) => [...(current ?? []), created].sort(byName))
-            setStatus('Setting added.')
+            notify.success('Setting added.')
             setFormError(null)
             setAdding(false)
           }}

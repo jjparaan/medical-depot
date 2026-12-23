@@ -5,6 +5,7 @@ import type { ExpiryListItem } from './types'
 import { productsApi } from '@/features/products'
 import { ApiError } from '@/shared/api/client'
 import { formatExpiryDate } from '@/shared/lib/format'
+import { notify } from '@/shared/lib/notify'
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
@@ -35,6 +36,7 @@ export function ExpiryRow({ item, canWriteOff }: { item: ExpiryListItem; canWrit
       }),
     onSuccess: async () => {
       setConfirming(false)
+      notify.success(`Lot ${item.lotNumber} written off.`)
       await queryClient.invalidateQueries({ queryKey: ['admin'] })
     },
   })
