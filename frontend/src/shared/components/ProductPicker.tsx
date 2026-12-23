@@ -16,6 +16,8 @@ interface ProductPickerProps<T> {
   error?: string
   /** The search box, so that the form can send focus to it. */
   inputRef: RefObject<HTMLInputElement | null>
+  /** While the form is being sent: nothing can be searched or added. */
+  readOnly?: boolean
 }
 
 /** A search box for the products a line can be for; choosing a result adds it and clears the box. */
@@ -28,6 +30,7 @@ export function ProductPicker<T extends { id: string; name: string }>({
   onPick,
   error,
   inputRef,
+  readOnly = false,
 }: ProductPickerProps<T>) {
   const { input, setInput, term, clear } = useDebouncedSearch()
 
@@ -48,6 +51,7 @@ export function ProductPicker<T extends { id: string; name: string }>({
           type="search"
           autoComplete="off"
           placeholder="Search name or SKU"
+          readOnly={readOnly}
           value={input}
           onChange={(event) => setInput(event.target.value)}
           // Enter here searches; it must not save the form around it.
@@ -69,7 +73,7 @@ export function ProductPicker<T extends { id: string; name: string }>({
                 <button
                   type="button"
                   className="picker__option"
-                  disabled={added}
+                  disabled={added || readOnly}
                   onClick={() => {
                     onPick(product)
                     clear()

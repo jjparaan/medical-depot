@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { useQuery } from '@tanstack/react-query'
-import { describe, expect, it } from 'vitest'
+import { onlineManager, useQuery } from '@tanstack/react-query'
+import { afterEach, describe, expect, it } from 'vitest'
 import { useAuth } from '@/features/auth'
 import { signedIn } from '@/shared/test/auth'
 import { sale } from '@/shared/test/fixtures'
@@ -48,7 +48,24 @@ async function openDialog(user: ReturnType<typeof userEvent.setup>) {
   await screen.findByRole('dialog')
 }
 
+afterEach(() => onlineManager.setOnline(true))
+
 describe('SaleDetails', () => {
+  it('fails to void at once when offline instead of voiding later', async () => {
+    const user = userEvent.setup()
+    const api = setup('Owner', () => {
+      throw new TypeError('Failed to fetch')
+    })
+    await openDialog(user)
+    await user.type(reason(), 'Oops')
+    onlineManager.setOnline(false)
+
+    await user.click(confirm())
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not void the sale. Please try again.')
+    expect(api.callsTo(VOID)).toHaveLength(1)
+  })
+
   it('shows each line, the total and who sold it and when', async () => {
     setup('Staff')
 

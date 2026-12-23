@@ -59,13 +59,22 @@ function check(rows: Row[]): Errors | null {
   return Object.keys(fields).length + Object.keys(byRow).length > 0 ? { fields, rows: byRow, form: null } : null
 }
 
+/** The server said no. After any other failure the sale may have been recorded all the same. */
+const isRefusal = (error: unknown): error is ApiError => error instanceof ApiError && error.status < 500
+
+/** What to say about a failure once the form, and so the way to send the same sale again, is gone. */
+function leftMessage(error: unknown): string {
+  if (!isRefusal(error)) return 'Could not confirm that the sale was recorded. Look for it on the Sales page before you enter it again.'
+  if (error.status === 409) return `New sale: ${error.message}`
+  return `The sale was not recorded: ${Object.values(error.errors).flat()[0] ?? error.message}`
+}
+
 /** The server's answer to a refused sale, with `lines[i].…` moved onto the row that was sent at position i. */
 function serverErrors(error: unknown, sent: RecordWalkInSale): Errors {
   // A conflict (not enough stock, already recorded) says why in its own sentence.
   if (error instanceof ApiError && error.status === 409) return { ...noErrors, form: error.message }
 
-  // Without a clear refusal the sale may have been recorded all the same.
-  const fallback = error instanceof ApiError && error.status < 500 ? REFUSED_MESSAGE : UNCONFIRMED_MESSAGE
+  const fallback = isRefusal(error) ? REFUSED_MESSAGE : UNCONFIRMED_MESSAGE
   const rowKeys = sent.lines.flatMap((_, i) => ['productId', 'quantity', 'unitPrice'].map((field) => `lines[${i}].${field}`))
   const { fieldErrors, formMessage } = splitErrors(error, ['source', 'customerName', 'lines', ...rowKeys], fallback)
   const rows: Record<string, RowErrors> = {}
@@ -114,15 +123,18 @@ export function NewSalePage() {
   }
 
   const record = useMutation({
+    // Offline it fails at once. By default it would wait, unseen, and go out later, when the sale may have been entered again.
+    networkMode: 'always',
     mutationFn: salesApi.recordWalkIn,
     onSuccess: (sale, sent) => {
       announce(sale, sent)
       void queryClient.invalidateQueries({ queryKey: ['admin'] })
     },
     onError: (error, sent) => {
-      showErrors(serverErrors(error, sent))
-      // Stock moved under us, so what is cached about it is out of date.
-      if (error instanceof ApiError && error.status === 409) void queryClient.invalidateQueries({ queryKey: ['admin'] })
+      if (form.current) showErrors(serverErrors(error, sent))
+      else notify.error(leftMessage(error)) // the form was left meanwhile
+      // Stock moved under us, or the sale may have been recorded: what is cached is out of date.
+      if (!isRefusal(error) || error.status === 409) void queryClient.invalidateQueries({ queryKey: ['admin'] })
     },
   })
 
@@ -190,6 +202,7 @@ export function NewSalePage() {
           <select
             id="sale-source"
             value={source}
+            disabled={record.isPending}
             onChange={(event) => {
               setSource(event.target.value as WalkInSource)
               clearField('source')
@@ -207,6 +220,7 @@ export function NewSalePage() {
             id="sale-customer"
             autoComplete="off"
             maxLength={MAX_NAME_LENGTH}
+            readOnly={record.isPending}
             value={customerName}
             onChange={(event) => {
               setCustomerName(event.target.value)
@@ -227,6 +241,7 @@ export function NewSalePage() {
           onPick={add}
           error={firstError(errors.fields, 'lines')}
           inputRef={search}
+          readOnly={record.isPending}
         />
         {rows.length === 0 && <p className="muted">No products yet.</p>}
         {rows.map((row) => {
@@ -249,6 +264,7 @@ export function NewSalePage() {
                     id={`quantity-${product.id}`}
                     inputMode="numeric"
                     autoComplete="off"
+                    readOnly={record.isPending}
                     value={row.quantity}
                     onChange={(event) => change(product.id, 'quantity', event.target.value)}
                   />
@@ -258,6 +274,7 @@ export function NewSalePage() {
                     id={`price-${product.id}`}
                     inputMode="decimal"
                     autoComplete="off"
+                    readOnly={record.isPending}
                     value={row.unitPrice}
                     onChange={(event) => change(product.id, 'unitPrice', event.target.value)}
                   />
@@ -269,6 +286,7 @@ export function NewSalePage() {
                   type="button"
                   className="btn btn-danger"
                   aria-label={`Remove ${product.name}`}
+                  disabled={record.isPending}
                   onClick={() => remove(product.id)}
                 >
                   Remove

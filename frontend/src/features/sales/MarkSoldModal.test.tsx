@@ -1,6 +1,7 @@
+import { onlineManager } from '@tanstack/react-query'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { signedIn } from '@/shared/test/auth'
 import { sale, saleDraft } from '@/shared/test/fixtures'
 import { jsonResponse, mockApi } from '@/shared/test/mockApi'
@@ -34,7 +35,23 @@ async function enter(user: User, input: HTMLElement, text: string) {
   if (text) await user.type(input, text)
 }
 
+afterEach(() => onlineManager.setOnline(true))
+
 describe('MarkSoldModal', () => {
+  it('fails at once when offline instead of recording the sale later', async () => {
+    const user = userEvent.setup()
+    const { api } = setup(() => {
+      throw new TypeError('Failed to fetch')
+    })
+    await open()
+    onlineManager.setOnline(false)
+
+    await user.click(recordButton())
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not record the sale. Please try again.')
+    expect(api.callsTo(RECORD)).toHaveLength(1)
+  })
+
   it('prefills each row with the asked quantity and the current price and shows the totals, never a cost', async () => {
     setup()
     await open()

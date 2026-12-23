@@ -28,6 +28,8 @@ export function VoidSaleModal({ sale, onClose, onVoided, returnFocusTo }: VoidSa
   const [formMessage, setFormMessage] = useState<string | null>(null)
 
   const voidSale = useMutation({
+    // Offline it fails at once. By default it would wait, unseen, and go out later.
+    networkMode: 'always',
     mutationFn: () => salesApi.void(sale.id, reason.trim()),
     onSuccess: async () => {
       notify.success('Sale voided. The stock is back.')

@@ -35,7 +35,7 @@ public static class Permissions
         new(Purchasing, "Purchasing", "Suppliers, purchase orders and receiving stock."),
         new(Inquiries, "Inquiries", "Customer inquiries and their status."),
         new(RecordSales, "Record sales", "Record sales that did not come from an inquiry and see the sales list."),
-        new(Sales, "Sales", "Void sales and see revenue and profit."),
+        new(Sales, "Sales", "Void sales, see revenue and profit, and see earlier days on the Sales page."),
         new(Reports, "Reports", "Inquiry demand and stock reports."),
         new(Users, "Users", "Staff and investor accounts.", OwnerOrAbove: true),
         new(SystemConfig, "System Config", "System settings that tune the shop.", SuperAdminOnly: true),

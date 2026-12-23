@@ -19,7 +19,12 @@ const names = () =>
     .map((cell) => cell.querySelector('.settings-name')?.textContent)
 
 async function openPage() {
-  const api = mockApi({ ...signedIn('SuperAdmin'), 'GET /api/admin/settings': rows, [SAVE]: rows })
+  const api = mockApi({
+    ...signedIn('SuperAdmin'),
+    'GET /api/admin/settings': rows,
+    'POST /api/admin/settings': () => systemSetting({ id: 's4', name: 'gamma', value: '1', remarks: null }),
+    [SAVE]: rows,
+  })
   renderApp('/admin/system-config')
   await screen.findByRole('table', { name: 'System settings' })
   return { api, bar: within(screen.getByRole('search', { name: 'Filter settings' })) }
@@ -53,6 +58,40 @@ describe('SystemConfigPage filters', () => {
 
     await user.click(screen.getByRole('button', { name: 'Discard' }))
     expect(names()).toEqual(['beta_size'])
+  })
+
+  it('lets go of a row that is put back to its saved text, once it is left', async () => {
+    const user = userEvent.setup()
+    const { bar } = await openPage()
+    await user.type(bar.getByLabelText('Name'), 'alpha')
+    const value = screen.getByLabelText('Value for alpha_days')
+    await user.type(value, '{Backspace}')
+    await user.clear(bar.getByLabelText('Name'))
+    await user.type(bar.getByLabelText('Name'), 'beta_size')
+    expect(names()).toEqual(['alpha_days', 'beta_size'])
+
+    await user.type(value, '0')
+    // Still being typed in: it stays under the cursor.
+    expect(names()).toEqual(['alpha_days', 'beta_size'])
+    expect(value).toHaveFocus()
+    await user.click(bar.getByLabelText('Name'))
+
+    expect(names()).toEqual(['beta_size'])
+  })
+
+  it('clears the filters when a setting is added, so the new row is in view', async () => {
+    const user = userEvent.setup()
+    const { bar } = await openPage()
+    await user.type(bar.getByLabelText('Name'), 'alpha')
+    await user.click(screen.getByRole('button', { name: 'Add setting' }))
+    const dialog = within(screen.getByRole('dialog'))
+    await user.type(dialog.getByLabelText('Name'), 'gamma')
+    await user.type(dialog.getByLabelText('Value'), '1')
+
+    await user.click(dialog.getByRole('button', { name: 'Add' }))
+
+    await waitFor(() => expect(names()).toEqual(['alpha_days', 'beta_days', 'beta_size', 'gamma']))
+    expect(bar.getByLabelText('Name')).toHaveValue('')
   })
 
   it('does not save when Enter is pressed in a filter', async () => {

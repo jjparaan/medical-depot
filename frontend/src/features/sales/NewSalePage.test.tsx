@@ -1,6 +1,7 @@
+import { onlineManager } from '@tanstack/react-query'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { signedIn } from '@/shared/test/auth'
 import { sale, saleProductOption } from '@/shared/test/fixtures'
 import { jsonResponse, mockApi } from '@/shared/test/mockApi'
@@ -48,6 +49,8 @@ async function retype(user: Typist, input: HTMLElement, value: string) {
   await user.clear(input)
   if (value) await user.type(input, value)
 }
+
+afterEach(() => onlineManager.setOnline(true))
 
 describe('NewSalePage', () => {
   it('adds products with their price, totals them, and warns above the available stock', async () => {
@@ -205,6 +208,79 @@ describe('NewSalePage', () => {
     const ids = api.callsTo(CREATE).map((call) => (call.body as RecordWalkInSale).id)
     expect(ids[1]).toBe(ids[0])
     expect(ids[2]).not.toBe(ids[0])
+  })
+
+  it('fails at once when offline instead of waiting to send the sale later', async () => {
+    const user = userEvent.setup()
+    let offline = true
+    const api = mockApi({
+      ...routes(),
+      [CREATE]: ({ body }) => {
+        if (offline) throw new TypeError('Failed to fetch')
+        return recorded(body as RecordWalkInSale)
+      },
+    })
+    renderApp(NEW)
+    await addProduct(user, /Gauze/)
+    onlineManager.setOnline(false)
+
+    await record(user)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not confirm that the sale was recorded.')
+    expect(api.callsTo(CREATE)).toHaveLength(1)
+
+    offline = false
+    onlineManager.setOnline(true)
+    expect(api.callsTo(CREATE)).toHaveLength(1)
+    await record(user)
+    expect(await screen.findByText('Sale recorded.')).toBeInTheDocument()
+    expect(api.callsTo(CREATE)).toHaveLength(2)
+  })
+
+  it('cannot be changed while it is being recorded', async () => {
+    const user = userEvent.setup()
+    let answer: (response: Response) => void = () => {}
+    mockApi({ ...routes(), [CREATE]: () => new Promise<Response>((resolve) => (answer = resolve)) })
+    renderApp(NEW)
+    await addProduct(user, /Gauze/)
+
+    await record(user)
+
+    const quantity = within(line('Gauze')).getByLabelText('Quantity')
+    expect(quantity).toHaveAttribute('readonly')
+    expect(within(line('Gauze')).getByLabelText('Unit price')).toHaveAttribute('readonly')
+    expect(screen.getByLabelText('Customer name (optional)')).toHaveAttribute('readonly')
+    expect(screen.getByLabelText('Add a product')).toHaveAttribute('readonly')
+    expect(screen.getByLabelText('Source')).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Remove Gauze Pad' })).toBeDisabled()
+
+    answer(jsonResponse(409, { title: 'Not enough stock for Gauze Pad. On hand: 0.' }))
+    await screen.findByRole('alert')
+    await waitFor(() => expect(quantity).not.toHaveAttribute('readonly'))
+    expect(screen.getByLabelText('Source')).toBeEnabled()
+  })
+
+  it.each([
+    [409, { title: 'Not enough stock for Gauze Pad. On hand: 0.' }, 'New sale: Not enough stock for Gauze Pad. On hand: 0.'],
+    [400, { errors: { 'lines[0].productId': ['Product not found.'] } }, 'The sale was not recorded: Product not found.'],
+    [500, {}, 'Could not confirm that the sale was recorded. Look for it on the Sales page before you enter it again.'],
+  ])('says so in a toast when it fails (%i) after the form was left', async (status, body, message) => {
+    const user = userEvent.setup()
+    let answer: (response: Response) => void = () => {}
+    mockApi({
+      ...routes(),
+      [CREATE]: () => new Promise<Response>((resolve) => (answer = resolve)),
+      [LIST]: () => ({ items: [], total: 0, page: 1, pageSize: 20 }),
+    })
+    renderApp(NEW)
+    await addProduct(user, /Gauze/)
+    await record(user)
+    await user.click(screen.getByRole('link', { name: 'Cancel' }))
+    await screen.findByText('No sales found.')
+
+    answer(jsonResponse(status, body))
+
+    expect(await screen.findByText(message)).toBeInTheDocument()
   })
 
   it('does not say recorded when a resend finds the sale voided', async () => {

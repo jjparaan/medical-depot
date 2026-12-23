@@ -41,6 +41,8 @@ interface Draft {
   remarks: string
 }
 
+const noFilters = { name: '', value: '', remarks: '' }
+
 type RowErrors = Partial<Record<'value' | 'remarks', string>>
 
 const plural = (count: number) => `${count} ${count === 1 ? 'setting' : 'settings'}`
@@ -69,7 +71,7 @@ export function SystemConfigPage() {
   const [formError, setFormError] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
   const [sort, setSort] = useState<Sort<SortKey>>({ by: 'name', dir: 'asc' })
-  const [filters, setFilters] = useState({ name: '', value: '', remarks: '' })
+  const [filters, setFilters] = useState(noFilters)
 
   const settings = useQuery({ queryKey: SETTINGS_KEY, queryFn: settingsApi.settings })
   const rows = settings.data ?? []
@@ -128,6 +130,16 @@ export function SystemConfigPage() {
       return rest
     })
     setFormError(null)
+  }
+
+  /** A row put back to its saved text is no longer being edited: once focus leaves it, the filters apply to it again. */
+  function leaveRow(setting: SystemSetting) {
+    if (!drafts[setting.id] || isChanged(setting, drafts[setting.id])) return
+    setDrafts((current) => {
+      const rest = { ...current }
+      delete rest[setting.id]
+      return rest
+    })
   }
 
   function discard() {
@@ -220,7 +232,14 @@ export function SystemConfigPage() {
                 const valueId = `setting-${setting.id}-value`
                 const remarksId = `setting-${setting.id}-remarks`
                 return (
-                  <tr key={setting.id} role="row" className={modified ? 'settings-row settings-row--modified' : 'settings-row'}>
+                  <tr
+                    key={setting.id}
+                    role="row"
+                    className={modified ? 'settings-row settings-row--modified' : 'settings-row'}
+                    onBlur={(event) => {
+                      if (!event.currentTarget.contains(event.relatedTarget)) leaveRow(setting)
+                    }}
+                  >
                     <th role="rowheader" scope="row" data-label="Name" className="settings-cell settings-cell--name">
                       <span className="settings-name">{setting.name}</span>
                       {modified && <span className="settings-badge">Modified</span>}
@@ -276,6 +295,8 @@ export function SystemConfigPage() {
           onClose={() => setAdding(false)}
           onAdded={(created) => {
             queryClient.setQueryData<SystemSetting[]>(SETTINGS_KEY, (current) => [...(current ?? []), created].sort(byName))
+            // The new row must be in view, whatever was filtered.
+            setFilters(noFilters)
             notify.success('Setting added.')
             setFormError(null)
             setAdding(false)
