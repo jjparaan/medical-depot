@@ -33,6 +33,7 @@ public static class AuditAreas
 {
     public const string Sales = "Sales";
     public const string Stock = "Stock";
+    public const string Purchasing = "Purchasing";
     public const string Products = "Products";
     public const string Users = "Users";
     public const string Roles = "Roles";
@@ -40,5 +41,5 @@ public static class AuditAreas
     public const string Inquiries = "Inquiries";
     public const string SignIn = "SignIn";
 
-    public static readonly IReadOnlyList<string> All = [Sales, Stock, Products, Users, Roles, Settings, Inquiries, SignIn];
+    public static readonly IReadOnlyList<string> All = [Sales, Stock, Purchasing, Products, Users, Roles, Settings, Inquiries, SignIn];
 }

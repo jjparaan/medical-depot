@@ -22,6 +22,8 @@ public class StockMovement
     /// <summary>The batch the movement belongs to; set for every movement of a product that tracks expiry (except the unbatched half of the opening move made when tracking is turned on), null otherwise.</summary>
     public Guid? BatchId { get; set; }
     public StockBatch? Batch { get; set; }
+    /// <summary>The purchase order line this movement received stock for; null for every other movement.</summary>
+    public Guid? PurchaseOrderLineId { get; set; }
     public int QuantityChange { get; set; }
     public StockReason Reason { get; set; }
     public string? Note { get; set; }

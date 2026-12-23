@@ -4,6 +4,7 @@ using MedicalDepot.Domain.Catalog;
 using MedicalDepot.Domain.Inquiries;
 using MedicalDepot.Domain.Inventory;
 using MedicalDepot.Domain.Notifications;
+using MedicalDepot.Domain.Purchasing;
 using MedicalDepot.Domain.Sales;
 using MedicalDepot.Domain.Settings;
 using Microsoft.EntityFrameworkCore;
@@ -31,6 +32,9 @@ public interface IAppDbContext
     DbSet<RolePermission> RolePermissions { get; }
     DbSet<AuditEntry> AuditEntries { get; }
     DbSet<NotificationRead> NotificationReads { get; }
+    DbSet<Supplier> Suppliers { get; }
+    DbSet<PurchaseOrder> PurchaseOrders { get; }
+    DbSet<PurchaseOrderLine> PurchaseOrderLines { get; }
 
     ChangeTracker ChangeTracker { get; }
 
