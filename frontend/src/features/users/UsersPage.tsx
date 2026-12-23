@@ -4,11 +4,11 @@ import { usersApi } from './api'
 import { AddUserModal } from './AddUserModal'
 import { EditUserModal } from './EditUserModal'
 import type { User } from './types'
+import { notify } from '@/shared/lib/notify'
 
 export function UsersPage() {
   const queryClient = useQueryClient()
   const [adding, setAdding] = useState(false)
-  const [added, setAdded] = useState(false)
   const [editing, setEditing] = useState<User | null>(null)
   const addOpener = useRef<HTMLElement | null>(null)
   const editOpener = useRef<HTMLElement | null>(null)
@@ -24,7 +24,6 @@ export function UsersPage() {
           className="btn btn-primary"
           onClick={(event) => {
             addOpener.current = event.currentTarget
-            setAdded(false)
             setAdding(true)
           }}
         >
@@ -32,11 +31,6 @@ export function UsersPage() {
         </button>
       </div>
 
-      {added && (
-        <div role="status" className="alert alert--success">
-          User added.
-        </div>
-      )}
       {users.isPending && <p role="status">Loading users…</p>}
       {users.isError && (
         <div role="alert" className="alert alert--error">
@@ -105,7 +99,7 @@ export function UsersPage() {
           onClose={() => setAdding(false)}
           onAdded={() => {
             setAdding(false)
-            setAdded(true)
+            notify.success('User added.')
             void queryClient.invalidateQueries({ queryKey: ['admin', 'users'] })
           }}
         />
@@ -119,6 +113,7 @@ export function UsersPage() {
           onClose={() => setEditing(null)}
           onSaved={() => {
             setEditing(null)
+            notify.success('User saved.')
             void queryClient.invalidateQueries({ queryKey: ['admin'] })
           }}
         />

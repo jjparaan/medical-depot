@@ -8,6 +8,7 @@ import { Field, firstError } from '@/shared/components/Field'
 import { Modal } from '@/shared/components/Modal'
 import { formatMoney } from '@/shared/lib/format'
 import { splitErrors } from '@/shared/lib/formErrors'
+import { notify } from '@/shared/lib/notify'
 
 const TITLE_ID = 'mark-sold-title'
 const MAX_QUANTITY = 999
@@ -81,6 +82,7 @@ function SaleForm({ inquiryId, draft, onClose }: { inquiryId: string; draft: Sal
         })),
       ),
     onSuccess: async () => {
+      notify.success('Sale recorded.')
       await queryClient.invalidateQueries({ queryKey: ['admin'] })
       onClose()
     },

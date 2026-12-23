@@ -131,7 +131,7 @@ describe('SystemConfigPage', () => {
     await user.click(save())
 
     expect(await screen.findByText('Saved 2 settings.')).toBeInTheDocument()
-    expect(screen.getByRole('status')).toHaveTextContent('Saved 2 settings.')
+    expect(await screen.findByText('Saved 2 settings.')).toBeInTheDocument()
     expect(api.callsTo(SAVE)).toHaveLength(1)
     expect(api.callsTo(SAVE)[0].body).toEqual({
       items: [
@@ -594,7 +594,7 @@ describe('SystemConfigPage', () => {
       await user.click(within(dialog).getByRole('button', { name: 'Add' }))
 
       expect(await screen.findByText('Setting added.')).toBeInTheDocument()
-      expect(screen.getByRole('status')).toHaveTextContent('Setting added.')
+      expect(await screen.findByText('Setting added.')).toBeInTheDocument()
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'Add setting' })).toHaveFocus()
       expect(api.callsTo(ADD)).toHaveLength(1)

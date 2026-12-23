@@ -94,6 +94,7 @@ describe('FollowUpControl', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }))
 
     await waitFor(() => expect(api.callsTo(FOLLOW_UP)).toHaveLength(1))
+    expect(await screen.findByText('Follow-up saved.')).toBeInTheDocument()
     expect(api.callsTo(FOLLOW_UP)[0].body).toEqual({ followUpOn: date })
     await waitFor(() => expect(screen.queryByRole('button', { name: /Follow-up date/ })).not.toBeInTheDocument())
     await waitFor(() => expect(api.callsTo(PROBE)).toHaveLength(2))
@@ -109,6 +110,7 @@ describe('FollowUpControl', () => {
     await user.click(screen.getByRole('button', { name: 'Clear' }))
 
     await waitFor(() => expect(api.callsTo(FOLLOW_UP)).toHaveLength(1))
+    expect(await screen.findByText('Follow-up cleared.')).toBeInTheDocument()
     expect(api.callsTo(FOLLOW_UP)[0].body).toEqual({ followUpOn: null })
     await waitFor(() => expect(screen.queryByRole('button', { name: /Follow-up date/ })).not.toBeInTheDocument())
   })

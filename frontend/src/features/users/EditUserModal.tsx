@@ -6,6 +6,7 @@ import { describeFailure } from './failure'
 import type { User } from './types'
 import { Field, firstError } from '@/shared/components/Field'
 import { Modal } from '@/shared/components/Modal'
+import { notify } from '@/shared/lib/notify'
 
 const detailKeys = ['fullName', 'role', 'isActive']
 const passwordKeys = ['newPassword']
@@ -32,7 +33,6 @@ export function EditUserModal({ user, returnFocusTo, onClose, onSaved }: EditUse
   const [newPassword, setNewPassword] = useState('')
   const [passwordErrors, setPasswordErrors] = useState<Record<string, string[]>>({})
   const [passwordFormError, setPasswordFormError] = useState<string | null>(null)
-  const [passwordReset, setPasswordReset] = useState(false)
 
   // A refused or vanished account means the list on screen is stale: refetch it while the message stays up.
   const refreshIfStale = (error: unknown) => {
@@ -59,7 +59,7 @@ export function EditUserModal({ user, returnFocusTo, onClose, onSaved }: EditUse
       setNewPassword('')
       setPasswordErrors({})
       setPasswordFormError(null)
-      setPasswordReset(true)
+      notify.success('Password reset. Share it with the user securely; their current sign-in has been ended.')
     },
     onError: (error) => {
       const { fieldErrors, formMessage } = describeFailure(error, passwordKeys, 'Could not reset the password.')
@@ -78,6 +78,7 @@ export function EditUserModal({ user, returnFocusTo, onClose, onSaved }: EditUse
     onSuccess: () => {
       setLocked(false)
       setUnlockFormError(null)
+      notify.success('Account unlocked. They can sign in again.')
       void queryClient.invalidateQueries({ queryKey: ['admin', 'users'] })
     },
     onError: (error) => {
@@ -88,10 +89,10 @@ export function EditUserModal({ user, returnFocusTo, onClose, onSaved }: EditUse
 
   const busy = save.isPending || reset.isPending || unlock.isPending
 
-  // The Unlock button disappears with the notice, so move focus to the confirmation instead of losing it to the page.
-  const unlockedNotice = useRef<HTMLDivElement>(null)
+  // The Unlock button disappears with the notice, so move focus to the dialog's heading instead of losing it to the page.
+  const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
-    if (!locked && user.isLocked) unlockedNotice.current?.focus()
+    if (!locked && user.isLocked) heading.current?.focus()
   }, [locked, user.isLocked])
 
   function onSubmit(event: FormEvent) {
@@ -105,7 +106,6 @@ export function EditUserModal({ user, returnFocusTo, onClose, onSaved }: EditUse
     event.preventDefault()
     setPasswordErrors({})
     setPasswordFormError(null)
-    setPasswordReset(false)
     // Release the request (it holds the password) as soon as it settles.
     reset.mutate(undefined, { onSettled: () => reset.reset() })
   }
@@ -114,7 +114,7 @@ export function EditUserModal({ user, returnFocusTo, onClose, onSaved }: EditUse
     <Modal labelledBy="edit-user-heading" returnFocusTo={returnFocusTo} onClose={() => !busy && onClose()}>
       <div className="stack">
         <div>
-          <h2 id="edit-user-heading">Edit {user.fullName}</h2>
+          <h2 id="edit-user-heading" ref={heading} tabIndex={-1}>Edit {user.fullName}</h2>
           <p className="muted">{user.username}</p>
         </div>
 
@@ -131,11 +131,6 @@ export function EditUserModal({ user, returnFocusTo, onClose, onSaved }: EditUse
               </div>
             )}
           </section>
-        )}
-        {!locked && user.isLocked && (
-          <div ref={unlockedNotice} tabIndex={-1} role="status" className="alert alert--success">
-            Account unlocked. They can sign in again.
-          </div>
         )}
 
         <form className="stack" onSubmit={onSubmit} noValidate>
@@ -194,11 +189,6 @@ export function EditUserModal({ user, returnFocusTo, onClose, onSaved }: EditUse
 
         <form className="user-reset stack" onSubmit={onResetSubmit} aria-labelledby="reset-password-heading" noValidate>
           <h3 id="reset-password-heading">Reset password</h3>
-          {passwordReset && (
-            <div role="status" className="alert alert--success">
-              Password reset. Share it with the user securely; their current sign-in has been ended.
-            </div>
-          )}
           {passwordFormError && (
             <div role="alert" className="alert alert--error">
               {passwordFormError}

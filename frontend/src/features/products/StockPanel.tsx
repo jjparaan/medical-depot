@@ -7,6 +7,7 @@ import { ApiError } from '@/shared/api/client'
 import type { AdminProduct, StockMovementInput, StockReason } from './types'
 import { Field, firstError } from '@/shared/components/Field'
 import { formatDateTime, formatExpiryDate, todayInManila } from '@/shared/lib/format'
+import { notify } from '@/shared/lib/notify'
 
 /** sign: +1 adds stock, -1 removes it, 0 means the user chooses (adjustments). */
 const reasons: { value: StockReason; sign: 1 | -1 | 0 }[] = [
@@ -55,6 +56,7 @@ export function StockPanel({ product }: { product: AdminProduct }) {
       setExpiryDate('')
       setBatchId('')
       setErrors({})
+      notify.success('Stock movement recorded.')
       await queryClient.invalidateQueries({ queryKey: ['admin'] })
     },
     onError: (error) => {

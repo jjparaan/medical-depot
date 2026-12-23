@@ -94,6 +94,7 @@ describe('InquiryNotes', () => {
     await user.click(addButton())
 
     await waitFor(() => expect(api.callsTo(NOTES)).toHaveLength(1))
+    expect(await screen.findByText('Note added.')).toBeInTheDocument()
     expect(api.callsTo(NOTES)[0].body).toEqual({ text: 'Wants a callback after 5pm' })
     await waitFor(() => expect(noteBox()).toHaveValue(''))
     expect(toggle(0)).toHaveAttribute('aria-expanded', 'true')

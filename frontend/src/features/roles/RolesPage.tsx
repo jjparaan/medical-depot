@@ -13,6 +13,7 @@ import type { PermissionKey } from '@/features/auth'
 import { useAuth } from '@/features/auth'
 import { firstError } from '@/shared/components/Field'
 import { splitErrors } from '@/shared/lib/formErrors'
+import { notify } from '@/shared/lib/notify'
 
 const ROLES_KEY = ['admin', 'roles']
 
@@ -27,7 +28,6 @@ export function RolesPage() {
   const [drafts, setDrafts] = useState<Record<string, PermissionKey[]>>({})
   const [roleErrors, setRoleErrors] = useState<Record<string, string>>({})
   const [formError, setFormError] = useState<string | null>(null)
-  const [status, setStatus] = useState<string | null>(null)
   const [dialog, setDialog] = useState<Dialog | null>(null)
   // Which role the detail card shows, by name. Purely view state: choosing another role never touches the drafts. Null means the first role.
   const [selected, setSelected] = useState<string | null>(null)
@@ -49,12 +49,11 @@ export function RolesPage() {
       setDrafts({})
       setRoleErrors({})
       setFormError(null)
-      setStatus(`Saved ${plural(sent.length, 'role', 'roles')}.`)
+      notify.success(`Saved ${plural(sent.length, 'role', 'roles')}.`)
       // The menu follows the signed-in user's own grants, so re-read them when one of their roles changed.
       if (user && sent.some((role) => user.roles.includes(role.name))) void refreshUser()
     },
     onError: (error, sent) => {
-      setStatus(null)
       if (error instanceof ApiError && error.status === 409) {
         // Another administrator saved first. Keep the edits on screen, but bring in what is stored now so the marks show the real
         // differences and a retry does not blindly overwrite their change.
@@ -98,20 +97,17 @@ export function RolesPage() {
       return rest
     })
     setFormError(null)
-    setStatus(null)
   }
 
   function discard() {
     setDrafts({})
     setRoleErrors({})
     setFormError(null)
-    setStatus(null)
   }
 
   function onSubmit(event: FormEvent) {
     event.preventDefault()
     if (saving || changedRoles.length === 0) return
-    setStatus(null)
     setFormError(null)
     setRoleErrors({})
     save.mutate(changedRoles.map((role) => ({ name: role.name, permissions: drafts[role.name] })))
@@ -129,7 +125,6 @@ export function RolesPage() {
 
   function openDialog(next: Dialog, event: { currentTarget: HTMLElement }) {
     opener.current = event.currentTarget
-    setStatus(null)
     setDialog(next)
   }
 
@@ -139,7 +134,7 @@ export function RolesPage() {
     setSelected(select ?? null)
     setDialog(null)
     setRoleErrors({})
-    setStatus(message)
+    notify.success(message)
     // The Users forms offer the roles this page lists.
     void queryClient.invalidateQueries({ queryKey: ['admin', 'users'] })
   }
@@ -181,11 +176,6 @@ export function RolesPage() {
             </p>
           )}
 
-          {status && (
-            <div role="status" className="alert alert--success">
-              {status}
-            </div>
-          )}
           {formError && (
             <div role="alert" className="alert alert--error">
               {formError}

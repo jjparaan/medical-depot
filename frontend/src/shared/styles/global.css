@@ -581,3 +581,9 @@ input[type='checkbox']:disabled { opacity: 0.55; cursor: not-allowed; }
   .batches-table [data-label]::before { content: attr(data-label); display: block; margin-bottom: 0.25rem; font-size: 0.875rem; font-weight: 600; color: var(--color-muted); }
   .batches-cell--actions { text-align: left; white-space: normal; }
 }
+
+/* Toasts (Sonner), in the app's success, warning and error colours. */
+[data-sonner-toaster] [data-sonner-toast][data-type='success'] { background: var(--color-success-bg); border-color: var(--color-success-text); color: var(--color-success-text); }
+[data-sonner-toaster] [data-sonner-toast][data-type='warning'] { background: var(--color-warning-bg); border-color: var(--color-warning-text); color: var(--color-warning-text); }
+[data-sonner-toaster] [data-sonner-toast][data-type='error'] { background: var(--color-danger-bg); border-color: var(--color-danger); color: var(--color-danger); }
+[data-sonner-toaster] [data-sonner-toast] [data-title] { font-size: 0.9375rem; }

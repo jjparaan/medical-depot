@@ -121,6 +121,8 @@ Do not promote something to `shared` just because it *might* be reused. Start in
 it. If it is domain-specific, prefer exposing it from the owning slice's `index.ts` when the dependency is natural
 (`useAuth`, `PermissionKey`).
 
+**Toasts** (Sonner) report the result of an action: call `notify.success`, `notify.warning` or `notify.error` from `shared/lib/notify.ts`; do not import `sonner` in a feature. `AppToaster` (`shared/components`) is mounted once in `AppProviders`, bottom right, in a region named "Messages"; colours are in `global.css`. Success fades, warning stays 8 seconds with a close button, error stays until closed. Form and page errors stay inline (`alert alert--error`), next to what needs fixing; an error is a toast only where the message would sit away from the click (the status buttons on Inquiries). Tests look the text up with `findByText`; `shared/test/setup.ts` dismisses leftover toasts.
+
 ## Adding a slice
 
 1. Create `src/features/<name>/` with the page(s), `api.ts` (calls through `@/shared/api/client`), `types.ts`, and tests

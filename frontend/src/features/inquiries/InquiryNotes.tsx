@@ -4,6 +4,7 @@ import { adminInquiriesApi } from './api'
 import type { Inquiry } from './types'
 import { splitErrors } from '@/shared/lib/formErrors'
 import { formatDateTime } from '@/shared/lib/format'
+import { notify } from '@/shared/lib/notify'
 
 const FALLBACK_MESSAGE = 'Could not save the note. Please try again.'
 
@@ -23,6 +24,7 @@ export function InquiryNotes({ inquiry }: { inquiry: Inquiry }) {
       // Clear the box only if it still holds what was sent; anything typed since stays.
       setText((current) => (current.trim() === sent ? '' : current))
       refocus.current = true
+      notify.success('Note added.')
       await queryClient.invalidateQueries({ queryKey: ['admin'] })
     },
     onError: (error) => {

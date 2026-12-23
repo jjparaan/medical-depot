@@ -3,6 +3,7 @@ import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { AuthProvider } from '@/features/auth'
 import { InquiryCartProvider } from '@/features/inquiry-cart'
+import { AppToaster } from '@/shared/components/AppToaster'
 
 function createQueryClient() {
   return new QueryClient({
@@ -22,6 +23,7 @@ export function AppProviders({ children }: { children: ReactNode }) {
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <InquiryCartProvider>{children}</InquiryCartProvider>
+        <AppToaster />
       </AuthProvider>
     </QueryClientProvider>
   )

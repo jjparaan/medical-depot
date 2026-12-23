@@ -89,6 +89,7 @@ describe('SaleDetails', () => {
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(api.callsTo(VOID)).toHaveLength(1)
+    expect(await screen.findByText('Sale voided. The stock is back.')).toBeInTheDocument()
     expect(api.callsTo(VOID)[0].body).toEqual({ reason: 'Customer returned it' })
   })
 

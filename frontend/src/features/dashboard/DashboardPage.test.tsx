@@ -273,6 +273,7 @@ describe('DashboardPage', () => {
     await user.click(screen.getByRole('button', { name: 'Confirm' }))
 
     await waitFor(() => expect(api.callsTo(MOVEMENTS)).toHaveLength(1))
+    expect(await screen.findByText(/^Lot .+ written off\.$/)).toBeInTheDocument()
     expect(api.callsTo(MOVEMENTS)[0].body).toEqual({
       quantityChange: -4,
       reason: 'Expired',

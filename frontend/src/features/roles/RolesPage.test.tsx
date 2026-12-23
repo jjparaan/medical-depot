@@ -235,7 +235,7 @@ describe('RolesPage', () => {
     await user.click(box('Investor', 'Inquiries'))
     await user.click(save())
 
-    expect(await screen.findByRole('status')).toHaveTextContent('Saved 2 roles.')
+    expect(await screen.findByText('Saved 2 roles.')).toBeInTheDocument()
     expect(api.callsTo(SAVE)).toHaveLength(1)
     expect(api.callsTo(SAVE)[0].body).toEqual({
       roles: [
@@ -260,7 +260,7 @@ describe('RolesPage', () => {
     await user.click(box('Investor', 'Products'))
     await user.click(save())
 
-    await screen.findByRole('status')
+    await screen.findByText(/^Saved \d+ roles?\.$/)
     expect((api.callsTo(SAVE)[0].body as { roles: RoleUpdate[] }).roles).toEqual([
       { name: 'Investor', permissions: ['dashboard', 'products', 'inquiries', 'reports'] },
     ])
@@ -276,7 +276,7 @@ describe('RolesPage', () => {
     await user.click(box('Investor', 'Reports'))
     await user.click(save())
 
-    expect(await screen.findByRole('status')).toHaveTextContent('Saved 1 role.')
+    expect(await screen.findByText('Saved 1 role.')).toBeInTheDocument()
     expect(api.callsTo(SAVE)[0].body).toEqual({ roles: [{ name: 'Investor', permissions: [] }] })
     expect(box('Investor', 'Dashboard')).not.toBeChecked()
     expect(roleItem('Investor')).toHaveTextContent('0 of 8 modules')
@@ -296,7 +296,7 @@ describe('RolesPage', () => {
     expect(box('Staff', 'Reports')).toBeChecked()
     await user.keyboard('{Enter}')
 
-    expect(await screen.findByRole('status')).toHaveTextContent('Saved 1 role.')
+    expect(await screen.findByText('Saved 1 role.')).toBeInTheDocument()
     expect(api.callsTo(SAVE)).toHaveLength(1)
   })
 
@@ -339,7 +339,7 @@ describe('RolesPage', () => {
     expect(box('Staff', 'Dashboard')).not.toBeChecked()
     finish()
 
-    expect(await screen.findByRole('status')).toHaveTextContent('Saved 1 role.')
+    expect(await screen.findByText('Saved 1 role.')).toBeInTheDocument()
     expect(api.callsTo(SAVE)).toHaveLength(1)
   })
 
@@ -481,7 +481,7 @@ describe('RolesPage', () => {
       await user.click(save())
 
       expect(await screen.findByRole('alert')).toHaveTextContent(message)
-      expect(screen.queryByRole('status')).not.toBeInTheDocument()
+      expect(screen.queryByText(/^Saved \d+ roles?\.$/)).not.toBeInTheDocument()
       expect(box('Staff', 'Reports')).toBeChecked()
       expect(save()).toBeEnabled()
     })
@@ -505,7 +505,7 @@ describe('RolesPage', () => {
       expect(screen.queryByRole('alert')).not.toBeInTheDocument()
       await user.click(save())
 
-      expect(await screen.findByRole('status')).toHaveTextContent('Saved 1 role.')
+      expect(await screen.findByText('Saved 1 role.')).toBeInTheDocument()
     })
   })
 
@@ -554,7 +554,7 @@ describe('RolesPage', () => {
       await user.click(box('Owner', 'Users'))
       await user.click(save())
 
-      await screen.findByRole('status')
+      await screen.findByText(/^Saved \d+ roles?\.$/)
       await waitFor(() => expect(api.callsTo('GET /api/auth/me')).toHaveLength(2))
       await waitFor(() => expect(within(nav).queryByRole('link', { name: 'Users' })).not.toBeInTheDocument())
       expect(within(nav).getByRole('link', { name: 'Roles' })).toBeInTheDocument()
@@ -570,7 +570,7 @@ describe('RolesPage', () => {
       await user.click(box('Staff', 'Reports'))
       await user.click(save())
 
-      await screen.findByRole('status')
+      await screen.findByText(/^Saved \d+ roles?\.$/)
       expect(api.callsTo('GET /api/auth/me')).toHaveLength(1)
     })
   })
@@ -684,7 +684,7 @@ describe('RolesPage when someone else saved first', () => {
 
     await user.click(save())
 
-    expect(await screen.findByRole('status')).toHaveTextContent('Saved 1 role.')
+    expect(await screen.findByText('Saved 1 role.')).toBeInTheDocument()
     expect(api.callsTo(SAVE)).toHaveLength(2)
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })

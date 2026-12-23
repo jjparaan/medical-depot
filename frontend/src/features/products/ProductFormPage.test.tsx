@@ -267,7 +267,7 @@ describe('ProductFormPage - edit product', () => {
     await user.type(name, 'Paracetamol Forte')
     await user.click(screen.getByRole('button', { name: 'Save product' }))
 
-    expect(await screen.findByText('Saved.')).toBeInTheDocument()
+    expect(await screen.findByText('Product saved.')).toBeInTheDocument()
     expect(api.callsTo('PUT /api/admin/products/00000000-0000-4000-8000-0000000000a1')[0].body).toMatchObject({
       name: 'Paracetamol Forte',
       sku: 'PCM500',
@@ -288,7 +288,7 @@ describe('ProductFormPage - edit product', () => {
     expect(await screen.findByLabelText('Tracks expiry (lot numbers and expiry dates)')).not.toBeChecked()
     await user.click(screen.getByRole('button', { name: 'Save product' }))
 
-    await screen.findByText('Saved.')
+    await screen.findByText('Product saved.')
     expect(api.callsTo('PUT /api/admin/products/00000000-0000-4000-8000-0000000000a1')[0].body).toHaveProperty('tracksExpiry', false)
   })
 
