@@ -25,6 +25,7 @@ export function InquiriesPage() {
   const [status, setStatus] = useState<InquiryStatus | ''>('New')
   function setDueOnly(due: boolean) {
     const next = new URLSearchParams(searchParams)
+    next.delete('status') // a chosen chip ends the link's choice, so following the link again is a change again
     if (due) next.set('followUp', 'due')
     else next.delete('followUp')
     setSearchParams(next, { replace: true })
@@ -33,6 +34,18 @@ export function InquiriesPage() {
   const [search, setSearch] = useState('')
   const [grouped, setGrouped] = useState(true)
   const [page, setPage] = useState(1)
+  // The bell links to ?status=New. Arriving there shows the New chip with no search, so the announced inquiry is in view.
+  const linkedNew = searchParams.get('status') === 'New'
+  const [seenLinkedNew, setSeenLinkedNew] = useState(linkedNew)
+  if (seenLinkedNew !== linkedNew) {
+    setSeenLinkedNew(linkedNew)
+    if (linkedNew) {
+      setStatus('New')
+      setSearchInput('')
+      setSearch('')
+      setPage(1)
+    }
+  }
   // A link can switch the chip while the page is open on a later page; start the new view from page 1.
   const [seenDueOnly, setSeenDueOnly] = useState(dueOnly)
   if (seenDueOnly !== dueOnly) {

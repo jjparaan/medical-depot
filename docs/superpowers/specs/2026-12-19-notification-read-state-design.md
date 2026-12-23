@@ -131,3 +131,9 @@ Errors: an unknown `kind` in the read call or an empty or oversized list is a 40
 - Per-notification "mark as unread" and a dismiss button: not asked for.
 - Email, push or sound alerts.
 - A notification page or history beyond the bell.
+
+## Addendum: new inquiries (2026-12-23)
+
+Approved after the first release. A fifth kind, `new-inquiry` (subject: the inquiry; permission `inquiries`), is live while the
+inquiry's status is New. Text "New inquiry from {Customer}", links to `/admin/inquiries?status=New` (there is no single-inquiry
+page). It comes first in the kind order, newest first. Read state and retention work as for the other kinds.

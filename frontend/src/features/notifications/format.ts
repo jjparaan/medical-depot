@@ -8,6 +8,8 @@ export function notificationText(item: NotificationItem): string {
   const lot = item.lotNumber ?? ''
   const n = item.days ?? 0
   switch (item.kind) {
+    case 'new-inquiry':
+      return `New inquiry from ${item.customerName ?? ''}`
     case 'batch-expired':
       return `${product}: lot ${lot} expired ${days(n)} ago`
     case 'batch-soon':
@@ -21,7 +23,9 @@ export function notificationText(item: NotificationItem): string {
   }
 }
 
-/** Where a row goes: its product's page, or the inquiries due for a call (there is no single-inquiry page). */
+/** Where a row goes: its product's page, or the inquiries list that holds it (there is no single-inquiry page). */
 export function notificationLink(item: NotificationItem): string {
-  return item.kind === 'follow-up' ? '/admin/inquiries?followUp=due' : `/admin/products/${item.productId ?? ''}`
+  if (item.kind === 'new-inquiry') return '/admin/inquiries?status=New'
+  if (item.kind === 'follow-up') return '/admin/inquiries?followUp=due'
+  return `/admin/products/${item.productId ?? ''}`
 }

@@ -3,6 +3,7 @@ using MedicalDepot.Application.Common;
 using MedicalDepot.Application.Inquiries;
 using MedicalDepot.Application.Inventory;
 using MedicalDepot.Domain.Auth;
+using MedicalDepot.Domain.Inquiries;
 using MedicalDepot.Domain.Notifications;
 using MedicalDepot.Domain.Settings;
 using Microsoft.EntityFrameworkCore;
@@ -15,13 +16,16 @@ namespace MedicalDepot.Application.Notifications;
 /// </summary>
 internal static class NotificationFeed
 {
-    /// <summary>The kinds the roles may see, in display order: the batch and stock kinds need products, follow-ups need inquiries.</summary>
+    /// <summary>The kinds the roles may see, in display order: the batch and stock kinds need products, the two inquiry kinds need inquiries.</summary>
     public static List<string> KindsFor(IPermissionStore permissions, IReadOnlyList<string> roles)
     {
         var kinds = new List<string>();
+        var inquiries = permissions.Has(roles, Permissions.Inquiries);
+        if (inquiries)
+            kinds.Add(NotificationKinds.NewInquiry);
         if (permissions.Has(roles, Permissions.Products))
             kinds.AddRange([NotificationKinds.BatchExpired, NotificationKinds.BatchSoon, NotificationKinds.LowStock]);
-        if (permissions.Has(roles, Permissions.Inquiries))
+        if (inquiries)
             kinds.Add(NotificationKinds.FollowUp);
         return kinds;
     }
@@ -31,6 +35,16 @@ internal static class NotificationFeed
     {
         var today = ExpiryRules.Today(clock);
         var items = new List<NotificationItem>();
+
+        if (kinds.Contains(NotificationKinds.NewInquiry))
+        {
+            var fresh = await db.Inquiries.AsNoTracking().Where(i => i.Status == InquiryStatus.New)
+                .OrderByDescending(i => i.CreatedAt).ThenByDescending(i => i.Id)
+                .Select(i => new { i.Id, i.CustomerName })
+                .ToListAsync();
+            items.AddRange(fresh.Select(i => new NotificationItem(
+                NotificationKinds.NewInquiry, i.Id, false, null, null, null, null, null, null, i.CustomerName)));
+        }
 
         if (kinds.Contains(NotificationKinds.BatchExpired) || kinds.Contains(NotificationKinds.BatchSoon))
         {

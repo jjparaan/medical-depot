@@ -714,6 +714,28 @@ describe('InquiriesPage follow-up due filter', () => {
     expect(screen.getByRole('button', { name: 'New' })).toHaveAttribute('aria-pressed', 'false')
   })
 
+  it('goes back to the New chip when a link to status=New is followed while the page is open, every time', async () => {
+    const user = userEvent.setup()
+    mockApi(routes([inquiry()]))
+    renderRoute(
+      <>
+        <Link to="/admin/inquiries?status=New">New inquiry bell</Link>
+        <InquiriesPage />
+      </>,
+      { path: '/admin/inquiries', url: '/admin/inquiries' },
+    )
+    await screen.findByRole('list', { name: 'Customers' })
+
+    for (const chip of ['Closed', 'Follow-up due (3)']) {
+      await user.click(screen.getByRole('button', { name: chip }))
+      await user.type(screen.getByRole('searchbox', { name: 'Search inquiries' }), 'zz')
+      await user.click(screen.getByRole('link', { name: 'New inquiry bell' }))
+
+      expect(screen.getByRole('button', { name: 'New' })).toHaveAttribute('aria-pressed', 'true')
+      expect(screen.getByRole('searchbox', { name: 'Search inquiries' })).toHaveValue('')
+    }
+  })
+
   it('selects the chip when a link to followUp=due is followed while the page is open', async () => {
     const user = userEvent.setup()
     const api = mockApi(routes([inquiry()]))

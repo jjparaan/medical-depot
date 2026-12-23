@@ -190,7 +190,8 @@ public class NotificationReadTests(ApiFactory factory) : IClassFixture<ApiFactor
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         var records = await RecordsAsync(callerId);
         Assert.Contains(records, r => r.Kind == NotificationKinds.FollowUp && r.SubjectId == inquiryId);
-        Assert.All(records, r => Assert.Equal(NotificationKinds.FollowUp, r.Kind));
+        Assert.Contains(records, r => r.Kind == NotificationKinds.NewInquiry && r.SubjectId == inquiryId);
+        Assert.All(records, r => Assert.Contains(r.Kind, new[] { NotificationKinds.NewInquiry, NotificationKinds.FollowUp }));
         var list = await ListAsync(caller);
         Assert.Equal(0, list.UnreadCount);
         Assert.All(list.Items, i => Assert.True(i.Read));
@@ -273,6 +274,8 @@ public class NotificationReadTests(ApiFactory factory) : IClassFixture<ApiFactor
 
         var mine = new Dictionary<(string, Guid), string>
         {
+            [(NotificationKinds.NewInquiry, older)] = "new older",
+            [(NotificationKinds.NewInquiry, newer)] = "new newer",
             [(NotificationKinds.BatchExpired, Id("E-OLD"))] = "expired 9",
             [(NotificationKinds.BatchExpired, Id("E-NEW"))] = "expired 1",
             [(NotificationKinds.BatchSoon, Id("S-EARLY"))] = "soon 3 (read)",
@@ -282,7 +285,7 @@ public class NotificationReadTests(ApiFactory factory) : IClassFixture<ApiFactor
             [(NotificationKinds.FollowUp, newer)] = "follow-up 0",
         };
         Assert.Equal(
-            ["expired 9", "expired 1", "soon 20", "low", "follow-up 4", "follow-up 0", "soon 3 (read)"],
+            ["new newer", "new older", "expired 9", "expired 1", "soon 20", "low", "follow-up 4", "follow-up 0", "soon 3 (read)"],
             list.Items.Where(i => mine.ContainsKey((i.Kind, i.SubjectId))).Select(i => mine[(i.Kind, i.SubjectId)]));
         // The whole list keeps the rule too: unread before read, and the kinds in order within each half.
         var rank = NotificationKinds.All.ToList();

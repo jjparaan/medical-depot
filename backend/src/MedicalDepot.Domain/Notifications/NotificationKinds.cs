@@ -6,6 +6,9 @@ namespace MedicalDepot.Domain.Notifications;
 /// </summary>
 public static class NotificationKinds
 {
+    /// <summary>An inquiry whose status is still New. Subject: the inquiry.</summary>
+    public const string NewInquiry = "new-inquiry";
+
     /// <summary>A batch with stock whose expiry date is before today. Subject: the batch.</summary>
     public const string BatchExpired = "batch-expired";
 
@@ -19,5 +22,5 @@ public static class NotificationKinds
     public const string FollowUp = "follow-up";
 
     /// <summary>Every kind, in the bell's display order.</summary>
-    public static readonly IReadOnlyList<string> All = [BatchExpired, BatchSoon, LowStock, FollowUp];
+    public static readonly IReadOnlyList<string> All = [NewInquiry, BatchExpired, BatchSoon, LowStock, FollowUp];
 }
