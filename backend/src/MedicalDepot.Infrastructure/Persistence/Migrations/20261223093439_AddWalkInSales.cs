@@ -35,6 +35,16 @@ namespace MedicalDepot.Infrastructure.Persistence.Migrations
                 nullable: false,
                 defaultValue: "Inquiry");
 
+            migrationBuilder.CreateIndex(
+                name: "IX_Sales_SoldAt_Id",
+                table: "Sales",
+                columns: new[] { "SoldAt", "Id" });
+
+            migrationBuilder.AddCheckConstraint(
+                name: "CK_Sales_InquiryId_Source",
+                table: "Sales",
+                sql: "(\"InquiryId\" IS NULL) = (\"Source\" <> 'Inquiry')");
+
             // Default grants for the new Record sales module, written once (like AddPurchasing) and never re-added by the
             // seeder, so a role the SuperAdmin empties stays empty. SuperAdmin has no rows: it is granted every permission in code.
             migrationBuilder.InsertData(
@@ -48,6 +58,14 @@ namespace MedicalDepot.Infrastructure.Persistence.Migrations
         {
             // Every role's grant goes: without the module the key means nothing.
             migrationBuilder.Sql("DELETE FROM \"RolePermissions\" WHERE \"Permission\" = 'record_sales';");
+
+            migrationBuilder.DropIndex(
+                name: "IX_Sales_SoldAt_Id",
+                table: "Sales");
+
+            migrationBuilder.DropCheckConstraint(
+                name: "CK_Sales_InquiryId_Source",
+                table: "Sales");
 
             migrationBuilder.DropColumn(
                 name: "CustomerName",

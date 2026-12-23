@@ -21,16 +21,21 @@ public record RecordedSale(SaleDto Sale, bool Created);
 /// Records a sale that did not come from an inquiry (counter, phone, chat): the sale and its Sold movements in one
 /// transaction. Not enough stock for any line fails the whole sale; an id that is already recorded changes nothing.
 /// </summary>
-public sealed class RecordWalkInSale(IAppDbContext db, TimeProvider clock, IAuditLog audit)
+public sealed class RecordWalkInSale(IAppDbContext db, TimeProvider clock, IAuditLog audit, IPermissionStore permissions)
 {
     public const int MaxLines = 100;
     public const int MaxCustomerNameLength = 120; // as on an inquiry
+    private const string AlreadyRecorded =
+        "This sale was already recorded and nothing was changed. Ask someone who can see all sales to check it.";
+
+    /// <summary>How long a sale can be sent again after it was recorded, even when midnight has passed in between.</summary>
+    private static readonly TimeSpan ResendWindow = TimeSpan.FromHours(1);
 
     public async Task<Result<RecordedSale>> ExecuteAsync(WalkInSaleRequest request, CurrentUser user)
     {
         var errors = new ValidationErrors();
         if (request.Id == Guid.Empty) errors.Add("id", "The sale needs an id.");
-        else if (await SaleQueries.FindAsync(db, request.Id) is { } recorded) return new RecordedSale(recorded, Created: false);
+        else if (await ReplayAsync(request.Id, user) is { } recorded) return recorded;
 
         var source = request.Source is null ? SaleSource.WalkIn : SaleSources.Parse(request.Source);
         if (source is null or SaleSource.Inquiry) errors.Add("source", "Source must be WalkIn, Phone, Chat or Other.");
@@ -47,7 +52,7 @@ public sealed class RecordWalkInSale(IAppDbContext db, TimeProvider clock, IAudi
 
         // Checked again after the locks: the same sale sent twice at once locks the same products, so the first send has
         // committed by now, and its own units must not make the second look short of stock.
-        if (await SaleQueries.FindAsync(db, request.Id) is { } raced) return new RecordedSale(raced, Created: false);
+        if (await ReplayAsync(request.Id, user) is { } raced) return raced;
 
         var sale = new Sale
         {
@@ -72,12 +77,27 @@ public sealed class RecordWalkInSale(IAppDbContext db, TimeProvider clock, IAudi
             // The same id was sent at the same time with other products, so the locks did not serialise the two.
             await transaction.RollbackAsync();
             db.ChangeTracker.Clear();
-            if (await SaleQueries.FindAsync(db, request.Id) is { } winner) return new RecordedSale(winner, Created: false);
+            if (await ReplayAsync(request.Id, user) is { } winner) return winner;
             throw;
         }
         await transaction.CommitAsync();
 
         return new RecordedSale(SaleDto.From(sale, null), Created: true);
+    }
+
+    /// <summary>
+    /// The answer when a sale with this id is already recorded, or null when there is none. A caller without the Sales module
+    /// gets back only what a resend can be: a sale without an inquiry, sold today or within the last hour. Anything else is a
+    /// conflict that says nothing about the sale, so an id cannot be used to read sales the caller may not see.
+    /// </summary>
+    private async Task<Result<RecordedSale>?> ReplayAsync(Guid id, CurrentUser user)
+    {
+        if (await SaleQueries.FindAsync(db, id) is not { } sale) return null;
+
+        var now = clock.GetUtcNow();
+        var mayRead = SaleQueries.SeesEveryDay(permissions, user)
+            || (sale.InquiryId is null && (sale.SoldAt >= SalesPeriodRules.From(SalesPeriod.Today, now) || sale.SoldAt >= now - ResendWindow));
+        return mayRead ? new RecordedSale(sale, Created: false) : Result<RecordedSale>.Conflict(AlreadyRecorded);
     }
 
     /// <summary>The lines as sale items; what is wrong with them goes into <paramref name="errors"/>.</summary>

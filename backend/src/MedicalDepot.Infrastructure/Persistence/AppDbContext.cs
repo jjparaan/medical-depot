@@ -240,6 +240,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
 
         builder.Entity<Sale>(e =>
         {
+            e.ToTable(t => t.HasCheckConstraint("CK_Sales_InquiryId_Source", "(\"InquiryId\" IS NULL) = (\"Source\" <> 'Inquiry')"));
+            e.HasIndex(s => new { s.SoldAt, s.Id }); // the sales list: by period, newest first
             e.Property(s => s.Status).HasConversion<string>().HasMaxLength(20);
             e.Property(s => s.Source).HasConversion<string>().HasMaxLength(20);
             e.Property(s => s.CustomerName).HasMaxLength(120);

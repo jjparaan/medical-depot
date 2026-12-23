@@ -1,11 +1,14 @@
 using System.Net;
+using MedicalDepot.Application.Abstractions;
 using MedicalDepot.Application.Catalog;
+using MedicalDepot.Application.Common;
 using MedicalDepot.Application.Sales;
 using MedicalDepot.Domain.Audit;
 using MedicalDepot.Domain.Auth;
 using MedicalDepot.Domain.Inventory;
 using MedicalDepot.Domain.Sales;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MedicalDepot.Api.Tests;
 
@@ -133,6 +136,67 @@ public class WalkInSaleTests(ApiFactory factory) : IClassFixture<ApiFactory>
         }
         Assert.Equal(0, await SalesSupport.OnHandAsync(staff, product.Id));
         Assert.Single(await EntriesAsync(request.Id));
+    }
+
+    [Fact]
+    public async Task Without_the_sales_module_the_id_of_an_older_or_inquiry_sale_is_a_conflict_that_reveals_nothing()
+    {
+        var staff = await factory.ClientAsync(Roles.Staff);
+        var owner = await factory.ClientAsync(Roles.Owner);
+        var product = await WalkInSupport.ProductAsync(factory, staff, stock: 5);
+        var older = WalkInSupport.Sale("WalkIn", "Secret Name", (product.Id, 1, 5m));
+        await WalkInSupport.RecordAsync(staff, older);
+        await factory.WithDbAsync(db => db.Sales.Where(s => s.Id == older.Id)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.SoldAt, DateTimeOffset.UtcNow.AddDays(-2))));
+        var (inquiryId, lines) = await SalesSupport.ArrangeAsync(factory, new SaleLineSpec(Asked: 1, Stock: 5));
+        var sold = await staff.PostJsonAsync($"/api/admin/inquiries/{inquiryId}/sale",
+            new RecordSaleRequest([new SaleLineRequest(lines[0].ItemId, 1, 5m)]));
+        var inquirySale = await sold.ReadAsAsync<SaleDto>();
+
+        foreach (var id in new[] { older.Id, inquirySale.Id })
+        {
+            var response = await staff.PostJsonAsync(Url, older with { Id = id });
+
+            Assert.Equal("This sale was already recorded and nothing was changed. Ask someone who can see all sales to check it.",
+                await WalkInSupport.ConflictTitleAsync(response));
+            var body = await response.Content.ReadAsStringAsync();
+            Assert.DoesNotContain("Secret Name", body);
+            Assert.DoesNotContain("Maria Santos", body);
+            Assert.DoesNotContain("total", body);
+
+            var asOwner = await owner.PostJsonAsync(Url, older with { Id = id });
+            Assert.Equal(HttpStatusCode.OK, asOwner.StatusCode);
+            Assert.Equal(id, (await asOwner.ReadAsAsync<SaleDto>()).Id);
+            Assert.Single(await EntriesAsync(id));
+        }
+        Assert.Equal(4, await SalesSupport.OnHandAsync(staff, product.Id));
+    }
+
+    [Theory]
+    [InlineData("2026-03-10T15:50:00Z", "2026-03-10T16:20:00Z", true)] // 23:50, sent again 00:20 the next Philippine day
+    [InlineData("2026-03-10T15:50:00Z", "2026-03-10T16:51:00Z", false)] // sent again after more than an hour, the next day
+    [InlineData("2026-03-10T16:05:00Z", "2026-03-11T15:55:00Z", true)] // 00:05, sent again 23:55 the same day
+    public async Task A_resend_works_the_same_day_or_within_an_hour(string soldAt, string resentAt, bool replayed)
+    {
+        var client = await factory.ClientAsync(Roles.Staff);
+        var product = await WalkInSupport.ProductAsync(factory, client, stock: 5);
+        var request = WalkInSupport.Sale("WalkIn", null, (product.Id, 1, 5m));
+
+        // The use case itself, because a signed-in request needs the real time for its token.
+        async Task<Result<RecordedSale>> SendAsync(string at, string role)
+        {
+            using var scope = factory.Services.CreateScope();
+            var clock = new MutableClock(DateTimeOffset.Parse(at, System.Globalization.CultureInfo.InvariantCulture));
+            var record = ActivatorUtilities.CreateInstance<RecordWalkInSale>(scope.ServiceProvider, clock);
+            return await record.ExecuteAsync(request, new CurrentUser("u", "u", "U", [role]));
+        }
+
+        Assert.True((await SendAsync(soldAt, Roles.Staff)).Value.Created);
+        var again = await SendAsync(resentAt, Roles.Staff);
+        Assert.Equal(replayed ? ResultKind.Success : ResultKind.Conflict, again.Kind);
+        if (replayed) Assert.False(again.Value.Created);
+        Assert.False((await SendAsync(resentAt, Roles.Owner)).Value.Created);
+        Assert.Equal(4, await SalesSupport.OnHandAsync(client, product.Id));
     }
 
     [Fact]

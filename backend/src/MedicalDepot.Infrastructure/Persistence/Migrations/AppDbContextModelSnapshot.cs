@@ -608,7 +608,12 @@ namespace MedicalDepot.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasFilter("\"Status\" = 'Completed'");
 
-                    b.ToTable("Sales");
+                    b.HasIndex("SoldAt", "Id");
+
+                    b.ToTable("Sales", t =>
+                        {
+                            t.HasCheckConstraint("CK_Sales_InquiryId_Source", "(\"InquiryId\" IS NULL) = (\"Source\" <> 'Inquiry')");
+                        });
                 });
 
             modelBuilder.Entity("MedicalDepot.Domain.Sales.SaleLine", b =>

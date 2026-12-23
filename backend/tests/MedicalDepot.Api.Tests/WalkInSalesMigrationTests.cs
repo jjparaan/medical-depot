@@ -42,6 +42,18 @@ public class WalkInSalesMigrationTests
         for (var i = 0; i < 2; i++)
             db.Sales.Add(new Sale { Source = SaleSource.WalkIn, SoldAt = DateTimeOffset.UtcNow, SoldBy = "test" });
         await db.SaveChangesAsync();
+
+        // The database refuses a source that disagrees with the inquiry, both ways round.
+        foreach (var sql in new[]
+        {
+            "UPDATE \"Sales\" SET \"Source\" = 'Inquiry' WHERE \"InquiryId\" IS NULL",
+            "UPDATE \"Sales\" SET \"Source\" = 'Phone' WHERE \"InquiryId\" IS NOT NULL",
+        })
+        {
+            var refused = await Assert.ThrowsAsync<PostgresException>(() => db.Database.ExecuteSqlRawAsync(sql));
+            Assert.Equal("CK_Sales_InquiryId_Source", refused.ConstraintName);
+        }
+
         await Assert.ThrowsAsync<PostgresException>(() => migrator.MigrateAsync(Before));
         Assert.Equal(3, await db.Sales.CountAsync()); // rolled back, nothing lost
     }
