@@ -123,8 +123,6 @@ export function NewSalePage() {
   }
 
   const record = useMutation({
-    // Offline it fails at once. By default it would wait, unseen, and go out later, when the sale may have been entered again.
-    networkMode: 'always',
     mutationFn: salesApi.recordWalkIn,
     onSuccess: (sale, sent) => {
       announce(sale, sent)

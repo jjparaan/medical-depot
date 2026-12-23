@@ -13,6 +13,8 @@ function createQueryClient() {
         refetchOnWindowFocus: false,
         staleTime: 15_000,
       },
+      // Offline, a change fails at once. By default it would wait, unseen, and go out later.
+      mutations: { networkMode: 'always' },
     },
   })
 }
