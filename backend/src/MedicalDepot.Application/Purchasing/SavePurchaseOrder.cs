@@ -47,7 +47,7 @@ public sealed class SavePurchaseOrder(IAppDbContext db, ISystemSettings settings
         var number = PurchaseOrderNumber.Format(order.Sequence);
         Record(order, "purchase_order.created", $"Created purchase order {number} for {supplier.Name}");
         await db.SaveChangesAsync();
-        return PurchaseOrderDto.From(order);
+        return PurchaseOrderDto.From(order, []);
     }
 
     private async Task<Result<PurchaseOrderDto>> UpdateAsync(Guid id, PurchaseOrderRequest request)
@@ -101,7 +101,7 @@ public sealed class SavePurchaseOrder(IAppDbContext db, ISystemSettings settings
             Record(order, "purchase_order.updated", $"Edited purchase order {PurchaseOrderNumber.Format(order.Sequence)}", changes.ToList());
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
-        return PurchaseOrderDto.From(order);
+        return await db.ToDtoAsync(order);
     }
 
     private static string? CleanNotes(string? notes, ValidationErrors errors)

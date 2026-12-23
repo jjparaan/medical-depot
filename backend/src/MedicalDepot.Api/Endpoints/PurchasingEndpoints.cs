@@ -24,6 +24,7 @@ public static class PurchasingEndpoints
         orders.MapPost("/{id:guid}/order", MarkOrdered);
         orders.MapPost("/{id:guid}/cancel", CancelOrder);
         orders.MapPost("/{id:guid}/close", CloseOrder);
+        orders.MapPost("/{id:guid}/receipts", ReceiveOrder);
         return app;
     }
 
@@ -66,4 +67,8 @@ public static class PurchasingEndpoints
 
     private static async Task<IResult> CloseOrder(Guid id, ChangePurchaseOrderStatus change) =>
         (await change.ExecuteAsync(id, PurchaseOrderAction.Close)).ToOk();
+
+    private static async Task<IResult> ReceiveOrder(
+        Guid id, ReceivePurchaseOrderRequest request, ClaimsPrincipal user, ReceivePurchaseOrder receivePurchaseOrder) =>
+        (await receivePurchaseOrder.ExecuteAsync(id, request, user.ToCurrentUser())).ToOk();
 }

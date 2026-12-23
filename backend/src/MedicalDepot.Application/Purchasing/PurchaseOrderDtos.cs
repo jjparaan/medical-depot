@@ -23,15 +23,16 @@ public record PurchaseOrderDto(
     string? Notes, decimal Total, string CreatedBy, DateTimeOffset CreatedAt, DateTimeOffset? OrderedAt,
     IReadOnlyList<PurchaseOrderLineDto> Lines, IReadOnlyList<PurchaseReceiptDto> Receipts)
 {
-    /// <summary>The order must carry its supplier, its lines and each line's product.</summary>
-    public static PurchaseOrderDto From(PurchaseOrder o) => new(
+    /// <summary>The order must carry its supplier, its lines and each line's product. For an order that may have receipts use
+    /// <see cref="PurchaseOrderQueries.ToDtoAsync"/>, which reads them.</summary>
+    public static PurchaseOrderDto From(PurchaseOrder o, IReadOnlyList<PurchaseReceiptDto> receipts) => new(
         o.Id, PurchaseOrderNumber.Format(o.Sequence), o.SupplierId, o.Supplier!.Name, o.Status, o.ClosedShort, o.ExpectedOn, o.Notes,
         o.Lines.Sum(l => l.Quantity * l.UnitCost), o.CreatedBy, o.CreatedAt, o.OrderedAt,
         o.Lines.OrderBy(l => l.Position)
             .Select(l => new PurchaseOrderLineDto(
                 l.Id, l.ProductId, l.Product!.Name, l.Product.Sku, l.Product.TracksExpiry, l.Quantity, l.UnitCost, l.ReceivedQuantity))
             .ToList(),
-        []);
+        receipts);
 }
 
 /// <summary>The order number as people read and type it: <c>PO-0007</c>.</summary>
@@ -54,6 +55,20 @@ internal static class PurchaseOrderQueries
     /// <summary>The orders with everything <see cref="PurchaseOrderDto.From"/> reads.</summary>
     public static IQueryable<PurchaseOrder> WithDetails(this IQueryable<PurchaseOrder> orders) =>
         orders.Include(o => o.Supplier).Include(o => o.Lines).ThenInclude(l => l.Product);
+
+    /// <summary>The order with its receiving history: the stock movements linked to its lines, newest first.</summary>
+    public static async Task<PurchaseOrderDto> ToDtoAsync(this IAppDbContext db, PurchaseOrder order)
+    {
+        var receipts = await (
+            from m in db.StockMovements.AsNoTracking()
+            join l in db.PurchaseOrderLines.AsNoTracking() on m.PurchaseOrderLineId equals (Guid?)l.Id
+            where l.PurchaseOrderId == order.Id
+            orderby m.CreatedAt descending, l.Position, m.Id
+            select new PurchaseReceiptDto(
+                m.Id, m.Product!.Name, m.QuantityChange, m.Batch == null ? null : m.Batch.LotNumber, m.CreatedBy, m.CreatedAt))
+            .ToListAsync();
+        return PurchaseOrderDto.From(order, receipts);
+    }
 
     /// <summary>
     /// Inside the caller's transaction: locks the order, then reads it, so what is read cannot change before the commit.

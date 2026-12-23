@@ -58,6 +58,7 @@ public static class DependencyInjection
         services.AddScoped<ListProductOptions>();
         services.AddScoped<SavePurchaseOrder>();
         services.AddScoped<ChangePurchaseOrderStatus>();
+        services.AddScoped<ReceivePurchaseOrder>();
 
         // Inquiries
         services.AddScoped<SubmitInquiry>();

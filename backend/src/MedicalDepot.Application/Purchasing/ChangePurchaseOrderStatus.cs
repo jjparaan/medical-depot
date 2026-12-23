@@ -62,7 +62,7 @@ public sealed class ChangePurchaseOrderStatus(IAppDbContext db, TimeProvider clo
             new ChangeSet().Add("Status", before, order.Status).ToList()));
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
-        return PurchaseOrderDto.From(order);
+        return await db.ToDtoAsync(order);
     }
 
     private static Result<PurchaseOrderDto> Refuse(string rule, PurchaseOrderStatus current) =>
