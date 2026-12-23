@@ -1,16 +1,26 @@
 import type { PermissionKey } from './types'
 
+/** A sidebar heading that folds related modules away. Its modules must sit next to each other in `modulePaths`. */
+export type ModuleGroup = 'Inventory' | 'Administration'
+
+export interface ModuleLink {
+  permission: PermissionKey
+  path: string
+  label: string
+  group?: ModuleGroup
+}
+
 /** Where each permission's module lives and what its sidebar link says, in menu order (also the order a signed-in user is sent to their first screen). */
-export const modulePaths: { permission: PermissionKey; path: string; label: string }[] = [
+export const modulePaths: ModuleLink[] = [
   { permission: 'dashboard', path: '/admin/dashboard', label: 'Dashboard' },
-  { permission: 'products', path: '/admin/products', label: 'Products' },
-  { permission: 'purchasing', path: '/admin/purchasing', label: 'Purchasing' },
+  { permission: 'products', path: '/admin/products', label: 'Products', group: 'Inventory' },
+  { permission: 'purchasing', path: '/admin/purchasing', label: 'Purchasing', group: 'Inventory' },
   { permission: 'inquiries', path: '/admin/inquiries', label: 'Inquiries' },
   { permission: 'reports', path: '/admin/reports', label: 'Reports' },
-  { permission: 'users', path: '/admin/users', label: 'Users' },
-  { permission: 'system_config', path: '/admin/system-config', label: 'System Config' },
-  { permission: 'roles', path: '/admin/roles', label: 'Roles' },
-  { permission: 'audit', path: '/admin/audit', label: 'Audit log' },
+  { permission: 'users', path: '/admin/users', label: 'Users', group: 'Administration' },
+  { permission: 'system_config', path: '/admin/system-config', label: 'System Config', group: 'Administration' },
+  { permission: 'roles', path: '/admin/roles', label: 'Roles', group: 'Administration' },
+  { permission: 'audit', path: '/admin/audit', label: 'Audit log', group: 'Administration' },
 ]
 
 /** Where a user with no module at all is sent (inside the admin layout, so Sign out still works). */
