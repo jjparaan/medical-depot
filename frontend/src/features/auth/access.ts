@@ -4,6 +4,7 @@ import type { PermissionKey } from './types'
 export const modulePaths: { permission: PermissionKey; path: string; label: string }[] = [
   { permission: 'dashboard', path: '/admin/dashboard', label: 'Dashboard' },
   { permission: 'products', path: '/admin/products', label: 'Products' },
+  { permission: 'purchasing', path: '/admin/purchasing', label: 'Purchasing' },
   { permission: 'inquiries', path: '/admin/inquiries', label: 'Inquiries' },
   { permission: 'reports', path: '/admin/reports', label: 'Reports' },
   { permission: 'users', path: '/admin/users', label: 'Users' },

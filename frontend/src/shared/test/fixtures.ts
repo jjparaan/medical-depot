@@ -1,3 +1,4 @@
+import type { Order, OrderSummary, ProductOption, Supplier } from '@/features/purchasing'
 import type { AuditEntry, AuditFilters } from '@/features/audit'
 import type { Inquiry, InquiryNote } from '@/features/inquiries'
 import type { AdminProduct, Category } from '@/features/products'
@@ -189,6 +190,61 @@ export function auditFilters(overrides: Partial<AuditFilters> = {}): AuditFilter
     ],
     roles: ['Owner', 'Staff'],
     areas: ['Sales', 'Stock', 'Products', 'Users', 'Roles', 'Settings', 'Inquiries', 'SignIn'],
+    ...overrides,
+  }
+}
+
+export function supplier(overrides: Partial<Supplier> = {}): Supplier {
+  return {
+    id: 's1',
+    name: 'Acme Medical Supply',
+    contactPerson: 'Ana Cruz',
+    phone: '0917 000 0000',
+    email: 'orders@acme.example',
+    notes: null,
+    isActive: true,
+    ...overrides,
+  }
+}
+
+export function productOption(overrides: Partial<ProductOption> = {}): ProductOption {
+  return { id: 'p1', name: 'Paracetamol 500mg', sku: 'PCM-500', costPrice: 2.5, tracksExpiry: true, ...overrides }
+}
+
+export function orderSummary(overrides: Partial<OrderSummary> = {}): OrderSummary {
+  return {
+    id: 'o1',
+    number: 'PO-0001',
+    supplierName: 'Acme Medical Supply',
+    status: 'Draft',
+    closedShort: false,
+    expectedOn: null,
+    total: 25,
+    orderedUnits: 10,
+    receivedUnits: 0,
+    createdAt: '2026-12-20T02:00:00Z',
+    ...overrides,
+  }
+}
+
+export function purchaseOrder(overrides: Partial<Order> = {}): Order {
+  return {
+    id: 'o1',
+    number: 'PO-0001',
+    supplierId: 's1',
+    supplierName: 'Acme Medical Supply',
+    status: 'Draft',
+    closedShort: false,
+    expectedOn: null,
+    notes: null,
+    total: 25,
+    createdBy: 'Test Staff',
+    createdAt: '2026-12-20T02:00:00Z',
+    orderedAt: null,
+    lines: [
+      { id: 'l1', productId: 'p1', productName: 'Paracetamol 500mg', sku: 'PCM-500', tracksExpiry: true, quantity: 10, unitCost: 2.5, receivedQuantity: 0 },
+    ],
+    receipts: [],
     ...overrides,
   }
 }

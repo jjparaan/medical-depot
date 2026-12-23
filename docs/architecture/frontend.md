@@ -25,6 +25,7 @@ frontend/src/
     products/               staff products: ProductsPage (URL-driven Expiry and Low stock filters), ProductFormPage (the Tracks expiry switch), StockPanel and BatchesTable (lots, receiving by lot, batch choice), api, types (+ categories, stock, batches)
     notifications/          NotificationBell (the top bar's bell and its panel of read and unread notifications), format, api, types
     dashboard/              DashboardPage (renders the sales cards, the Follow-ups due card and the expiry cards), ExpiryRow (a flagged lot, with an inline Write off), api, types
+    purchasing/             OrdersPage, OrderFormPage (with ProductPicker), OrderPage, SuppliersPage, SupplierModal, api, types
     reports/                ReportsPage, RangeSelector, one component per report (TopInquiredReport, DemandVsStockReport,
                             InquiryVolumeReport, OpenInquiriesReport), csv.ts (Export CSV), api, types
     users/                  UsersPage, api, types
@@ -63,7 +64,7 @@ Why:
 - **No hidden coupling.** A slice's `index.ts` is the contract. Anything not exported there can be refactored freely; anything
   exported is a deliberate dependency. Deep imports would turn every file into public API.
 - **No cycles.** `SLICES` is an explicit allow-list of slice-to-slice dependencies (today: `catalog` -> `inquiry-cart`;
-  `reports`, `roles`, `sales`, `users` -> `auth`; `dashboard` -> `auth`, `products`, `sales`; `inquiries` -> `sales`; `notifications` -> `auth`; `audit` -> nothing; see the table below). A new edge is a visible one-line change in review, and a cycle cannot appear
+  `purchasing`, `reports`, `roles`, `sales`, `users` -> `auth`; `dashboard` -> `auth`, `products`, `sales`; `inquiries` -> `sales`; `notifications` -> `auth`; `audit` -> nothing; see the table below). A new edge is a visible one-line change in review, and a cycle cannot appear
   by accident. When two slices would need each other, move the tiny shared piece to `shared/` or give one slice its own
   structural type (the cart declares `CartProduct` instead of importing the catalog's `CatalogProduct`, which would have made
   `catalog` <-> `inquiry-cart` a cycle).
@@ -77,7 +78,7 @@ The allowed slice-to-slice dependencies (`SLICES` in `eslint.config.js`; a slice
 | `dashboard` | `auth`, `products`, `sales` |
 | `inquiries` | `sales` |
 | `notifications` | `auth` |
-| `reports`, `roles`, `users` | `auth` |
+| `purchasing`, `reports`, `roles`, `users` | `auth` |
 | `sales` | `auth` |
 | `audit` | nothing (only `shared`) |
 

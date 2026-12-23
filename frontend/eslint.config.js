@@ -24,6 +24,7 @@ const SLICES = {
   'inquiry-cart': [],
   notifications: ['auth'],
   products: [],
+  purchasing: ['auth'],
   reports: ['auth'],
   roles: ['auth'],
   sales: ['auth'],
