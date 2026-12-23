@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
@@ -236,6 +236,8 @@ describe('admin navigation (sidebar)', () => {
     mockApi({ ...landingRoutes, ...signedIn(role, undefined, permissions) })
     renderApp('/admin')
     const nav = await screen.findByRole('navigation', { name: 'Admin' })
+    // Open every group, so that "no link" means the role cannot use it, not that it is folded away.
+    for (const group of within(nav).queryAllByRole('button', { expanded: false })) fireEvent.click(group)
     return Object.assign((name: string) => within(nav).queryByRole('link', { name }), { nav })
   }
 

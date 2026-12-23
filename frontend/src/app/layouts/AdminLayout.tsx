@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { modulePaths, useAuth } from '@/features/auth'
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { useAuth } from '@/features/auth'
 import { NotificationBell } from '@/features/notifications'
+import { AdminNavList } from './AdminNavList'
 import { lockBodyScroll } from '@/shared/lib/scrollLock'
 import { useMediaQuery } from '@/shared/lib/useMediaQuery'
 
@@ -30,7 +31,7 @@ const CloseIcon = () => (
  * content; on narrower screens it is a drawer that a Menu button in the top bar slides in over a dimmed backdrop.
  */
 export function AdminLayout() {
-  const { user, logout, can } = useAuth()
+  const { user, logout } = useAuth()
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const isDesktop = useMediaQuery(DESKTOP_QUERY)
@@ -50,7 +51,9 @@ export function AdminLayout() {
   useEffect(() => {
     if (open) {
       wasOpen.current = true
-      sidebarRef.current?.querySelector<HTMLElement>('nav a[href]')?.focus()
+      // The first thing in the menu that is showing: a link, or the button of a closed group.
+      const items = Array.from(sidebarRef.current?.querySelectorAll<HTMLElement>('nav a[href], nav button') ?? [])
+      items.find((item) => !item.closest('[hidden]'))?.focus()
     } else if (wasOpen.current) {
       wasOpen.current = false
       menuButtonRef.current?.focus()
@@ -141,16 +144,7 @@ export function AdminLayout() {
               if (event.target instanceof Element && event.target.closest('a')) closeMenu()
             }}
           >
-            <ul className="admin-nav__list">
-              {modulePaths.map(
-                (module) =>
-                  can(module.permission) && (
-                    <li key={module.permission}>
-                      <NavLink to={module.path}>{module.label}</NavLink>
-                    </li>
-                  ),
-              )}
-            </ul>
+            <AdminNavList />
             <hr className="admin-nav__divider" />
             <ul className="admin-nav__list">
               <li>

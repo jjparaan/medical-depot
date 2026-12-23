@@ -96,8 +96,9 @@ describe('Reports access', () => {
     const owner = renderApp('/admin/reports')
 
     const nav = await screen.findByRole('navigation', { name: 'Admin' })
-    expect(within(nav).getAllByRole('link').map((a) => a.textContent).slice(0, 6)).toEqual([
-      'Dashboard', 'Products', 'Purchasing', 'Inquiries', 'Reports', 'Users',
+    // Products and Purchasing are folded under Inventory, and Users under Administration.
+    expect(within(nav).getAllByRole('link').map((a) => a.textContent).slice(0, 3)).toEqual([
+      'Dashboard', 'Inquiries', 'Reports',
     ])
     expect(within(nav).getByRole('link', { name: 'Reports' })).toHaveAttribute('href', '/admin/reports')
     owner.unmount()

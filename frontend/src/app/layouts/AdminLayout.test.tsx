@@ -63,6 +63,12 @@ function renderAdmin(role: Role, url = '/admin', fullName?: string, routes: Para
 
 const adminNav = () => screen.findByRole('navigation', { name: 'Admin' })
 const linkNames = (nav: HTMLElement) => within(nav).getAllByRole('link').map((link) => link.textContent)
+const groupButton = (nav: HTMLElement, name: string) => within(nav).getByRole('button', { name })
+/** Every link a role can reach, after opening each group. */
+async function allLinkNames(user: ReturnType<typeof userEvent.setup>, nav: HTMLElement) {
+  for (const button of within(nav).queryAllByRole('button', { expanded: false })) await user.click(button)
+  return linkNames(nav)
+}
 const menuButton = () => screen.getByRole('button', { name: 'Menu' })
 const sidebar = () => document.getElementById('admin-sidebar')!
 
@@ -73,12 +79,13 @@ describe('admin sidebar on a wide screen', () => {
     ['Staff', ['Products', 'Purchasing', 'Inquiries', 'View shop']],
     ['Investor', ['Dashboard', 'Reports', 'View shop']],
   ] as const)('shows exactly the links a %s may use, in order, and a Sign out button', async (role, expected) => {
+    const user = userEvent.setup()
     stubViewport('desktop')
     renderAdmin(role)
 
     const nav = await adminNav()
 
-    expect(linkNames(nav)).toEqual(expected)
+    expect(await allLinkNames(user, nav)).toEqual(expected)
     expect(within(nav).getByRole('button', { name: 'Sign out' })).toBeInTheDocument()
     expect(within(nav).getByRole('link', { name: 'View shop' })).toHaveAttribute('href', '/')
   })
@@ -134,6 +141,89 @@ describe('admin sidebar on a wide screen', () => {
     expect(await screen.findByText('Login page')).toBeInTheDocument()
     expect(localStorage.getItem('md.token')).toBeNull()
     expect(screen.queryByRole('navigation', { name: 'Admin' })).not.toBeInTheDocument()
+  })
+})
+
+describe('collapsible menu groups', () => {
+  it('starts closed away from their pages and opens and closes on a click', async () => {
+    const user = userEvent.setup()
+    stubViewport('desktop')
+    renderAdmin('Owner', '/admin/dashboard')
+    const nav = await adminNav()
+    const inventory = groupButton(nav, 'Inventory')
+
+    expect(inventory).toHaveAttribute('aria-expanded', 'false')
+    expect(within(nav).queryByRole('link', { name: 'Purchasing' })).not.toBeInTheDocument()
+    expect(groupButton(nav, 'Administration')).toHaveAttribute('aria-expanded', 'false')
+
+    await user.click(inventory)
+
+    expect(inventory).toHaveAttribute('aria-expanded', 'true')
+    expect(within(nav).getByRole('link', { name: 'Purchasing' })).toHaveAttribute('href', '/admin/purchasing')
+
+    await user.click(inventory)
+
+    expect(inventory).toHaveAttribute('aria-expanded', 'false')
+    expect(within(nav).queryByRole('link', { name: 'Purchasing' })).not.toBeInTheDocument()
+  })
+
+  it('keeps the group of the current page open', async () => {
+    const user = userEvent.setup()
+    stubViewport('desktop')
+    renderAdmin('Owner', '/admin/products')
+    const nav = await adminNav()
+    const inventory = groupButton(nav, 'Inventory')
+
+    expect(inventory).toHaveAttribute('aria-expanded', 'true')
+    expect(inventory).toHaveAttribute('aria-disabled', 'true')
+
+    await user.click(inventory)
+
+    expect(within(nav).getByRole('link', { name: 'Products' })).toBeInTheDocument()
+  })
+
+  it('leaves an opened group open while moving between pages', async () => {
+    const user = userEvent.setup()
+    stubViewport('desktop')
+    renderAdmin('Owner', '/admin/dashboard')
+    const nav = await adminNav()
+
+    await user.click(groupButton(nav, 'Inventory'))
+    await user.click(within(nav).getByRole('link', { name: 'Products' }))
+    await user.click(within(nav).getByRole('link', { name: 'Inquiries' }))
+
+    expect(groupButton(nav, 'Inventory')).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it('shows a plain link, not a group, when the role can use only one item of it', async () => {
+    stubViewport('desktop')
+    renderAdmin('Staff', '/admin', undefined, {
+      'GET /api/auth/me': () => ({ id: 'u1', username: 'u', fullName: 'U', roles: ['Staff'], permissions: ['products', 'inquiries'] }),
+    })
+    const nav = await adminNav()
+
+    expect(linkNames(nav)).toEqual(['Products', 'Inquiries', 'View shop'])
+    expect(within(nav).queryByRole('button', { name: 'Inventory' })).not.toBeInTheDocument()
+  })
+
+  it('has no group at all for an Investor', async () => {
+    stubViewport('desktop')
+    renderAdmin('Investor')
+    const nav = await adminNav()
+
+    expect(within(nav).queryByRole('button', { name: /Inventory|Administration/ })).not.toBeInTheDocument()
+  })
+
+  it('keeps the drawer open when a group is opened on a narrow screen', async () => {
+    const user = userEvent.setup()
+    stubViewport('mobile')
+    renderAdmin('Owner')
+    await user.click(await screen.findByRole('button', { name: 'Menu' }))
+
+    await user.click(screen.getByRole('button', { name: 'Administration' }))
+
+    expect(menuButton()).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('link', { name: 'Audit log' })).toBeInTheDocument()
   })
 })
 
@@ -224,9 +314,9 @@ describe('admin menu drawer on a narrow screen', () => {
     expect(sidebar()).not.toHaveAttribute('hidden')
     expect(sidebar()).toHaveAttribute('data-open', 'true')
     const nav = screen.getByRole('navigation', { name: 'Admin' })
-    expect(linkNames(nav)).toEqual(['Products', 'Purchasing', 'Inquiries', 'View shop'])
+    expect(linkNames(nav)).toEqual(['Inquiries', 'View shop'])
     expect(within(nav).getByRole('button', { name: 'Sign out' })).toBeInTheDocument()
-    expect(within(nav).getByRole('link', { name: 'Products' })).toHaveFocus()
+    expect(groupButton(nav, 'Inventory')).toHaveFocus()
     expect(document.body.style.overflow).toBe('hidden')
   })
 
@@ -262,6 +352,7 @@ describe('admin menu drawer on a narrow screen', () => {
     stubViewport('mobile')
     renderAdmin('Owner')
     await user.click(await screen.findByRole('button', { name: 'Menu' }))
+    await user.click(screen.getByRole('button', { name: 'Inventory' }))
 
     await user.click(within(screen.getByRole('navigation', { name: 'Admin' })).getByRole('link', { name: 'Products' }))
 

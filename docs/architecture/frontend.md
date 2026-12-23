@@ -134,7 +134,8 @@ it. If it is domain-specific, prefer exposing it from the owning slice's `index.
 3. Register it in `SLICES` in `eslint.config.js` with the slices it may depend on (usually `[]` or `['auth']`).
 4. Add the route in `src/app/App.tsx`, importing from `@/features/<name>`; wrap it in `<ProtectedRoute permission="...">` for
    admin modules.
-5. Add the navigation entry: admin modules are listed in `modulePaths` in `features/auth/access.ts` (also add the key to
+5. Add the navigation entry: admin modules are listed in `modulePaths` in `features/auth/access.ts` (give it a `group` to fold it under a
+   sidebar heading, next to the rest of that group) (also add the key to
    `PermissionKey` in `features/auth/types.ts`, plus the backend permission); public links live in
    `app/layouts/PublicLayout.tsx`.
 6. Run `npx tsc -b`, `npm run lint`, `npx vitest run`.
