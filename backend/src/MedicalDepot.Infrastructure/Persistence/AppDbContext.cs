@@ -241,10 +241,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
         builder.Entity<Sale>(e =>
         {
             e.Property(s => s.Status).HasConversion<string>().HasMaxLength(20);
+            e.Property(s => s.Source).HasConversion<string>().HasMaxLength(20);
+            e.Property(s => s.CustomerName).HasMaxLength(120);
             e.Property(s => s.SoldBy).HasMaxLength(200).IsRequired();
             e.Property(s => s.VoidedBy).HasMaxLength(200);
             e.Property(s => s.VoidReason).HasMaxLength(500);
             // An inquiry has at most one completed sale at a time; it may be sold again after a void.
+            // Sales without an inquiry are not limited: nulls never collide in the index.
             e.HasIndex(s => s.InquiryId).IsUnique().HasFilter("\"Status\" = 'Completed'");
             e.HasOne<Inquiry>().WithMany(i => i.Sales).HasForeignKey(s => s.InquiryId).OnDelete(DeleteBehavior.Restrict);
             e.HasMany(s => s.Lines).WithOne().HasForeignKey(l => l.SaleId).OnDelete(DeleteBehavior.Cascade);

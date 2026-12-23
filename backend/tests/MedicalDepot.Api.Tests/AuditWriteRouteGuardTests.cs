@@ -32,6 +32,7 @@ public class AuditWriteRouteGuardTests(ApiFactory factory) : IClassFixture<ApiFa
         "POST /api/admin/inquiries/{id:guid}/notes",
         "PUT /api/admin/inquiries/{id:guid}/follow-up",
         "POST /api/admin/inquiries/{id:guid}/sale",
+        "POST /api/admin/sales",
         "POST /api/admin/sales/{id:guid}/void",
         "POST /api/admin/users",
         "PUT /api/admin/users/{id}",

@@ -30,6 +30,10 @@ public class RbacMatrixTests(ApiFactory factory) : IClassFixture<ApiFactory>
         (Permissions.Purchasing, "/api/admin/suppliers", HttpStatusCode.OK),
         (Permissions.Purchasing, "/api/admin/purchase-orders", HttpStatusCode.OK),
         (Permissions.Inquiries, "/api/admin/inquiries", HttpStatusCode.OK),
+        (Permissions.RecordSales, "/api/admin/sales", HttpStatusCode.OK),
+        (Permissions.RecordSales, "/api/admin/sales/product-options", HttpStatusCode.OK),
+        (Permissions.RecordSales, "/api/admin/sales/00000000-0000-0000-0000-000000000001", HttpStatusCode.NotFound),
+        (Permissions.Sales, "/api/admin/sales/summary", HttpStatusCode.OK),
         (Permissions.Users, "/api/admin/users", HttpStatusCode.OK),
         (Permissions.SystemConfig, "/api/admin/settings", HttpStatusCode.OK),
         (Permissions.Roles, "/api/admin/roles", HttpStatusCode.OK),
@@ -48,9 +52,9 @@ public class RbacMatrixTests(ApiFactory factory) : IClassFixture<ApiFactory>
     }
 
     [Theory]
-    [InlineData(Roles.SuperAdmin, new[] { "dashboard", "products", "purchasing", "inquiries", "sales", "reports", "users", "system_config", "roles", "audit" })]
-    [InlineData(Roles.Owner, new[] { "dashboard", "products", "purchasing", "inquiries", "sales", "reports", "users", "audit" })]
-    [InlineData(Roles.Staff, new[] { "products", "purchasing", "inquiries" })]
+    [InlineData(Roles.SuperAdmin, new[] { "dashboard", "products", "purchasing", "inquiries", "record_sales", "sales", "reports", "users", "system_config", "roles", "audit" })]
+    [InlineData(Roles.Owner, new[] { "dashboard", "products", "purchasing", "inquiries", "record_sales", "sales", "reports", "users", "audit" })]
+    [InlineData(Roles.Staff, new[] { "products", "purchasing", "inquiries", "record_sales" })]
     [InlineData(Roles.Investor, new[] { "dashboard", "reports" })]
     public async Task Each_role_reaches_exactly_its_default_modules(string role, string[] granted)
     {
@@ -87,9 +91,9 @@ public class RbacMatrixTests(ApiFactory factory) : IClassFixture<ApiFactory>
     // ---- /api/auth/me and login ----
 
     [Theory]
-    [InlineData(Roles.SuperAdmin, new[] { "dashboard", "products", "purchasing", "inquiries", "sales", "reports", "users", "system_config", "roles", "audit" })]
-    [InlineData(Roles.Owner, new[] { "dashboard", "products", "purchasing", "inquiries", "sales", "reports", "users", "audit" })]
-    [InlineData(Roles.Staff, new[] { "products", "purchasing", "inquiries" })]
+    [InlineData(Roles.SuperAdmin, new[] { "dashboard", "products", "purchasing", "inquiries", "record_sales", "sales", "reports", "users", "system_config", "roles", "audit" })]
+    [InlineData(Roles.Owner, new[] { "dashboard", "products", "purchasing", "inquiries", "record_sales", "sales", "reports", "users", "audit" })]
+    [InlineData(Roles.Staff, new[] { "products", "purchasing", "inquiries", "record_sales" })]
     [InlineData(Roles.Investor, new[] { "dashboard", "reports" })]
     public async Task Me_returns_the_callers_permissions_in_registry_order(string role, string[] granted)
     {
@@ -109,7 +113,7 @@ public class RbacMatrixTests(ApiFactory factory) : IClassFixture<ApiFactory>
 
         var login = await response.ReadAsAsync<LoginResponse>();
 
-        Assert.Equal(["dashboard", "products", "purchasing", "inquiries", "sales", "reports", "users", "audit"], login.Permissions);
+        Assert.Equal(["dashboard", "products", "purchasing", "inquiries", "record_sales", "sales", "reports", "users", "audit"], login.Permissions);
     }
 
     [Fact]
@@ -127,7 +131,7 @@ public class RbacMatrixTests(ApiFactory factory) : IClassFixture<ApiFactory>
 
         var me = await (await client.GetAsync("/api/auth/me")).ReadAsAsync<MeResponse>();
 
-        Assert.Equal(["dashboard", "products", "purchasing", "inquiries", "reports"], me.Permissions);
+        Assert.Equal(["dashboard", "products", "purchasing", "inquiries", "record_sales", "reports"], me.Permissions);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/admin/dashboard/summary")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/admin/products")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/admin/users")).StatusCode);
@@ -174,6 +178,10 @@ public class RbacMatrixTests(ApiFactory factory) : IClassFixture<ApiFactory>
         "PUT /api/admin/inquiries/{id:guid}/follow-up => inquiries",
         "GET /api/admin/inquiries/{id:guid}/sale-draft => inquiries",
         "POST /api/admin/inquiries/{id:guid}/sale => inquiries",
+        "GET /api/admin/sales => record_sales",
+        "POST /api/admin/sales => record_sales",
+        "GET /api/admin/sales/product-options => record_sales",
+        "GET /api/admin/sales/{id:guid} => record_sales",
         "GET /api/admin/sales/summary => sales",
         "POST /api/admin/sales/{id:guid}/void => sales",
         "GET /api/admin/users => users",
@@ -237,7 +245,7 @@ public class SuperAdminSeedTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal("superadmin", login.Username);
         Assert.Equal("Super Admin", login.FullName);
         Assert.Equal([Roles.SuperAdmin], login.Roles);
-        Assert.Equal(["dashboard", "products", "purchasing", "inquiries", "sales", "reports", "users", "system_config", "roles", "audit"], login.Permissions);
+        Assert.Equal(["dashboard", "products", "purchasing", "inquiries", "record_sales", "sales", "reports", "users", "system_config", "roles", "audit"], login.Permissions);
     }
 
     [Fact]
@@ -302,8 +310,8 @@ public class RbacSeedingTests(ApiFactory factory) : IClassFixture<ApiFactory>
 {
     private static readonly (string Role, string Permission)[] Defaults =
     [
-        ("Owner", "dashboard"), ("Owner", "products"), ("Owner", "inquiries"), ("Owner", "sales"), ("Owner", "reports"), ("Owner", "users"), ("Owner", "audit"), ("Owner", "purchasing"),
-        ("Staff", "products"), ("Staff", "purchasing"), ("Staff", "inquiries"),
+        ("Owner", "dashboard"), ("Owner", "products"), ("Owner", "inquiries"), ("Owner", "record_sales"), ("Owner", "sales"), ("Owner", "reports"), ("Owner", "users"), ("Owner", "audit"), ("Owner", "purchasing"),
+        ("Staff", "products"), ("Staff", "purchasing"), ("Staff", "inquiries"), ("Staff", "record_sales"),
         ("Investor", "dashboard"), ("Investor", "reports"),
     ];
 

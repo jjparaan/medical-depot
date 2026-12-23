@@ -35,7 +35,7 @@ public sealed class UpdateInquiriesStatus(IAppDbContext db, IAuditLog audit)
         if (request.Status != InquiryStatus.Closed)
         {
             var sold = await db.Sales
-                .Where(s => ids.Contains(s.InquiryId) && s.Status == SaleStatus.Completed)
+                .Where(s => s.InquiryId != null && ids.Contains(s.InquiryId.Value) && s.Status == SaleStatus.Completed)
                 .Select(s => s.InquiryId).Distinct().CountAsync();
             if (sold > 0)
                 return Result<UpdateInquiriesStatusResult>.Conflict($"{sold} of the selected inquiries are sold. Void their sales before reopening.");

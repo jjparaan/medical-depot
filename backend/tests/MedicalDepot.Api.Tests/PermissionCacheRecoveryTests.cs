@@ -55,7 +55,7 @@ public class PermissionCacheRecoveryTests(ApiFactory factory) : IClassFixture<Ap
         finally
         {
             cache.FailNext(0);
-            await RolesApi.SetAsync(superAdmin, Roles.Staff, "products", "purchasing", "inquiries");
+            await RolesApi.SetAsync(superAdmin, Roles.Staff, "products", "purchasing", "inquiries", "record_sales");
         }
     }
 
@@ -87,7 +87,7 @@ public class PermissionCacheRecoveryTests(ApiFactory factory) : IClassFixture<Ap
         finally
         {
             cache.FailRefresh = false;
-            await RolesApi.SetAsync(superAdmin, Roles.Staff, "products", "purchasing", "inquiries");
+            await RolesApi.SetAsync(superAdmin, Roles.Staff, "products", "purchasing", "inquiries", "record_sales");
         }
     }
 

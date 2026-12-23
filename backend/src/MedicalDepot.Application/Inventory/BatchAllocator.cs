@@ -37,18 +37,27 @@ internal static class BatchAllocator
     /// </summary>
     public static async Task<BatchPool> PoolAsync(IAppDbContext db, Guid productId, DateOnly today)
     {
-        var rows = await db.StockBatches.AsNoTracking()
-            .Where(b => b.ProductId == productId && (b.ExpiryDate == null || b.ExpiryDate >= today))
-            .Select(b => new
-            {
-                b.Id, b.LotNumber, b.ExpiryDate,
-                Quantity = db.StockMovements.Where(m => m.BatchId == b.Id).Sum(m => (int?)m.QuantityChange) ?? 0,
-            })
-            .ToListAsync();
+        var rows = await SellableAsync(db, [productId], today);
         return new BatchPool(rows
-            .Where(r => r.Quantity > 0)
             .OrderBy(r => r.ExpiryDate is null).ThenBy(r => r.ExpiryDate).ThenBy(r => r.LotNumber, StringComparer.Ordinal)
             .Select(r => (r.Id, r.Quantity))
             .ToList());
+    }
+
+    /// <summary>The units of each product that may be sold today; a product with none is left out. Informative only: it takes no lock.</summary>
+    public static async Task<Dictionary<Guid, int>> AvailableAsync(IAppDbContext db, IReadOnlyCollection<Guid> productIds, DateOnly today) =>
+        (await SellableAsync(db, productIds, today)).GroupBy(r => r.ProductId).ToDictionary(g => g.Key, g => g.Sum(r => r.Quantity));
+
+    private sealed record SellableBatch(Guid Id, Guid ProductId, string LotNumber, DateOnly? ExpiryDate, int Quantity);
+
+    private static async Task<List<SellableBatch>> SellableAsync(IAppDbContext db, IReadOnlyCollection<Guid> productIds, DateOnly today)
+    {
+        var rows = await db.StockBatches.AsNoTracking()
+            .Where(b => productIds.Contains(b.ProductId) && (b.ExpiryDate == null || b.ExpiryDate >= today))
+            .Select(b => new SellableBatch(
+                b.Id, b.ProductId, b.LotNumber, b.ExpiryDate,
+                db.StockMovements.Where(m => m.BatchId == b.Id).Sum(m => (int?)m.QuantityChange) ?? 0))
+            .ToListAsync();
+        return rows.Where(r => r.Quantity > 0).ToList();
     }
 }

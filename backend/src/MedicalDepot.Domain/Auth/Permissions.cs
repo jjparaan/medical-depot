@@ -20,6 +20,7 @@ public static class Permissions
     public const string Products = "products";
     public const string Purchasing = "purchasing";
     public const string Inquiries = "inquiries";
+    public const string RecordSales = "record_sales";
     public const string Sales = "sales";
     public const string Reports = "reports";
     public const string Users = "users";
@@ -33,6 +34,7 @@ public static class Permissions
         new(Products, "Products", "Products, categories and stock movements."),
         new(Purchasing, "Purchasing", "Suppliers, purchase orders and receiving stock."),
         new(Inquiries, "Inquiries", "Customer inquiries and their status."),
+        new(RecordSales, "Record sales", "Record sales that did not come from an inquiry and see the sales list."),
         new(Sales, "Sales", "Void sales and see revenue and profit."),
         new(Reports, "Reports", "Inquiry demand and stock reports."),
         new(Users, "Users", "Staff and investor accounts.", OwnerOrAbove: true),

@@ -40,7 +40,7 @@ public sealed class VoidSale(IAppDbContext db, TimeProvider clock, IAuditLog aud
         var tracked = await db.Products.Where(p => productIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.TracksExpiry);
         foreach (var line in sale.Lines)
         {
-            var note = SaleNotes.Void(sale.InquiryId);
+            var note = SaleNotes.Void(sale);
             if (!tracked[line.ProductId])
                 db.StockMovements.Add(StockLedger.Entry(line.ProductId, line.Quantity, StockReason.Returned, note, by, now));
             else if (line.Allocations.Count > 0)
@@ -57,12 +57,17 @@ public sealed class VoidSale(IAppDbContext db, TimeProvider clock, IAuditLog aud
         sale.VoidedAt = now;
         sale.VoidedBy = by;
         sale.VoidReason = reason;
-        var customer = await db.Inquiries.Where(i => i.Id == sale.InquiryId).Select(i => i.CustomerName).FirstOrDefaultAsync() ?? "";
+        var inquiryCustomer = await SaleQueries.InquiryCustomerAsync(db, sale);
+        var customer = inquiryCustomer ?? sale.CustomerName;
+        // Without a customer name the source and amount say which sale it was.
+        var what = customer is not null
+            ? $"the sale to {customer}"
+            : $"{SaleSources.Phrase(sale.Source)} of {AuditText.Money(sale.Lines.Sum(l => l.Quantity * l.UnitPrice))}";
         audit.Record(new AuditRecord(
-            AuditAreas.Sales, "sale.voided", $"Voided the sale to {customer}: {reason}", "Sale", sale.Id.ToString(), customer), user);
+            AuditAreas.Sales, "sale.voided", $"Voided {what}: {reason}", "Sale", sale.Id.ToString(), customer), user);
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
 
-        return SaleDto.From(sale);
+        return SaleDto.From(sale, inquiryCustomer);
     }
 }
