@@ -50,7 +50,7 @@ const withAllRead = (data: Notifications): Notifications => ({
 })
 
 /**
- * The top bar's bell: one notification per expired or expiring lot, low-stock product and due follow-up the user may open,
+ * The top bar's bell: one notification per new inquiry, expired or expiring lot, low-stock product and due follow-up the user may open,
  * unread ones shaded and counted on the badge. Clicking a row marks it read and follows its link; Mark all as read marks the rest.
  */
 export function NotificationBell() {
@@ -118,6 +118,8 @@ export function NotificationBell() {
 
   function follow(item: NotificationItem) {
     if (!item.read) markRead.mutate({ kind: item.kind, subjectId: item.subjectId })
+    // The inquiry may have arrived after the Inquiries page last loaded, and that page may be the one on screen.
+    if (item.kind === 'new-inquiry') void queryClient.invalidateQueries({ queryKey: ['admin', 'inquiries'] })
     setOpen(false)
   }
 

@@ -1,4 +1,4 @@
-export type NotificationKind = 'batch-expired' | 'batch-soon' | 'low-stock' | 'follow-up'
+export type NotificationKind = 'new-inquiry' | 'batch-expired' | 'batch-soon' | 'low-stock' | 'follow-up'
 
 /** What identifies one notification: its kind and the id of its batch, product or inquiry. */
 export interface NotificationKey {

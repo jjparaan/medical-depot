@@ -1,7 +1,9 @@
+import { useQuery } from '@tanstack/react-query'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Link } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { api } from '@/shared/api/client'
 import { NotificationBell } from './NotificationBell'
 import type { NotificationItem, NotificationKey, Notifications } from './types'
 import { signedIn } from '@/shared/test/auth'
@@ -84,6 +86,39 @@ const panel = () => screen.getByRole('region', { name: 'Notifications' })
 
 afterEach(() => {
   vi.useRealTimers()
+})
+
+const fresh = item({
+  kind: 'new-inquiry', subjectId: 'i9', productId: null, productName: null, quantity: null, reorderLevel: null, customerName: 'Liza Cruz',
+})
+
+/** Stands in for the Inquiries page: a cached query under its key. */
+function InquiriesProbe() {
+  useQuery({ queryKey: ['admin', 'inquiries', 'probe'], queryFn: () => api<unknown>('/probe'), staleTime: Infinity })
+  return null
+}
+
+describe('NotificationBell new inquiry', () => {
+  it('names the customer, links to the New list and refreshes the cached inquiries when clicked', async () => {
+    const user = userEvent.setup()
+    const server = bellServer(feed([fresh]))
+    const mock = mockApi({ ...signedIn('Owner'), ...server.routes, 'GET /api/probe': () => ({}) })
+    renderRoute(
+      <>
+        <NotificationBell />
+        <InquiriesProbe />
+      </>,
+      { path: '*', url: '/' },
+    )
+    await user.click(await screen.findByRole('button', { name: 'Notifications, 1 unread' }))
+    const row = screen.getByRole('link', { name: 'New inquiry from Liza Cruz (unread)' })
+    expect(row).toHaveAttribute('href', '/admin/inquiries?status=New')
+    await waitFor(() => expect(mock.callsTo('GET /api/probe')).toHaveLength(1))
+
+    await user.click(row)
+
+    await waitFor(() => expect(mock.callsTo('GET /api/probe')).toHaveLength(2))
+  })
 })
 
 describe('NotificationBell button', () => {
