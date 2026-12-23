@@ -53,6 +53,11 @@ public static class DependencyInjection
         services.AddScoped<ListSuppliers>();
         services.AddScoped<CreateSupplier>();
         services.AddScoped<UpdateSupplier>();
+        services.AddScoped<ListPurchaseOrders>();
+        services.AddScoped<GetPurchaseOrder>();
+        services.AddScoped<ListProductOptions>();
+        services.AddScoped<SavePurchaseOrder>();
+        services.AddScoped<ChangePurchaseOrderStatus>();
 
         // Inquiries
         services.AddScoped<SubmitInquiry>();

@@ -175,6 +175,8 @@ internal sealed class FakeAppDbContext : IAppDbContext
     }
     public Task LockProductAsync(Guid productId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     public Task LockInquiryAsync(Guid inquiryId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    public Task LockPurchaseOrderAsync(Guid purchaseOrderId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    public Task<int> NextPurchaseOrderSequenceAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
     public Task<IDbContextTransaction> BeginTransactionAsync(CancellationToken cancellationToken = default)
     {

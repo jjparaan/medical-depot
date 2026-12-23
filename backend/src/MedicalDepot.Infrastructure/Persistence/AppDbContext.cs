@@ -55,6 +55,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public Task LockInquiryAsync(Guid inquiryId, CancellationToken cancellationToken = default) =>
         Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM \"Inquiries\" WHERE \"Id\" = {inquiryId} FOR NO KEY UPDATE", cancellationToken);
 
+    public Task LockPurchaseOrderAsync(Guid purchaseOrderId, CancellationToken cancellationToken = default) =>
+        Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM \"PurchaseOrders\" WHERE \"Id\" = {purchaseOrderId} FOR NO KEY UPDATE", cancellationToken);
+
+    public async Task<int> NextPurchaseOrderSequenceAsync(CancellationToken cancellationToken = default) =>
+        // Read as a list: nextval must not be wrapped in a subquery that EF composes on top.
+        (await Database.SqlQueryRaw<int>("SELECT nextval('\"PurchaseOrderNumbers\"')::int AS \"Value\"").ToListAsync(cancellationToken))[0];
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
