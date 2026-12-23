@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using MedicalDepot.Application.Abstractions;
 using MedicalDepot.Application.Common;
 using MedicalDepot.Domain.Sales;
@@ -5,18 +6,20 @@ using Microsoft.EntityFrameworkCore;
 
 namespace MedicalDepot.Application.Sales;
 
-public record SalesQuery(string? Period, string? Source, string? Search, int Page, int PageSize);
+public record SalesQuery(string? Period, string? Source, string? Search, int Page, int PageSize, string? Sort = null, string? Dir = null);
 
 public record SaleSummaryDto(
     Guid Id, SaleSource Source, SaleStatus Status, string? CustomerName, Guid? InquiryId, decimal Total, int Units,
     DateTimeOffset SoldAt, string SoldBy);
 
 /// <summary>
-/// One page of sales, newest first, from an inquiry or not, voided ones included. The period is today unless asked otherwise,
+/// One page of sales, newest first unless asked otherwise, from an inquiry or not, voided ones included. The period is today unless asked otherwise,
 /// and always today for a caller without the Sales module.
 /// </summary>
 public sealed class ListSales(IAppDbContext db, ITextSearch search, IPermissionStore permissions, TimeProvider clock)
 {
+    private static readonly string[] SortColumns = ["soldAt", "customer", "source", "status", "units", "total", "soldBy"];
+
     public async Task<Result<PagedResult<SaleSummaryDto>>> ExecuteAsync(SalesQuery request, CurrentUser user)
     {
         var errors = new ValidationErrors();
@@ -32,6 +35,7 @@ public sealed class ListSales(IAppDbContext db, ITextSearch search, IPermissionS
             source = SaleSources.Parse(request.Source);
             if (source is null) errors.Add("source", "Source must be WalkIn, Phone, Chat, Other or Inquiry.");
         }
+        var sort = Sorting.Parse(request.Sort, request.Dir, SortColumns, errors);
         if (errors.Any) return errors;
 
         var (page, pageSize) = Paging.Normalize(request.Page, request.PageSize);
@@ -47,8 +51,7 @@ public sealed class ListSales(IAppDbContext db, ITextSearch search, IPermissionS
         }
 
         var total = await query.CountAsync();
-        var items = await query
-            .OrderByDescending(s => s.SoldAt).ThenByDescending(s => s.Id)
+        var items = await Sorted(query, sort)
             .Skip((page - 1) * pageSize).Take(pageSize)
             .Select(s => new SaleSummaryDto(
                 s.Id, s.Source, s.Status,
@@ -60,5 +63,26 @@ public sealed class ListSales(IAppDbContext db, ITextSearch search, IPermissionS
                 s.SoldAt, s.SoldBy))
             .ToListAsync();
         return new PagedResult<SaleSummaryDto>(items, total, page, pageSize);
+    }
+
+    /// <summary>Equal rows are newest first; a sale with no customer name comes last either way.</summary>
+    private IQueryable<Sale> Sorted(IQueryable<Sale> query, SortOrder? sort)
+    {
+        var desc = sort?.Descending ?? true;
+        if (sort is null or { Column: "soldAt" }) return query.OrderBy(s => s.SoldAt, desc).ThenBy(s => s.Id, desc);
+
+        Expression<Func<Sale, string?>> customer = s => s.InquiryId == null
+            ? s.CustomerName!.ToLower()
+            : db.Inquiries.Where(i => i.Id == s.InquiryId).Select(i => i.CustomerName.ToLower()).FirstOrDefault();
+        var sorted = sort.Column switch
+        {
+            "customer" => query.OrderBy(s => s.InquiryId == null && s.CustomerName == null).ThenBy(customer, desc),
+            "source" => query.OrderBy(s => s.Source, desc),
+            "status" => query.OrderBy(s => s.Status, desc),
+            "units" => query.OrderBy(s => s.Lines.Sum(l => l.Quantity), desc),
+            "total" => query.OrderBy(s => s.Lines.Sum(l => l.Quantity * l.UnitPrice), desc),
+            _ => query.OrderBy(s => s.SoldBy.ToLower(), desc),
+        };
+        return sorted.ThenByDescending(s => s.SoldAt).ThenByDescending(s => s.Id);
     }
 }

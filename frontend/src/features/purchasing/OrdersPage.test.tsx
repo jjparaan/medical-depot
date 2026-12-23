@@ -116,3 +116,21 @@ describe('OrdersPage', () => {
     },
   )
 })
+
+describe('OrdersPage sorting', () => {
+  it('asks the server for the chosen order and goes back to page 1; newest first sends nothing', async () => {
+    const user = userEvent.setup()
+    const api = mockApi({ ...signedIn('Staff'), [LIST]: () => paged([orderSummary()], 45) })
+    renderApp('/admin/purchasing')
+    await user.click(await screen.findByRole('button', { name: 'Next' }))
+    await waitFor(() => expect(lastQuery(api).get('page')).toBe('2'))
+    expect(lastQuery(api).has('sort')).toBe(false)
+    expect(screen.getByLabelText('Sort by')).toHaveDisplayValue('Date created, descending')
+
+    await user.selectOptions(screen.getByLabelText('Sort by'), 'Supplier, ascending')
+
+    await waitFor(() => expect(lastQuery(api).get('sort')).toBe('supplier'))
+    expect(lastQuery(api).get('dir')).toBe('asc')
+    expect(lastQuery(api).get('page')).toBe('1')
+  })
+})

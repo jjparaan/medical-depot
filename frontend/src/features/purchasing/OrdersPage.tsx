@@ -7,7 +7,9 @@ import { statusBadge, statusLabels } from './status'
 import type { PurchaseOrderStatus } from './types'
 import { FilterBar, TextFilter } from '@/shared/components/FilterBar'
 import { Pagination } from '@/shared/components/Pagination'
+import { SortSelect } from '@/shared/components/SortSelect'
 import { formatExpiryDate, formatMoney } from '@/shared/lib/format'
+import { sortParams, type Sort, type SortColumn } from '@/shared/lib/sorting'
 import { useDebouncedSearch } from '@/shared/lib/useDebouncedSearch'
 
 const filters: { label: string; value: PurchaseOrderStatus | '' }[] = [
@@ -15,14 +17,28 @@ const filters: { label: string; value: PurchaseOrderStatus | '' }[] = [
   ...(Object.keys(statusLabels) as PurchaseOrderStatus[]).map((value) => ({ label: statusLabels[value], value })),
 ]
 
+/** The keys are the names the API sorts by. The list is cards, so it has a dropdown and no column headers. */
+type SortKey = 'created' | 'number' | 'supplier' | 'status' | 'expected' | 'total'
+
+const columns: SortColumn<SortKey>[] = [
+  { key: 'created', label: 'Date created' },
+  { key: 'number', label: 'Order number' },
+  { key: 'supplier', label: 'Supplier' },
+  { key: 'status', label: 'Status' },
+  { key: 'expected', label: 'Expected date' },
+  { key: 'total', label: 'Total' },
+]
+const newestFirst: Sort<SortKey> = { by: 'created', dir: 'desc' }
+
 export function OrdersPage() {
   const [status, setStatus] = useState<PurchaseOrderStatus | ''>('')
   const [page, setPage] = useState(1)
+  const [sort, setSort] = useState(newestFirst)
   const { input, setInput, term } = useDebouncedSearch(() => setPage(1))
 
   const orders = useQuery({
-    queryKey: ['admin', 'purchase-orders', status, term, page],
-    queryFn: () => purchasingApi.orders({ status: status || undefined, search: term, page }),
+    queryKey: ['admin', 'purchase-orders', status, term, page, sort],
+    queryFn: () => purchasingApi.orders({ status: status || undefined, search: term, page, ...sortParams(sort, newestFirst) }),
     placeholderData: keepPreviousData,
   })
 
@@ -54,6 +70,15 @@ export function OrdersPage() {
           ))}
         </div>
         <TextFilter id="order-search" label="Search orders" placeholder="Supplier or order number" value={input} onChange={setInput} />
+        <SortSelect
+          id="order-sort"
+          columns={columns}
+          sort={sort}
+          onSort={(next) => {
+            setSort(next)
+            setPage(1)
+          }}
+        />
       </FilterBar>
 
       {orders.isPending && <p role="status">Loading orders…</p>}

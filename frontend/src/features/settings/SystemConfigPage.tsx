@@ -6,16 +6,35 @@ import type { CreateSettingInput, SettingUpdate, SystemSetting } from './types'
 import { Field, firstError } from '@/shared/components/Field'
 import { FilterBar, TextFilter } from '@/shared/components/FilterBar'
 import { Modal } from '@/shared/components/Modal'
+import { SortableHeader } from '@/shared/components/SortableHeader'
+import { SortSelect } from '@/shared/components/SortSelect'
 import { splitErrors } from '@/shared/lib/formErrors'
 import { formatLocalDateTime } from '@/shared/lib/format'
 import { matches } from '@/shared/lib/matches'
 import { notify } from '@/shared/lib/notify'
+import { sortRows, type Sort, type SortColumn } from '@/shared/lib/sorting'
 
 const MAX_TEXT = 500
 const MAX_NAME = 100
 const NAME_PATTERN = /^[a-z][a-z0-9_]*$/
 const NAME_PATTERN_MESSAGE = 'Use lowercase letters, digits and underscores, starting with a letter (e.g. shop_page_size).'
 const SETTINGS_KEY = ['admin', 'settings']
+
+type SortKey = 'name' | 'value' | 'remarks' | 'modified'
+
+const columns: SortColumn<SortKey>[] = [
+  { key: 'name', label: 'Name', className: 'settings-col--name' },
+  { key: 'value', label: 'Value', className: 'settings-col--value' },
+  { key: 'remarks', label: 'Remarks', className: 'settings-col--remarks' },
+  { key: 'modified', label: 'Modified On', className: 'settings-col--modified' },
+]
+/** The saved text, like the filters, so a row does not move while it is being edited. */
+const sortValues: Record<SortKey, (setting: SystemSetting, index: number) => string | number | null> = {
+  name: (_, index) => index, // the rows are kept in the server's name order
+  value: (setting) => setting.value,
+  remarks: (setting) => setting.remarks,
+  modified: (setting) => Date.parse(setting.modifiedOn),
+}
 
 interface Draft {
   value: string
@@ -49,6 +68,7 @@ export function SystemConfigPage() {
   const [rowErrors, setRowErrors] = useState<Record<string, RowErrors>>({})
   const [formError, setFormError] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
+  const [sort, setSort] = useState<Sort<SortKey>>({ by: 'name', dir: 'asc' })
   const [filters, setFilters] = useState({ name: '', value: '', remarks: '' })
 
   const settings = useQuery({ queryKey: SETTINGS_KEY, queryFn: settingsApi.settings })
@@ -56,7 +76,7 @@ export function SystemConfigPage() {
   const changed = rows.filter((row) => isChanged(row, drafts[row.id]))
   // The filters look at the saved text, and a row being edited always stays: typing cannot make it vanish, and Save never
   // sends (or reports an error on) a row that is out of sight.
-  const shown = rows.filter(
+  const shown = sortRows(rows, sort, sortValues).filter(
     (row) =>
       drafts[row.id] !== undefined ||
       (matches(row.name, filters.name) && matches(row.value, filters.value) && matches(row.remarks, filters.remarks)),
@@ -152,6 +172,7 @@ export function SystemConfigPage() {
         {filterBox('name', 'Name')}
         {filterBox('value', 'Value')}
         {filterBox('remarks', 'Remarks')}
+        <SortSelect id="settings-sort" columns={columns} sort={sort} onSort={setSort} phoneOnly />
       </FilterBar>
 
       {settings.isPending && <p role="status">Loading settings…</p>}
@@ -186,10 +207,9 @@ export function SystemConfigPage() {
           <table className="settings-table" role="table" aria-label="System settings">
             <thead role="rowgroup">
               <tr role="row">
-                <th role="columnheader" scope="col" className="settings-col--name">Name</th>
-                <th role="columnheader" scope="col" className="settings-col--value">Value</th>
-                <th role="columnheader" scope="col" className="settings-col--remarks">Remarks</th>
-                <th role="columnheader" scope="col" className="settings-col--modified">Modified On</th>
+                {columns.map((column) => (
+                  <SortableHeader key={column.key} column={column} sort={sort} onSort={setSort} />
+                ))}
               </tr>
             </thead>
             <tbody role="rowgroup">

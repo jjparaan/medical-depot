@@ -22,8 +22,9 @@ public static class SalesEndpoints
     }
 
     private static async Task<IResult> List(
-        ListSales listSales, ClaimsPrincipal user, string? period, string? source, string? search, int page = 1, int pageSize = 20) =>
-        (await listSales.ExecuteAsync(new SalesQuery(period, source, search, page, pageSize), user.ToCurrentUser())).ToOk();
+        ListSales listSales, ClaimsPrincipal user, string? period, string? source, string? search, int page = 1, int pageSize = 20,
+        string? sort = null, string? dir = null) =>
+        (await listSales.ExecuteAsync(new SalesQuery(period, source, search, page, pageSize, sort, dir), user.ToCurrentUser())).ToOk();
 
     /// <summary>201 for a new sale, 200 with the stored one when the same id was already recorded (a resend).</summary>
     private static async Task<IResult> Record(WalkInSaleRequest request, ClaimsPrincipal user, RecordWalkInSale recordWalkInSale) =>

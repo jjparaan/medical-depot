@@ -66,3 +66,22 @@ describe('SystemConfigPage filters', () => {
     expect(api.callsTo(SAVE)).toHaveLength(0)
   })
 })
+
+describe('SystemConfigPage sorting', () => {
+  it('sorts by the saved values, numbers as numbers, and does not move a row being edited', async () => {
+    const user = userEvent.setup()
+    await openPage()
+
+    await user.click(screen.getByRole('button', { name: 'Value' }))
+    expect(names()).toEqual(['beta_days', 'alpha_days', 'beta_size'])
+
+    const value = screen.getByLabelText('Value for beta_days')
+    await user.clear(value)
+    await user.type(value, '500')
+    expect(names()).toEqual(['beta_days', 'alpha_days', 'beta_size'])
+    expect(value).toHaveFocus()
+
+    await user.click(screen.getByRole('button', { name: 'Remarks' }))
+    expect(names()).toEqual(['alpha_days', 'beta_size', 'beta_days'])
+  })
+})

@@ -168,3 +168,21 @@ describe('ProductsPage', () => {
     expect(await screen.findByRole('heading', { name: 'Access denied' })).toBeInTheDocument()
   })
 })
+
+describe('ProductsPage sorting', () => {
+  it('asks the server for the chosen order and goes back to page 1; by name it sends nothing', async () => {
+    const user = userEvent.setup()
+    const api = setup(paged([adminProduct()], { total: 45, pageSize: 20 }))
+    renderApp('/admin/products')
+    await user.click(await screen.findByRole('button', { name: 'Next' }))
+    await waitFor(() => expect(lastParams(api).get('page')).toBe('2'))
+    expect(lastParams(api).has('sort')).toBe(false)
+    expect(screen.getByLabelText('Sort by')).toHaveDisplayValue('Name, ascending')
+
+    await user.selectOptions(screen.getByLabelText('Sort by'), 'Stock on hand, descending')
+
+    await waitFor(() => expect(lastParams(api).get('sort')).toBe('stock'))
+    expect(lastParams(api).get('dir')).toBe('desc')
+    expect(lastParams(api).get('page')).toBe('1')
+  })
+})

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { areaLabel } from './areas'
 import type { AuditFilters as AuditFilterOptions } from './types'
 import { DatePicker } from '@/shared/components/DatePicker'
@@ -19,6 +20,8 @@ interface Props {
   options: AuditFilterOptions | undefined
   onChange: (patch: Partial<AuditFilterValues>) => void
   onSearch: (text: string) => void
+  /** Anything more for the end of the bar (the phone's Sort by). */
+  children?: ReactNode
 }
 
 const sameRole = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
@@ -28,7 +31,7 @@ const sameRole = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
  * narrow each other: picking a role leaves only the users who hold it, and picking a user leaves only the roles that user holds;
  * a role dropdown that has a user chosen offers only that user's roles, so a pick can never contradict the other. Both keep an "All" choice.
  */
-export function AuditFilters({ values, search, options, onChange, onSearch }: Props) {
+export function AuditFilters({ values, search, options, onChange, onSearch, children }: Props) {
   const today = todayInManila()
   const dateField = (key: 'from' | 'to', label: string, min?: string, max?: string) => (
     <div className={`field filters__date${key === 'to' ? ' filters__date--end' : ''}`}>
@@ -96,6 +99,7 @@ export function AuditFilters({ values, search, options, onChange, onSearch }: Pr
         </select>
       </Field>
       <TextFilter id="audit-search" label="Search the log" placeholder="Summary, item or user" value={search} onChange={onSearch} />
+      {children}
     </FilterBar>
   )
 }

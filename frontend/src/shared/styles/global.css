@@ -624,3 +624,11 @@ input[type='checkbox']:disabled { opacity: 0.55; cursor: not-allowed; }
 .order-summary dt { color: var(--color-muted); font-size: 0.875rem; }
 .order-summary dd { margin: 0; overflow-wrap: anywhere; }
 .order-summary__notes { grid-column: 1 / -1; white-space: pre-wrap; }
+
+/* ---- sortable column headers (SortableHeader), in any table; the class is repeated to outrank each table's own header padding ---- */
+.sort-header.sort-header.sort-header { padding: 0; }
+.sort-button { display: inline-flex; align-items: center; gap: 0.375rem; width: 100%; min-height: 44px; padding: 0.375rem 0.75rem; border: 0; background: none; color: inherit; font: inherit; font-weight: 700; text-align: left; cursor: pointer; }
+.sort-button:hover, .sort-header[aria-sort] .sort-button { color: var(--color-primary-dark); }
+.sort-button:focus-visible { outline: 3px solid var(--color-primary); outline-offset: -3px; }
+.sort-button__arrows { flex: none; }
+.num .sort-button { justify-content: flex-end; }

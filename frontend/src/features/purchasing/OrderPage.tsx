@@ -5,11 +5,33 @@ import { purchasingApi } from './api'
 import { EditDetailsModal } from './EditDetailsModal'
 import { ReceiveModal } from './ReceiveModal'
 import { statusBadge } from './status'
-import type { Order, OrderAction } from './types'
+import type { Order, OrderAction, OrderLine } from './types'
 import { ApiError } from '@/shared/api/client'
 import { Modal } from '@/shared/components/Modal'
+import { SortableHeader } from '@/shared/components/SortableHeader'
+import { SortSelect } from '@/shared/components/SortSelect'
 import { formatDateTime, formatExpiryDate, formatMoney } from '@/shared/lib/format'
 import { notify } from '@/shared/lib/notify'
+import { sortRows, type Sort, type SortColumn } from '@/shared/lib/sorting'
+
+type LineSortKey = 'product' | 'ordered' | 'received' | 'outstanding' | 'unitCost' | 'lineTotal'
+
+const lineColumns: SortColumn<LineSortKey>[] = [
+  { key: 'product', label: 'Product' },
+  { key: 'ordered', label: 'Ordered' },
+  { key: 'received', label: 'Received' },
+  { key: 'outstanding', label: 'Outstanding' },
+  { key: 'unitCost', label: 'Unit cost' },
+  { key: 'lineTotal', label: 'Line total' },
+]
+const lineSortValues: Record<LineSortKey, (line: OrderLine) => string | number> = {
+  product: (line) => line.productName,
+  ordered: (line) => line.quantity,
+  received: (line) => line.receivedQuantity,
+  outstanding: (line) => line.quantity - line.receivedQuantity,
+  unitCost: (line) => line.unitCost,
+  lineTotal: (line) => line.quantity * line.unitCost,
+}
 
 const fallbackMessage = 'Could not update the order.'
 
@@ -51,6 +73,8 @@ function OrderView({ id }: { id: string }) {
 function OrderDetails({ order }: { order: Order }) {
   const queryClient = useQueryClient()
   const [dialog, setDialog] = useState<Dialog>(null)
+  // Null until a column is chosen: the lines are then as they were entered.
+  const [lineSort, setLineSort] = useState<Sort<LineSortKey> | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   // Where focus goes when a dialog closes: the button that opened it, or the heading once the order has changed.
@@ -179,19 +203,17 @@ function OrderDetails({ order }: { order: Order }) {
       </section>
 
       <h2>Products</h2>
+      <SortSelect id="order-lines-sort" columns={lineColumns} sort={lineSort} onSort={setLineSort} phoneOnly />
       <table className="users-table order-lines" aria-label="Order lines">
         <thead>
           <tr>
-            <th scope="col">Product</th>
-            <th scope="col">Ordered</th>
-            <th scope="col">Received</th>
-            <th scope="col">Outstanding</th>
-            <th scope="col">Unit cost</th>
-            <th scope="col">Line total</th>
+            {lineColumns.map((column) => (
+              <SortableHeader key={column.key} column={column} sort={lineSort} onSort={setLineSort} />
+            ))}
           </tr>
         </thead>
         <tbody>
-          {order.lines.map((line) => (
+          {sortRows(order.lines, lineSort, lineSortValues).map((line) => (
             <tr key={line.id}>
               <th scope="row">
                 {line.productName} <span className="muted">({line.sku})</span>

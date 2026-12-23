@@ -55,3 +55,23 @@ describe('UsersPage filters', () => {
     expect(screen.queryByRole('table', { name: 'Users' })).not.toBeInTheDocument()
   })
 })
+
+describe('UsersPage sorting', () => {
+  it('starts by username and sorts by the clicked column within the filter', async () => {
+    const user = userEvent.setup()
+    const bar = await openPage()
+    const sortBy = (name: string) => user.click(screen.getByRole('button', { name }))
+    expect(screen.getByRole('columnheader', { name: 'Username' })).toHaveAttribute('aria-sort', 'ascending')
+
+    await sortBy('Name')
+    expect(names()).toEqual(['Ana Cruz', 'Ana Reyes', 'Zed Reyes'])
+    await sortBy('Role')
+    await sortBy('Role')
+    expect(names()).toEqual(['Zed Reyes', 'Ana Reyes', 'Ana Cruz'])
+
+    await user.type(bar.getByLabelText('Name'), 'reyes')
+    await sortBy('Username')
+    await sortBy('Username')
+    expect(names()).toEqual(['Ana Reyes', 'Zed Reyes'])
+  })
+})

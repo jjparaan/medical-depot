@@ -42,8 +42,9 @@ public static class PurchasingEndpoints
     // ---- purchase orders ----
 
     private static async Task<IResult> ListOrders(
-        ListPurchaseOrders listPurchaseOrders, PurchaseOrderStatus? status, string? search, int page = 1, int pageSize = 20) =>
-        (await listPurchaseOrders.ExecuteAsync(new PurchaseOrderQuery(status, search, page, pageSize))).ToOk();
+        ListPurchaseOrders listPurchaseOrders, PurchaseOrderStatus? status, string? search, int page = 1, int pageSize = 20,
+        string? sort = null, string? dir = null) =>
+        (await listPurchaseOrders.ExecuteAsync(new PurchaseOrderQuery(status, search, page, pageSize, sort, dir))).ToOk();
 
     private static async Task<IResult> ProductOptions(ListProductOptions listProductOptions, string? search) =>
         (await listProductOptions.ExecuteAsync(search)).ToOk();

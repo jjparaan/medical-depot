@@ -4,13 +4,33 @@ import { adminAuditApi } from './api'
 import { AuditEntryRow } from './AuditEntryRow'
 import { AuditFilters, type AuditFilterValues } from './AuditFilters'
 import { Pagination } from '@/shared/components/Pagination'
+import { SortableHeader } from '@/shared/components/SortableHeader'
+import { SortSelect } from '@/shared/components/SortSelect'
+import { sortParams, type Sort, type SortColumn } from '@/shared/lib/sorting'
 import { useDebouncedSearch } from '@/shared/lib/useDebouncedSearch'
 
-/** The Audit log: a read-only, filterable, paged list of who did what and when, newest first. */
+/** The keys are the names the API sorts by. */
+type SortKey = 'at' | 'area' | 'details' | 'by'
+
+const columns: SortColumn<SortKey>[] = [
+  { key: 'at', label: 'Audited On' },
+  { key: 'area', label: 'Area' },
+  { key: 'details', label: 'Details' },
+  { key: 'by', label: 'By' },
+]
+const newestFirst: Sort<SortKey> = { by: 'at', dir: 'desc' }
+
+/** The Audit log: a read-only, filterable, paged list of who did what and when, newest first unless a column is chosen. */
 export function AuditLogPage() {
   const [filters, setFilters] = useState<AuditFilterValues>({ from: '', to: '', role: '', actorId: '', area: '' })
   const [page, setPage] = useState(1)
   const { input: searchInput, setInput: setSearchInput, term: search } = useDebouncedSearch(() => setPage(1))
+
+  const [sort, setSort] = useState(newestFirst)
+  const changeSort = (next: Sort<SortKey>) => {
+    setSort(next)
+    setPage(1)
+  }
 
   const options = useQuery({ queryKey: ['admin', 'audit', 'filters'], queryFn: adminAuditApi.filters })
 
@@ -22,6 +42,7 @@ export function AuditLogPage() {
     area: filters.area || undefined,
     search: search || undefined,
     page,
+    ...sortParams(sort, newestFirst),
   }
   const list = useQuery({
     queryKey: ['admin', 'audit', 'list', params],
@@ -43,7 +64,9 @@ export function AuditLogPage() {
           setPage(1)
         }}
         onSearch={setSearchInput}
-      />
+      >
+        <SortSelect id="audit-sort" columns={columns} sort={sort} onSort={changeSort} phoneOnly />
+      </AuditFilters>
 
       {list.isPending && <p role="status">Loading the audit log…</p>}
       {list.isError && (
@@ -57,10 +80,9 @@ export function AuditLogPage() {
           <table className="audit-grid" role="table" aria-label="Audit entries">
             <thead role="rowgroup">
               <tr role="row">
-                <th role="columnheader" scope="col">Audited On</th>
-                <th role="columnheader" scope="col">Area</th>
-                <th role="columnheader" scope="col">Details</th>
-                <th role="columnheader" scope="col">By</th>
+                {columns.map((column) => (
+                  <SortableHeader key={column.key} column={column} sort={sort} onSort={changeSort} />
+                ))}
                 <th role="columnheader" scope="col"><span className="sr-only">Show details</span></th>
               </tr>
             </thead>

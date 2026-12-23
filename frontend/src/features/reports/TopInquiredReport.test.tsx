@@ -114,3 +114,21 @@ describe('TopInquiredReport', () => {
     expect(rows).toHaveLength(5)
   })
 })
+
+describe('TopInquiredReport sorting', () => {
+  it('sorts by the clicked column while each product keeps its rank', async () => {
+    const user = userEvent.setup()
+    mockApi({ ...signedIn('Owner'), [ROUTES.top]: () => topRows() })
+    renderRoute(<TopInquiredReport range={30} />)
+    const table = await screen.findByRole('table', { name: 'Most inquired products, 30 days' })
+    const ranks = () => within(table).getAllByRole('row').slice(1).map((row) => within(row).getAllByRole('cell')[0].textContent)
+    expect(ranks()).toEqual(['1', '2', '3', '4'])
+
+    await user.click(within(table).getByRole('button', { name: 'Rank' }))
+    expect(ranks()).toEqual(['4', '3', '2', '1'])
+
+    await user.click(within(table).getByRole('button', { name: 'Product' }))
+    const names = within(table).getAllByRole('rowheader').map((cell) => cell.textContent!)
+    expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)))
+  })
+})

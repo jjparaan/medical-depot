@@ -19,7 +19,7 @@ export const purchasingApi = {
   createSupplier: (input: SupplierInput) => api<Supplier>('/admin/suppliers', { method: 'POST', body: input }),
   updateSupplier: (id: string, input: SupplierInput) =>
     api<Supplier>(`/admin/suppliers/${encodeURIComponent(id)}`, { method: 'PUT', body: input }),
-  orders: (params: { status?: PurchaseOrderStatus; search?: string; page: number }) =>
+  orders: (params: { status?: PurchaseOrderStatus; search?: string; page: number; sort?: string; dir?: string }) =>
     api<Paged<OrderSummary>>('/admin/purchase-orders', { query: params }),
   order: (id: string) => api<Order>(orderPath(id)),
   createOrder: (input: OrderInput) => api<Order>('/admin/purchase-orders', { method: 'POST', body: input }),

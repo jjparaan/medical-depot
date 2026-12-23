@@ -16,8 +16,9 @@ public static class AuditEndpoints
     }
 
     private static async Task<IResult> List(
-        ListAuditEntries listAuditEntries, string? from, string? to, string? actorId, string? role, string? area, string? search, int page = 1, int pageSize = 25) =>
-        (await listAuditEntries.ExecuteAsync(new AuditQuery(from, to, actorId, role, area, search, page, pageSize))).ToOk();
+        ListAuditEntries listAuditEntries, string? from, string? to, string? actorId, string? role, string? area, string? search, int page = 1, int pageSize = 25,
+        string? sort = null, string? dir = null) =>
+        (await listAuditEntries.ExecuteAsync(new AuditQuery(from, to, actorId, role, area, search, page, pageSize, sort, dir))).ToOk();
 
     private static async Task<IResult> Filters(GetAuditFilters getAuditFilters) =>
         (await getAuditFilters.ExecuteAsync()).ToOk();

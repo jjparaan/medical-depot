@@ -160,3 +160,26 @@ describe('SuppliersPage', () => {
     expect(screen.queryByRole('button', { name: 'Add supplier' })).not.toBeInTheDocument()
   })
 })
+
+describe('SuppliersPage sorting', () => {
+  it('sorts by the clicked column, with blanks last', async () => {
+    const user = userEvent.setup()
+    mockApi({
+      ...signedIn('Staff'),
+      [LIST]: () => [
+        supplier({ id: 's1', name: 'Acme', contactPerson: null }),
+        supplier({ id: 's2', name: 'Best', contactPerson: 'zoe' }),
+        supplier({ id: 's3', name: 'Care', contactPerson: 'Ana' }),
+      ],
+    })
+    renderApp(URL_)
+    const table = await screen.findByRole('table', { name: 'Suppliers' })
+    const names = () => within(table).getAllByRole('rowheader').map((cell) => cell.textContent?.trim())
+    expect(within(table).getByRole('columnheader', { name: 'Name' })).toHaveAttribute('aria-sort', 'ascending')
+
+    await user.click(within(table).getByRole('button', { name: 'Contact person' }))
+    expect(names()).toEqual(['Care', 'Best', 'Acme'])
+    await user.click(within(table).getByRole('button', { name: 'Contact person' }))
+    expect(names()).toEqual(['Best', 'Care', 'Acme'])
+  })
+})

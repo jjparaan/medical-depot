@@ -5,12 +5,27 @@ import { productsApi } from './api'
 import { CheckField } from '@/shared/components/Field'
 import { FilterBar, SelectFilter, TextFilter } from '@/shared/components/FilterBar'
 import { Pagination } from '@/shared/components/Pagination'
+import { SortSelect } from '@/shared/components/SortSelect'
 import { formatMoney } from '@/shared/lib/format'
+import { sortParams, type Sort, type SortColumn } from '@/shared/lib/sorting'
 import { useDebouncedSearch } from '@/shared/lib/useDebouncedSearch'
+
+/** The keys are the names the API sorts by. The list is cards, so it has a dropdown and no column headers. */
+type SortKey = 'name' | 'sku' | 'category' | 'price' | 'stock'
+
+const columns: SortColumn<SortKey>[] = [
+  { key: 'name', label: 'Name' },
+  { key: 'sku', label: 'SKU' },
+  { key: 'category', label: 'Category' },
+  { key: 'price', label: 'Price' },
+  { key: 'stock', label: 'Stock on hand' },
+]
+const byName: Sort<SortKey> = { by: 'name', dir: 'asc' }
 
 export function ProductsPage() {
   const [categoryId, setCategoryId] = useState('')
   const [page, setPage] = useState(1)
+  const [sort, setSort] = useState(byName)
   const { input, setInput, term } = useDebouncedSearch(() => setPage(1))
   // The two stock filters live in the URL so links (the dashboard, the expiry bell) can open the page already filtered.
   const [params, setParams] = useSearchParams()
@@ -36,8 +51,8 @@ export function ProductsPage() {
 
   const categories = useQuery({ queryKey: ['admin', 'categories'], queryFn: productsApi.categories })
   const products = useQuery({
-    queryKey: ['admin', 'products', term, categoryId, lowStockOnly, expiry, page],
-    queryFn: () => productsApi.products({ search: term, categoryId, lowStockOnly, expiry: expiry || undefined, page }),
+    queryKey: ['admin', 'products', term, categoryId, lowStockOnly, expiry, page, sort],
+    queryFn: () => productsApi.products({ search: term, categoryId, lowStockOnly, expiry: expiry || undefined, page, ...sortParams(sort, byName) }),
     placeholderData: keepPreviousData,
   })
 
@@ -87,6 +102,15 @@ export function ProductsPage() {
           label="Low stock only"
           checked={lowStockOnly}
           onChange={(checked) => setFilter('lowStock', checked ? '1' : null)}
+        />
+        <SortSelect
+          id="product-sort"
+          columns={columns}
+          sort={sort}
+          onSort={(next) => {
+            setSort(next)
+            setPage(1)
+          }}
         />
       </FilterBar>
 
