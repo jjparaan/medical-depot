@@ -156,10 +156,7 @@ input[type='checkbox']:disabled { opacity: 0.55; cursor: not-allowed; }
 /* Touch targets: links inside cards, rows and lists must be at least 44px tall (spec section 4). */
 .tap-link { display: inline-flex; align-items: center; min-height: 44px; max-width: 100%; overflow-wrap: anywhere; }
 
-/* ---- staff inquiries: toolbar and compact rows ---- */
-.inquiries-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; }
-.inquiries-toolbar input[type='search'] { flex: 1 1 14rem; min-width: 0; min-height: 44px; padding: 0.5rem 0.75rem; border: 1px solid var(--color-border); border-radius: 8px; background: #fff; font: inherit; }
-.inquiries-toolbar__toggle { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 44px; }
+/* ---- staff inquiries: compact rows ---- */
 .inquiry-row { display: flex; flex-direction: column; gap: 0.25rem; padding: 0.5rem 0; border-top: 1px solid var(--color-border); }
 .inquiry-row__items { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; }
 .inquiry-row__message { margin: 0; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
@@ -217,6 +214,16 @@ input[type='checkbox']:disabled { opacity: 0.55; cursor: not-allowed; }
 .filters__date--end .datepicker__popup { left: auto; right: 0; }
 .filters__clear { flex: none; width: 44px; padding: 0; }
 .filters .field--check { padding-bottom: 0; }
+/* The filter row of an admin list (FilterBar): fields sized to what they hold, never stretched over the row, so the filters fit on
+   one line on a wide screen and wrap on a narrower one. On a phone every field takes the full width. */
+.filter-bar .filters__search { max-width: 22rem; }
+.filter-bar .filters__select--short { flex-basis: 11rem; }
+.filter-bar .field--check { flex: none; }
+.filter-bar .chips { flex: 0 1 auto; min-width: 0; max-width: 100%; padding-bottom: 0; }
+@media (max-width: 719px) {
+  .filter-bar .field, .filter-bar .chips { flex: 1 1 100%; }
+  .filter-bar .filters__search { max-width: none; }
+}
 /* One column on phones, two from tablet width up. */
 .list-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
 @media (min-width: 720px) { .list-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -512,11 +519,9 @@ input[type='checkbox']:disabled { opacity: 0.55; cursor: not-allowed; }
 .sale-line__total { margin: 0.5rem 0 0; text-align: right; }
 
 /* ---- audit log: filter bar, entry rows and the before/after table ---- */
-/* The filter bar uses the shared .filters sizes (day 13rem, dropdowns 16rem, search grows from 14rem), so it matches the other
-   modules; the open calendar floats under its day field, so a day field can stay small. On a phone every field is full width. */
+/* The filter bar is the shared FilterBar; the open calendar floats under its day field, so a day field can stay small. */
 .audit-filters { align-items: flex-start; }
 @media (max-width: 719px) {
-  .audit-filters .field { flex: 1 1 100%; }
   .filters__date--end .datepicker__popup { left: 0; right: auto; }
 }
 .audit-filters + * { margin-top: 1.25rem; }

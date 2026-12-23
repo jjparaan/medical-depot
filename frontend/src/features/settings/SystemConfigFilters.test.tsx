@@ -1,0 +1,68 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it } from 'vitest'
+import { signedIn } from '@/shared/test/auth'
+import { systemSetting } from '@/shared/test/fixtures'
+import { mockApi } from '@/shared/test/mockApi'
+import { renderApp } from '@/shared/test/render'
+
+const SAVE = 'PUT /api/admin/settings'
+const rows = () => [
+  systemSetting({ id: 's1', name: 'alpha_days', value: '90', remarks: 'Expiry window' }),
+  systemSetting({ id: 's2', name: 'beta_days', value: '7', remarks: null }),
+  systemSetting({ id: 's3', name: 'beta_size', value: '90', remarks: 'Rows on a PAGE' }),
+]
+
+const names = () =>
+  within(screen.getByRole('table', { name: 'System settings' }))
+    .getAllByRole('rowheader')
+    .map((cell) => cell.querySelector('.settings-name')?.textContent)
+
+async function openPage() {
+  const api = mockApi({ ...signedIn('SuperAdmin'), 'GET /api/admin/settings': rows, [SAVE]: rows })
+  renderApp('/admin/system-config')
+  await screen.findByRole('table', { name: 'System settings' })
+  return { api, bar: within(screen.getByRole('search', { name: 'Filter settings' })) }
+}
+
+describe('SystemConfigPage filters', () => {
+  it('narrows by name, value and remarks together, ignoring case', async () => {
+    const user = userEvent.setup()
+    const { bar } = await openPage()
+
+    await user.type(bar.getByLabelText('Name'), 'BETA')
+    expect(names()).toEqual(['beta_days', 'beta_size'])
+    await user.type(bar.getByLabelText('Value'), '90')
+    expect(names()).toEqual(['beta_size'])
+    await user.type(bar.getByLabelText('Remarks'), 'page')
+    expect(names()).toEqual(['beta_size'])
+
+    await user.type(bar.getByLabelText('Remarks'), ' two')
+    expect(screen.getByText('No settings match.')).toBeInTheDocument()
+  })
+
+  it('keeps a row being edited in view, so nothing unsaved is hidden', async () => {
+    const user = userEvent.setup()
+    const { bar } = await openPage()
+    const value = screen.getByLabelText('Value for alpha_days')
+    await user.clear(value)
+    await user.type(value, '30')
+
+    await user.type(bar.getByLabelText('Name'), 'beta_size')
+    expect(names()).toEqual(['alpha_days', 'beta_size'])
+
+    await user.click(screen.getByRole('button', { name: 'Discard' }))
+    expect(names()).toEqual(['beta_size'])
+  })
+
+  it('does not save when Enter is pressed in a filter', async () => {
+    const user = userEvent.setup()
+    const { api, bar } = await openPage()
+    await user.type(screen.getByLabelText('Remarks for beta_days'), 'x')
+
+    await user.type(bar.getByLabelText('Name'), 'beta{Enter}')
+
+    await waitFor(() => expect(names()).toEqual(['beta_days', 'beta_size']))
+    expect(api.callsTo(SAVE)).toHaveLength(0)
+  })
+})

@@ -67,7 +67,7 @@ Notes:
 
 ## System Config
 
-A **SuperAdmin-only** page by default (`/admin/system-config`, permission `system_config`) lists the system's tunable settings (Name, Value, Remarks, Modified On). The superadmin edits Value and Remarks in place on as many rows as needed and saves them together (one request, all-or-nothing), or adds a setting with **Add setting**. Name is fixed once created, and **there is no delete by design**: settings can be edited but never removed. System Config is **reserved for SuperAdmin**: everyone else, the owner included, cannot see or call it (`/api/admin/settings` returns 403), and it cannot be granted to another role.
+A **SuperAdmin-only** page by default (`/admin/system-config`, permission `system_config`) lists the system's tunable settings (Name, Value, Remarks, Modified On). The superadmin edits Value and Remarks in place on as many rows as needed and saves them together (one request, all-or-nothing), or adds a setting with **Add setting**. Name is fixed once created, and **there is no delete by design**: settings can be edited but never removed. System Config is **reserved for SuperAdmin**: everyone else, the owner included, cannot see or call it (`/api/admin/settings` returns 403), and it cannot be granted to another role. The **Name**, **Value** and **Remarks** boxes above the table filter it as you type (all three together, ignoring case); they look at the saved text, and a row with unsaved edits stays in view whatever the filters say, so **Save** never sends a row you cannot see.
 
 **Built-in settings** are created at startup if missing (an existing value is never overwritten) and are read by the code. A value must be a number (or, for `report_range_days`, a comma-separated list of numbers) in the range shown; otherwise the save is rejected with a message that states the range.
 
@@ -145,6 +145,8 @@ Only the Owner and SuperAdmin roles hold the **Users** module (the Roles page ca
 - **Sessions.** Every authenticated request checks that the account still exists, is active and carries the security stamp its token was issued with. This costs one primary-key lookup per request.
 - **Upgrading.** This version adds the `AddUserIsActive` migration (an `IsActive` column, true for every existing account). Apply it before the API starts (`Database__MigrateOnStartup=true` or `dotnet ef database update --project backend/src/MedicalDepot.Infrastructure --startup-project backend/src/MedicalDepot.Api`). **Everyone is signed out once** because tokens issued before this version carry no security stamp.
 - **API.** `PUT /api/admin/users/{id}` takes `{ fullName, role, isActive }` and returns the account; `POST /api/admin/users/{id}/password` takes `{ newPassword }` and returns 204; `POST /api/admin/users/{id}/unlock` (SuperAdmin only) returns the account. 403 means "not manageable" (the reason is the problem title), 404 an unknown id or an invisible SuperAdmin.
+
+**Finding an account.** **Name** and **Username** filter the table as you type and **Role** keeps one role (the roles in use are offered); they apply together and ignore case.
 
 ## Reports
 
@@ -280,7 +282,7 @@ The public catalogue API is unchanged.
 Stock can be bought from a supplier and received into stock against an order, so there is a record of who it came from, what is still on the way and what it cost. It is one module, **Purchasing** (permission `purchasing`, menu item after Products, with the tabs **Orders** and **Suppliers**). Owner and Staff hold it by default; custom roles start without it, and it does not need the Products module (an order's product search has its own route).
 
 - **Suppliers.** Name (required, unique ignoring case and outer spaces), contact person, phone, email and notes. A supplier is never deleted, only made inactive (the **Active** box in the edit dialog). An inactive supplier cannot be chosen for an order and a draft that has one cannot be marked as ordered; orders already placed with it can still be received.
-- **Orders.** An order (`PO-0001`; numbers come from a database sequence, so there can be gaps and a number is never reused) has a supplier, an optional expected date, notes and 1 to 100 lines, each a product (once per order), a quantity and a unit cost (prefilled with the product's cost price). The list filters by status and searches by order number or supplier name.
+- **Orders.** An order (`PO-0001`; numbers come from a database sequence, so there can be gaps and a number is never reused) has a supplier, an optional expected date, notes and 1 to 100 lines, each a product (once per order), a quantity and a unit cost (prefilled with the product's cost price). The list filters by status and searches by order number or supplier name as you type.
 
 | Status | What can be done |
 |---|---|

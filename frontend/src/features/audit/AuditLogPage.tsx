@@ -1,29 +1,16 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { adminAuditApi } from './api'
 import { AuditEntryRow } from './AuditEntryRow'
 import { AuditFilters, type AuditFilterValues } from './AuditFilters'
 import { Pagination } from '@/shared/components/Pagination'
-
-const SEARCH_DEBOUNCE_MS = 300
+import { useDebouncedSearch } from '@/shared/lib/useDebouncedSearch'
 
 /** The Audit log: a read-only, filterable, paged list of who did what and when, newest first. */
 export function AuditLogPage() {
   const [filters, setFilters] = useState<AuditFilterValues>({ from: '', to: '', role: '', actorId: '', area: '' })
-  const [searchInput, setSearchInput] = useState('')
-  const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
-
-  // Same debounce as the inquiries search: the term is sent once typing pauses, and a new term starts at page 1.
-  useEffect(() => {
-    const trimmed = searchInput.trim()
-    if (trimmed === search) return
-    const timer = setTimeout(() => {
-      setSearch(trimmed)
-      setPage(1)
-    }, SEARCH_DEBOUNCE_MS)
-    return () => clearTimeout(timer)
-  }, [searchInput, search])
+  const { input: searchInput, setInput: setSearchInput, term: search } = useDebouncedSearch(() => setPage(1))
 
   const options = useQuery({ queryKey: ['admin', 'audit', 'filters'], queryFn: adminAuditApi.filters })
 

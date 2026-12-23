@@ -4,9 +4,11 @@ import type { ChangeEvent, FormEvent, RefObject } from 'react'
 import { settingsApi } from './api'
 import type { CreateSettingInput, SettingUpdate, SystemSetting } from './types'
 import { Field, firstError } from '@/shared/components/Field'
+import { FilterBar, TextFilter } from '@/shared/components/FilterBar'
 import { Modal } from '@/shared/components/Modal'
 import { splitErrors } from '@/shared/lib/formErrors'
 import { formatLocalDateTime } from '@/shared/lib/format'
+import { matches } from '@/shared/lib/matches'
 import { notify } from '@/shared/lib/notify'
 
 const MAX_TEXT = 500
@@ -47,10 +49,26 @@ export function SystemConfigPage() {
   const [rowErrors, setRowErrors] = useState<Record<string, RowErrors>>({})
   const [formError, setFormError] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
+  const [filters, setFilters] = useState({ name: '', value: '', remarks: '' })
 
   const settings = useQuery({ queryKey: SETTINGS_KEY, queryFn: settingsApi.settings })
   const rows = settings.data ?? []
   const changed = rows.filter((row) => isChanged(row, drafts[row.id]))
+  // The filters look at the saved text, and a row being edited always stays: typing cannot make it vanish, and Save never
+  // sends (or reports an error on) a row that is out of sight.
+  const shown = rows.filter(
+    (row) =>
+      drafts[row.id] !== undefined ||
+      (matches(row.name, filters.name) && matches(row.value, filters.value) && matches(row.remarks, filters.remarks)),
+  )
+  const filterBox = (field: keyof typeof filters, label: string) => (
+    <TextFilter
+      id={`settings-filter-${field}`}
+      label={label}
+      value={filters[field]}
+      onChange={(text) => setFilters((current) => ({ ...current, [field]: text }))}
+    />
+  )
 
   const save = useMutation({
     mutationFn: (items: SettingUpdate[]) => settingsApi.updateSettings(items),
@@ -130,6 +148,12 @@ export function SystemConfigPage() {
       <h1>System Config</h1>
       <p className="muted">Changes to built-in settings apply immediately. Added settings are stored for future use.</p>
 
+      <FilterBar label="Filter settings">
+        {filterBox('name', 'Name')}
+        {filterBox('value', 'Value')}
+        {filterBox('remarks', 'Remarks')}
+      </FilterBar>
+
       {settings.isPending && <p role="status">Loading settings…</p>}
       {settings.isError && (
         <div role="alert" className="alert alert--error">
@@ -169,7 +193,7 @@ export function SystemConfigPage() {
               </tr>
             </thead>
             <tbody role="rowgroup">
-              {rows.map((setting) => {
+              {shown.map((setting) => {
                 const draft = drafts[setting.id]
                 const modified = isChanged(setting, draft)
                 const errors = rowErrors[setting.id] ?? {}
@@ -222,6 +246,7 @@ export function SystemConfigPage() {
               })}
             </tbody>
           </table>
+          {shown.length === 0 && <p>No settings match.</p>}
         </form>
       )}
 

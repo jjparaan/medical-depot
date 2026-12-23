@@ -75,7 +75,6 @@ describe('OrdersPage', () => {
     expect(within(chips).getByRole('button', { name: 'Partly received' })).toHaveAttribute('aria-pressed', 'true')
 
     await user.type(screen.getByLabelText('Search orders'), ' PO-0007 ')
-    await user.click(screen.getByRole('button', { name: 'Search' }))
     await waitFor(() => expect(lastQuery(api).get('search')).toBe('PO-0007'))
     expect(lastQuery(api).get('status')).toBe('PartlyReceived')
   })

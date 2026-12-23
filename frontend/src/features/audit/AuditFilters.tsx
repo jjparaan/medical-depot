@@ -2,6 +2,7 @@ import { areaLabel } from './areas'
 import type { AuditFilters as AuditFilterOptions } from './types'
 import { DatePicker } from '@/shared/components/DatePicker'
 import { Field } from '@/shared/components/Field'
+import { FilterBar, TextFilter } from '@/shared/components/FilterBar'
 import { todayInManila } from '@/shared/lib/format'
 
 export interface AuditFilterValues {
@@ -61,7 +62,7 @@ export function AuditFilters({ values, search, options, onChange, onSearch }: Pr
   const userOptions = values.role ? actors.filter((actor) => actor.roles.some((role) => sameRole(role, values.role))) : actors
 
   return (
-    <div className="filters audit-filters" role="search" aria-label="Filter the audit log">
+    <FilterBar label="Filter the audit log" className="audit-filters">
       {dateField('from', 'From', undefined, values.to || today)}
       {dateField('to', 'To', values.from || undefined, today)}
       <Field id="audit-role" label="Role" className="filters__select">
@@ -94,15 +95,7 @@ export function AuditFilters({ values, search, options, onChange, onSearch }: Pr
           ))}
         </select>
       </Field>
-      <Field id="audit-search" label="Search the log" className="filters__search">
-        <input
-          id="audit-search"
-          type="search"
-          placeholder="Summary, item or user"
-          value={search}
-          onChange={(event) => onSearch(event.target.value)}
-        />
-      </Field>
-    </div>
+      <TextFilter id="audit-search" label="Search the log" placeholder="Summary, item or user" value={search} onChange={onSearch} />
+    </FilterBar>
   )
 }

@@ -179,7 +179,7 @@ Reports show **demand (inquiries), not revenue**. Dates are Philippine time. (Nu
 | I6 | Submit another inquiry using a different phone number but the same email as an existing customer | It joins that customer (same email links them); a different phone and a different email stays a separate customer | |
 | I7 | On a grouped customer with 2+ new inquiries click **Mark all new as contacted** | All of that customer's new inquiries become Contacted in one action; the header counts update | |
 | I8 | Select the **Contacted** filter for a customer who also has new or closed inquiries | The customer still shows the whole-history counts, but only the Contacted inquiries are listed under them | |
-| I9 | Untick **Group by customer** | A flat list of compact rows, each with the customer name and contact links. Type part of a name, phone or email in the search box: both views filter (the search waits a moment after typing) | |
+| I9 | Untick **Group by customer** | A flat list of compact rows, each with the customer name and contact links. Type part of a name, phone or email in the search box: both views filter (the search waits a moment after typing). On a wide screen the status chips, the search box and the tick box share one row, and the box is not stretched | |
 | I10 | Open Inquiries at 375 px width | The customer header wraps (name, contacts, counts, Show/Hide, bulk button), nothing overflows horizontally | |
 
 ### 2.6 Users (Owner only) — S4
@@ -198,6 +198,7 @@ Reports show **demand (inquiries), not revenue**. Dates are Philippine time. (Nu
 | U10 | Look at the Owner's own row, and as SuperAdmin at the Owner and SuperAdmin rows | The Owner has no Edit button on their own row; a SuperAdmin can edit the Owner account (role fixed, read-only) but has no Edit on their own row; the Owner never sees a SuperAdmin row | |
 | U11 | Look at the Users page at phone width (375px) and open an Edit dialog | The table becomes one card per account, each value with a label above it, and nothing scrolls sideways. In the dialog the **Active** checkbox sits level with its label and is the same green square as every other checkbox in the app (Roles page, Inquiries "Group by customer") | |
 | U12 | Fail the `staff` password 3 times, then as Owner open Users and Edit `staff`; then repeat as SuperAdmin | The row shows a red **Locked** badge. The Owner's dialog says "Account locked… Only a SuperAdmin can unlock it" and has no Unlock button; also resetting the password there does **not** unlock. The SuperAdmin's dialog has **Unlock account**: after clicking it the notice becomes "Account unlocked. They can sign in again.", the badge disappears from the table, and `staff` can sign in with the right password | |
+| U13 | Owner → Users with several accounts. Type part of a full name in **Name** (any case), then part of a username in **Username**, then pick a **Role**; then type `zzzz` in **Name** | The table narrows as you type and only accounts matching all three stay; **Role** offers All roles and the roles in use; "No users match." for `zzzz` | |
 
 ### 2.6b System Config (SuperAdmin) — S10
 
@@ -220,6 +221,7 @@ Signed in as **SuperAdmin**. (Numbered 2.6b so the existing section numbers stay
 | G13 | Behaviour check: as SuperAdmin set `inquiry_max_quantity_per_line` to `3`, save. In the shop add a product to the inquiry list with quantity `4` and send | The send is refused with "Quantity must be between 1 and 3 for each product." Quantity 3 is accepted. Set it back to `999` afterwards. (Optional: `shop_page_size` `2` makes the shop show 2 per page and `admin_products_page_size` `2` does the same for Products; `product_max_retail_price` `100` makes a price of `150` fail on save.) | |
 | G14 | At 320 px wide (browser dev tools, or a phone) open System Config as SuperAdmin, edit a Value, then tap **Add setting** | Rows are stacked cards with a visible label above Value, Remarks and Modified On; no horizontal page scroll; every input and button is at least 44 px tall; the edited card shows the tint and the **Modified** badge; the Add dialog fits the screen, its fields and buttons are all reachable and usable, and the page behind it does not scroll | |
 | G15 | Upgrade check (only on a database that ran an earlier build): apply the migrations, then open System Config | The seven built-ins now show their snake_case names (e.g. `shop_page_size`) with the values, remarks and Modified On they had before; no dotted duplicates; any custom rows you added keep their names | |
+| G16 | Type `days` in **Name**, then `90` in **Value**, then part of a remark in **Remarks**; clear them. Then edit a Value (do not save) and type `zzzz` in **Name**; press **Enter** in the filter; click **Discard** | The table narrows as you type to rows matching all three, any case. The edited row stays in view with its **Modified** badge; Enter in a filter saves nothing; after **Discard**, "No settings match." | |
 
 ### 2.6c Roles and access (RBAC) — S11
 
@@ -270,7 +272,7 @@ Sign out, sign in as **Staff** (`staff`).
 | ID | Steps | Expect | Result |
 |---|---|---|---|
 | P1 | Sign in as Staff | Lands on **Products**; the sidebar shows Products, Purchasing and Inquiries only (no Dashboard, no Users), then View shop and Sign out | |
-| P2 | Products list: search `oxi`; tick **Low stock only** | Search narrows; low-stock filter shows 4 products with red "Low stock: N" badges | |
+| P2 | Products list: type `oxi` in the search box; tick **Low stock only** | On a wide screen all the filters share one row and there is no Search button. The search narrows a moment after typing; low-stock filter shows 4 products with red "Low stock: N" badges | |
 | P3 | **New product**, leave everything blank, save | Errors on SKU, name, category, price, cost price (each visible); nothing is saved. Category must say it is required | |
 | P4 | Enter price `abc` / negative / blank cost | Error text, no request; blank is **not** treated as 0 | |
 | P5 | Create: SKU `tst-001` (lowercase), Name `Test Glucometer`, category Diagnostic Devices, type Medical equipment, price `1500`, cost `900`, reorder `3`, **Published** ticked | Saved; you land on its edit page with "Product created." | |

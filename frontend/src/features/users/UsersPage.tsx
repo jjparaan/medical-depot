@@ -4,16 +4,28 @@ import { usersApi } from './api'
 import { AddUserModal } from './AddUserModal'
 import { EditUserModal } from './EditUserModal'
 import type { User } from './types'
+import { FilterBar, SelectFilter, TextFilter } from '@/shared/components/FilterBar'
+import { matches } from '@/shared/lib/matches'
 import { notify } from '@/shared/lib/notify'
 
 export function UsersPage() {
   const queryClient = useQueryClient()
   const [adding, setAdding] = useState(false)
   const [editing, setEditing] = useState<User | null>(null)
+  const [name, setName] = useState('')
+  const [username, setUsername] = useState('')
+  const [roleChoice, setRoleChoice] = useState('')
   const addOpener = useRef<HTMLElement | null>(null)
   const editOpener = useRef<HTMLElement | null>(null)
 
   const users = useQuery({ queryKey: ['admin', 'users'], queryFn: usersApi.users })
+  const all = users.data ?? []
+  const roles = [...new Set(all.flatMap((user) => user.roles))].sort((a, b) => a.localeCompare(b))
+  // An edit can leave nobody in the chosen role; the dropdown then shows, and means, "All roles" again.
+  const role = roles.includes(roleChoice) ? roleChoice : ''
+  const shown = all.filter(
+    (user) => matches(user.fullName, name) && matches(user.username, username) && (role === '' || user.roles.includes(role)),
+  )
 
   return (
     <div className="stack">
@@ -31,13 +43,26 @@ export function UsersPage() {
         </button>
       </div>
 
+      <FilterBar label="Filter users">
+        <TextFilter id="users-name" label="Name" value={name} onChange={setName} />
+        <TextFilter id="users-username" label="Username" value={username} onChange={setUsername} />
+        <SelectFilter
+          id="users-role"
+          label="Role"
+          value={role}
+          onChange={setRoleChoice}
+          options={[{ value: '', label: 'All roles' }, ...roles.map((value) => ({ value, label: value }))]}
+        />
+      </FilterBar>
+
       {users.isPending && <p role="status">Loading users…</p>}
       {users.isError && (
         <div role="alert" className="alert alert--error">
           Could not load users. Please try again.
         </div>
       )}
-      {users.data && (
+      {users.data && shown.length === 0 && <p>No users match.</p>}
+      {shown.length > 0 && (
         <table className="users-table" aria-label="Users">
           <thead>
             <tr>
@@ -51,7 +76,7 @@ export function UsersPage() {
             </tr>
           </thead>
           <tbody>
-            {users.data.map((user) => (
+            {shown.map((user) => (
               <tr key={user.id} className={user.isActive ? undefined : 'user-row--inactive'}>
                 <th scope="row" data-label="Name">
                   {user.fullName}

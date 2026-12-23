@@ -1,17 +1,17 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import type { FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { productsApi } from './api'
 import { CheckField } from '@/shared/components/Field'
+import { FilterBar, SelectFilter, TextFilter } from '@/shared/components/FilterBar'
 import { Pagination } from '@/shared/components/Pagination'
 import { formatMoney } from '@/shared/lib/format'
+import { useDebouncedSearch } from '@/shared/lib/useDebouncedSearch'
 
 export function ProductsPage() {
-  const [search, setSearch] = useState('')
-  const [term, setTerm] = useState('')
   const [categoryId, setCategoryId] = useState('')
   const [page, setPage] = useState(1)
+  const { input, setInput, term } = useDebouncedSearch(() => setPage(1))
   // The two stock filters live in the URL so links (the dashboard, the expiry bell) can open the page already filtered.
   const [params, setParams] = useSearchParams()
   const lowStockOnly = params.get('lowStock') === '1'
@@ -41,12 +41,6 @@ export function ProductsPage() {
     placeholderData: keepPreviousData,
   })
 
-  function onSearch(event: FormEvent) {
-    event.preventDefault()
-    setTerm(search.trim())
-    setPage(1)
-  }
-
   return (
     <div className="stack">
       <div className="row row--between">
@@ -56,56 +50,45 @@ export function ProductsPage() {
         </Link>
       </div>
 
-      <form role="search" className="filters" onSubmit={onSearch}>
-        <div className="field" style={{ flex: '1 1 14rem' }}>
-          <label htmlFor="product-search">Search products</label>
-          <input
-            id="product-search"
-            type="search"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Name, SKU or generic name"
-          />
-        </div>
-        <button type="submit" className="btn btn-primary">
-          Search
-        </button>
-      </form>
-
-      <div className="filters">
-        <div className="field filters__select">
-          <label htmlFor="product-category">Category</label>
-          <select
-            id="product-category"
-            value={categoryId}
-            onChange={(event) => {
-              setCategoryId(event.target.value)
-              setPage(1)
-            }}
-          >
-            <option value="">All categories</option>
-            {categories.data?.map((category) => (
-              <option key={category.id} value={category.id}>
-                {category.name}
-              </option>
-            ))}
-          </select>
-        </div>
+      <FilterBar label="Filter products">
+        <TextFilter
+          id="product-search"
+          label="Search products"
+          placeholder="Name, SKU or generic name"
+          value={input}
+          onChange={setInput}
+        />
+        <SelectFilter
+          id="product-category"
+          label="Category"
+          value={categoryId}
+          onChange={(id) => {
+            setCategoryId(id)
+            setPage(1)
+          }}
+          options={[
+            { value: '', label: 'All categories' },
+            ...(categories.data ?? []).map((category) => ({ value: category.id, label: category.name })),
+          ]}
+        />
+        <SelectFilter
+          id="product-expiry"
+          label="Expiry"
+          value={expiry}
+          onChange={(value) => setFilter('expiry', value || null)}
+          options={[
+            { value: '', label: 'Any' },
+            { value: 'expired', label: 'Expired' },
+            { value: 'soon', label: 'Expiring soon' },
+          ]}
+        />
         <CheckField
           id="low-stock-only"
           label="Low stock only"
           checked={lowStockOnly}
           onChange={(checked) => setFilter('lowStock', checked ? '1' : null)}
         />
-        <div className="field filters__select">
-          <label htmlFor="product-expiry">Expiry</label>
-          <select id="product-expiry" value={expiry} onChange={(event) => setFilter('expiry', event.target.value || null)}>
-            <option value="">Any</option>
-            <option value="expired">Expired</option>
-            <option value="soon">Expiring soon</option>
-          </select>
-        </div>
-      </div>
+      </FilterBar>
 
       {products.isPending && <p role="status">Loading products…</p>}
       {products.isError && (

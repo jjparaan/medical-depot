@@ -1,15 +1,16 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { adminInquiriesApi } from './api'
 import { CustomerCard } from './CustomerCard'
 import { InquiryRow } from './InquiryRow'
 import type { InquiryStatus } from './types'
 import { ApiError } from '@/shared/api/client'
+import { CheckField } from '@/shared/components/Field'
+import { FilterBar, TextFilter } from '@/shared/components/FilterBar'
 import { Pagination } from '@/shared/components/Pagination'
 import { notify } from '@/shared/lib/notify'
-
-const SEARCH_DEBOUNCE_MS = 300
+import { useDebouncedSearch } from '@/shared/lib/useDebouncedSearch'
 
 const filters: { label: string; value: InquiryStatus | '' }[] = [
   { label: 'All', value: '' },
@@ -31,10 +32,9 @@ export function InquiriesPage() {
     else next.delete('followUp')
     setSearchParams(next, { replace: true })
   }
-  const [searchInput, setSearchInput] = useState('')
-  const [search, setSearch] = useState('')
   const [grouped, setGrouped] = useState(true)
   const [page, setPage] = useState(1)
+  const { input: searchInput, setInput: setSearchInput, term: search, clear: clearSearch } = useDebouncedSearch(() => setPage(1))
   // The bell links to ?status=New. Arriving there shows the New chip with no search, so the announced inquiry is in view.
   const linkedNew = searchParams.get('status') === 'New'
   const [seenLinkedNew, setSeenLinkedNew] = useState(linkedNew)
@@ -42,8 +42,7 @@ export function InquiriesPage() {
     setSeenLinkedNew(linkedNew)
     if (linkedNew) {
       setStatus('New')
-      setSearchInput('')
-      setSearch('')
+      clearSearch()
       setPage(1)
     }
   }
@@ -55,16 +54,6 @@ export function InquiriesPage() {
   }
   // Explicit user choice per customer key; absent = default (open only when the customer shows a single inquiry).
   const [expansion, setExpansion] = useState<Record<string, boolean>>({})
-
-  useEffect(() => {
-    const trimmed = searchInput.trim()
-    if (trimmed === search) return
-    const timer = setTimeout(() => {
-      setSearch(trimmed)
-      setPage(1)
-    }, SEARCH_DEBOUNCE_MS)
-    return () => clearTimeout(timer)
-  }, [searchInput, search])
 
   const params = {
     status: dueOnly ? undefined : status || undefined,
@@ -123,55 +112,52 @@ export function InquiriesPage() {
     <div className="stack">
       <h1>Inquiries</h1>
 
-      <div className="chips" role="group" aria-label="Filter by status">
-        {filters.map((filter) => (
+      <FilterBar label="Filter inquiries">
+        <div className="chips" role="group" aria-label="Filter by status">
+          {filters.map((filter) => (
+            <button
+              key={filter.label}
+              type="button"
+              className="chip"
+              aria-pressed={!dueOnly && status === filter.value}
+              onClick={() => {
+                setStatus(filter.value)
+                setDueOnly(false)
+                setPage(1)
+              }}
+            >
+              {filter.label}
+            </button>
+          ))}
           <button
-            key={filter.label}
             type="button"
             className="chip"
-            aria-pressed={!dueOnly && status === filter.value}
+            aria-pressed={dueOnly}
             onClick={() => {
-              setStatus(filter.value)
-              setDueOnly(false)
+              setDueOnly(true)
               setPage(1)
             }}
           >
-            {filter.label}
+            {dueLabel}
           </button>
-        ))}
-        <button
-          type="button"
-          className="chip"
-          aria-pressed={dueOnly}
-          onClick={() => {
-            setDueOnly(true)
+        </div>
+        <TextFilter
+          id="inquiry-search"
+          label="Search inquiries"
+          placeholder="Name, phone or email"
+          value={searchInput}
+          onChange={setSearchInput}
+        />
+        <CheckField
+          id="inquiries-grouped"
+          label="Group by customer"
+          checked={grouped}
+          onChange={(checked) => {
+            setGrouped(checked)
             setPage(1)
           }}
-        >
-          {dueLabel}
-        </button>
-      </div>
-
-      <div className="inquiries-toolbar">
-        <input
-          type="search"
-          aria-label="Search inquiries"
-          placeholder="Search name, phone or email"
-          value={searchInput}
-          onChange={(event) => setSearchInput(event.target.value)}
         />
-        <label className="inquiries-toolbar__toggle">
-          <input
-            type="checkbox"
-            checked={grouped}
-            onChange={(event) => {
-              setGrouped(event.target.checked)
-              setPage(1)
-            }}
-          />
-          Group by customer
-        </label>
-      </div>
+      </FilterBar>
 
       {current.isPending && <p role="status">Loading inquiries…</p>}
       {current.isError && (

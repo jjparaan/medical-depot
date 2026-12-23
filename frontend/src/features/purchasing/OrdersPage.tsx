@@ -1,13 +1,14 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import type { FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { purchasingApi } from './api'
 import { PurchasingTabs } from './PurchasingTabs'
 import { statusBadge, statusLabels } from './status'
 import type { PurchaseOrderStatus } from './types'
+import { FilterBar, TextFilter } from '@/shared/components/FilterBar'
 import { Pagination } from '@/shared/components/Pagination'
 import { formatExpiryDate, formatMoney } from '@/shared/lib/format'
+import { useDebouncedSearch } from '@/shared/lib/useDebouncedSearch'
 
 const filters: { label: string; value: PurchaseOrderStatus | '' }[] = [
   { label: 'All', value: '' },
@@ -16,21 +17,14 @@ const filters: { label: string; value: PurchaseOrderStatus | '' }[] = [
 
 export function OrdersPage() {
   const [status, setStatus] = useState<PurchaseOrderStatus | ''>('')
-  const [search, setSearch] = useState('')
-  const [term, setTerm] = useState('')
   const [page, setPage] = useState(1)
+  const { input, setInput, term } = useDebouncedSearch(() => setPage(1))
 
   const orders = useQuery({
     queryKey: ['admin', 'purchase-orders', status, term, page],
     queryFn: () => purchasingApi.orders({ status: status || undefined, search: term, page }),
     placeholderData: keepPreviousData,
   })
-
-  function onSearch(event: FormEvent) {
-    event.preventDefault()
-    setTerm(search.trim())
-    setPage(1)
-  }
 
   return (
     <div className="stack">
@@ -42,38 +36,25 @@ export function OrdersPage() {
       </div>
       <PurchasingTabs />
 
-      <div className="chips" role="group" aria-label="Filter by status">
-        {filters.map((filter) => (
-          <button
-            key={filter.label}
-            type="button"
-            className="chip"
-            aria-pressed={status === filter.value}
-            onClick={() => {
-              setStatus(filter.value)
-              setPage(1)
-            }}
-          >
-            {filter.label}
-          </button>
-        ))}
-      </div>
-
-      <form role="search" className="filters" onSubmit={onSearch}>
-        <div className="field filters__search">
-          <label htmlFor="order-search">Search orders</label>
-          <input
-            id="order-search"
-            type="search"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Supplier or order number"
-          />
+      <FilterBar label="Filter orders">
+        <div className="chips" role="group" aria-label="Filter by status">
+          {filters.map((filter) => (
+            <button
+              key={filter.label}
+              type="button"
+              className="chip"
+              aria-pressed={status === filter.value}
+              onClick={() => {
+                setStatus(filter.value)
+                setPage(1)
+              }}
+            >
+              {filter.label}
+            </button>
+          ))}
         </div>
-        <button type="submit" className="btn btn-primary">
-          Search
-        </button>
-      </form>
+        <TextFilter id="order-search" label="Search orders" placeholder="Supplier or order number" value={input} onChange={setInput} />
+      </FilterBar>
 
       {orders.isPending && <p role="status">Loading orders…</p>}
       {orders.isError && (

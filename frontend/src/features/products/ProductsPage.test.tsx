@@ -58,7 +58,6 @@ describe('ProductsPage', () => {
     await screen.findByRole('list', { name: 'Products' })
 
     await user.type(screen.getByLabelText('Search products'), 'pcm')
-    await user.click(screen.getByRole('button', { name: 'Search' }))
     await waitFor(() => expect(lastParams(api).get('search')).toBe('pcm'))
 
     await user.selectOptions(screen.getByLabelText('Category'), '00000000-0000-4000-8000-0000000000c2')
