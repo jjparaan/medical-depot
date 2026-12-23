@@ -64,8 +64,6 @@ function SaleForm({ inquiryId, draft, onClose }: { inquiryId: string; draft: Sal
   const total = parsed.reduce((sum, p) => sum + lineTotal(p.quantity ?? 0, p.unitPrice ?? 0), 0)
 
   const record = useMutation({
-    // Offline it fails at once. By default it would wait, unseen, and go out later.
-    networkMode: 'always',
     // Every row is sent, zero quantities included, so the server's `lines[i]` keys match the rows shown.
     mutationFn: () =>
       salesApi.record(
