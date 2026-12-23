@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
+import { flushSync } from 'react-dom'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { purchasingApi } from './api'
 import { ProductPicker } from './ProductPicker'
@@ -123,6 +124,8 @@ function OrderForm({ order }: { order?: Order }) {
       })) ?? [],
   )
   const [errors, setErrors] = useState<Errors>(noErrors)
+  const form = useRef<HTMLFormElement>(null)
+  const search = useRef<HTMLInputElement>(null)
 
   const suppliers = useQuery({ queryKey: ['admin', 'suppliers'], queryFn: purchasingApi.suppliers })
   const active = suppliers.data?.filter((supplier) => supplier.isActive) ?? []
@@ -137,22 +140,49 @@ function OrderForm({ order }: { order?: Order }) {
       if (order && saved.status !== 'Draft') notify.warning('This order was placed meanwhile: your supplier and line changes were not saved.')
       else notify.success('Order saved.')
       void queryClient.invalidateQueries({ queryKey: ['admin'] })
-      navigate(`/admin/purchasing/orders/${saved.id}`)
     },
-    onError: (error, sent) => setErrors(serverErrors(error, sent)),
+    onError: (error, sent) => {
+      setErrors(serverErrors(error, sent))
+      // Someone else changed the order, so what is cached about it is out of date.
+      if (error instanceof ApiError && error.status === 409) void queryClient.invalidateQueries({ queryKey: ['admin'] })
+    },
   })
 
   function onSubmit(event: FormEvent) {
     event.preventDefault()
     const problems = check(chosen, lines)
-    setErrors(problems ?? noErrors)
-    if (problems) return
-    save.mutate({
-      supplierId: chosen,
-      expectedOn: expectedOn || null,
-      notes: notes.trim() || null,
-      lines: lines.map((line) => ({ productId: line.productId, quantity: Number(line.quantity), unitCost: Number(line.unitCost) })),
+    // Rendered at once, so that the first field marked invalid can be found.
+    flushSync(() => setErrors(problems ?? noErrors))
+    if (problems) {
+      form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
+      return
+    }
+    save.mutate(
+      {
+        supplierId: chosen,
+        expectedOn: expectedOn || null,
+        notes: notes.trim() || null,
+        lines: lines.map((line) => ({ productId: line.productId, quantity: Number(line.quantity), unitCost: Number(line.unitCost) })),
+      },
+      // Given here rather than to useMutation: it is not called once the form is gone, so someone who left is not pulled back.
+      { onSuccess: (saved) => navigate(`/admin/purchasing/orders/${saved.id}`) },
+    )
+  }
+
+  function remove(productId: string) {
+    const index = lines.findIndex((line) => line.productId === productId)
+    const neighbour = lines[index + 1] ?? lines[index - 1]
+    flushSync(() => {
+      setLines((current) => current.filter((line) => line.productId !== productId))
+      setErrors((current) => {
+        const rest = { ...current.lines }
+        delete rest[productId]
+        return { ...current, lines: rest }
+      })
     })
+    // The line itself, not a field or button in it: no keyboard pops up and a second Enter removes nothing.
+    if (neighbour) document.getElementById(`line-${neighbour.productId}`)?.focus()
+    else search.current?.focus()
   }
 
   const add = (product: ProductOption) =>
@@ -166,7 +196,7 @@ function OrderForm({ order }: { order?: Order }) {
   const total = lines.reduce((sum, line) => sum + lineTotal(line), 0)
 
   return (
-    <form className="stack" onSubmit={onSubmit} noValidate>
+    <form ref={form} className="stack" onSubmit={onSubmit} noValidate>
       <h1>{order ? `Edit ${order.number}` : 'New order'}</h1>
       {errors.form && (
         <div role="alert" className="alert alert--error">
@@ -231,12 +261,12 @@ function OrderForm({ order }: { order?: Order }) {
 
       <div className="card stack">
         <h2>Products</h2>
-        <ProductPicker taken={lines.map((line) => line.productId)} onPick={add} error={error('lines')} />
+        <ProductPicker taken={lines.map((line) => line.productId)} onPick={add} error={error('lines')} inputRef={search} />
         {lines.length === 0 && <p className="muted">No lines yet.</p>}
         {lines.map((line) => {
           const lineError = errors.lines[line.productId] ?? {}
           return (
-            <fieldset key={line.productId} className="order-line">
+            <fieldset key={line.productId} id={`line-${line.productId}`} tabIndex={-1} className="order-line">
               <legend>
                 {line.name} ({line.sku})
               </legend>
@@ -271,7 +301,7 @@ function OrderForm({ order }: { order?: Order }) {
                   type="button"
                   className="btn btn-danger"
                   aria-label={`Remove ${line.name}`}
-                  onClick={() => setLines((current) => current.filter((other) => other.productId !== line.productId))}
+                  onClick={() => remove(line.productId)}
                 >
                   Remove
                 </button>
@@ -286,7 +316,7 @@ function OrderForm({ order }: { order?: Order }) {
         <Link to={order ? `/admin/purchasing/orders/${order.id}` : '/admin/purchasing'} className="btn">
           Cancel
         </Link>
-        <button type="submit" className="btn btn-primary" disabled={save.isPending}>
+        <button type="submit" className="btn btn-primary" disabled={save.isPending || !suppliers.data}>
           Save order
         </button>
       </div>

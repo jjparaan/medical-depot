@@ -214,6 +214,98 @@ describe('OrderFormPage: new order', () => {
   })
 })
 
+describe('OrderFormPage: focus and timing', () => {
+  it('returns focus to the product search after a product is picked', async () => {
+    const user = userEvent.setup()
+    mockApi(routes())
+    renderApp(NEW)
+    await screen.findByLabelText('Add a product')
+
+    await addProduct(user, /Gauze/)
+
+    expect(screen.getByLabelText('Add a product')).toHaveFocus()
+  })
+
+  it('moves focus to a neighbouring line when one is removed, and to the search when none is left', async () => {
+    const user = userEvent.setup()
+    mockApi(routes())
+    renderApp(NEW)
+    await screen.findByLabelText('Add a product')
+    await addProduct(user, /Paracetamol/)
+    await addProduct(user, /Gauze/)
+
+    await user.click(screen.getByRole('button', { name: 'Remove Paracetamol 500mg' }))
+    expect(line('Gauze')).toHaveFocus()
+
+    await user.click(screen.getByRole('button', { name: 'Remove Gauze Pad' }))
+    expect(screen.getByLabelText('Add a product')).toHaveFocus()
+  })
+
+  it('forgets the errors of a removed line', async () => {
+    const user = userEvent.setup()
+    mockApi(routes())
+    renderApp(NEW)
+    await chooseSupplier(user)
+    await addProduct(user, /Gauze/)
+    await setNumber(user, within(line('Gauze')).getByLabelText('Quantity'), '0')
+    await save(user)
+
+    await user.click(screen.getByRole('button', { name: 'Remove Gauze Pad' }))
+    await addProduct(user, /Gauze/)
+
+    expect(within(line('Gauze')).getByLabelText('Quantity')).not.toHaveAttribute('aria-invalid')
+  })
+
+  it('moves focus to the first invalid field when the form is not sent', async () => {
+    const user = userEvent.setup()
+    mockApi(routes())
+    renderApp(NEW)
+    await screen.findByRole('option', { name: 'Acme Medical Supply' })
+    await addProduct(user, /Gauze/)
+    await setNumber(user, within(line('Gauze')).getByLabelText('Quantity'), '0')
+
+    await save(user)
+    expect(screen.getByLabelText('Supplier')).toHaveFocus()
+
+    await chooseSupplier(user)
+    await save(user)
+    expect(within(line('Gauze')).getByLabelText('Quantity')).toHaveFocus()
+  })
+
+  it.each([
+    ['are loading', () => new Promise(() => {})],
+    ['could not be loaded', () => jsonResponse(500, {})],
+  ])('cannot save while the suppliers %s', async (_, suppliers) => {
+    mockApi({ ...routes(), [SUPPLIERS]: suppliers })
+
+    renderApp(NEW)
+
+    expect(await screen.findByRole('button', { name: 'Save order' })).toBeDisabled()
+  })
+
+  it('stays where the user went if they leave before the save returns', async () => {
+    const user = userEvent.setup()
+    let answer: (response: Response) => void = () => {}
+    mockApi({
+      ...routes(),
+      [CREATE]: () => new Promise<Response>((resolve) => (answer = resolve)),
+      'GET /api/admin/purchase-orders': () => ({ items: [], total: 0, page: 1, pageSize: 20 }),
+    })
+    renderApp(NEW)
+    await chooseSupplier(user)
+    await addProduct(user, /Gauze/)
+    await save(user)
+    await user.click(screen.getByRole('link', { name: 'Cancel' }))
+    await screen.findByText('No purchase orders found.')
+
+    answer(jsonResponse(201, purchaseOrder()))
+
+    expect(await screen.findByText('Order saved.')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Purchase order' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'All' })).toBeInTheDocument()
+  })
+})
+
 describe('OrderFormPage: editing a draft', () => {
   const draft = () => purchaseOrder({ expectedOn: '2026-12-28', notes: 'Call first' })
 
@@ -256,7 +348,7 @@ describe('OrderFormPage: editing a draft', () => {
 
   it("shows the server's sentence when the order can no longer be edited", async () => {
     const user = userEvent.setup()
-    mockApi({
+    const api = mockApi({
       ...routes(),
       [GET_ONE]: draft,
       [UPDATE]: () => jsonResponse(409, { title: 'This order is cancelled and can no longer be edited.' }),
@@ -267,6 +359,8 @@ describe('OrderFormPage: editing a draft', () => {
     await save(user)
 
     expect(await screen.findByRole('alert')).toHaveTextContent('This order is cancelled and can no longer be edited.')
+    // What is cached about the order is out of date now.
+    await waitFor(() => expect(api.callsTo(GET_ONE)).toHaveLength(2))
   })
 
   it('asks for another supplier when the one on the draft is inactive', async () => {

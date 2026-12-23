@@ -496,7 +496,8 @@ input[type='checkbox']:disabled { opacity: 0.55; cursor: not-allowed; }
 }
 
 /* Mark as sold dialog: one boxed group per inquiry line. */
-.sale-line { border: 1px solid var(--color-border); border-radius: 8px; padding: 0.5rem 0.75rem 0.75rem; margin: 0; min-width: 0; }
+/* Not `margin: 0`: the top margin is left to `.stack`, which spaces the lines. */
+.sale-line { border: 1px solid var(--color-border); border-radius: 8px; padding: 0.5rem 0.75rem 0.75rem; margin-inline: 0; margin-bottom: 0; min-width: 0; }
 .sale-line legend { font-weight: 600; padding: 0 0.25rem; }
 .sale-line__total { margin: 0.5rem 0 0; text-align: right; }
 
@@ -599,7 +600,8 @@ input[type='checkbox']:disabled { opacity: 0.55; cursor: not-allowed; }
 .picker__option:hover:not(:disabled) { background: #eef2f4; }
 .picker__option:disabled { cursor: not-allowed; }
 .picker__option:focus-visible { outline: 3px solid var(--color-primary); outline-offset: -3px; }
-.order-line { min-width: 0; margin: 0; padding: 0.5rem 0.75rem 0.75rem; border: 1px solid var(--color-border); border-radius: 8px; }
+.order-line { min-width: 0; margin-inline: 0; margin-bottom: 0; padding: 0.5rem 0.75rem 0.75rem; border: 1px solid var(--color-border); border-radius: 8px; }
+.order-line:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 2px; }
 .order-line legend { padding: 0 0.25rem; font-weight: 600; overflow-wrap: anywhere; }
 .order-line__fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; margin-bottom: 0.5rem; }
 .order-total { text-align: right; }

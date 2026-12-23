@@ -1,5 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
+import type { RefObject } from 'react'
 import { purchasingApi } from './api'
 import type { ProductOption } from './types'
 import { Field } from '@/shared/components/Field'
@@ -12,10 +13,12 @@ interface ProductPickerProps {
   taken: string[]
   onPick: (product: ProductOption) => void
   error?: string
+  /** The search box, so that the form can send focus to it. */
+  inputRef: RefObject<HTMLInputElement | null>
 }
 
 /** A search box for the products an order line can be for; choosing a result adds it and clears the box. */
-export function ProductPicker({ taken, onPick, error }: ProductPickerProps) {
+export function ProductPicker({ taken, onPick, error, inputRef }: ProductPickerProps) {
   const [input, setInput] = useState('')
   const [term, setTerm] = useState('')
 
@@ -36,6 +39,7 @@ export function ProductPicker({ taken, onPick, error }: ProductPickerProps) {
     <div className="stack">
       <Field id="product-picker" label="Add a product" error={error}>
         <input
+          ref={inputRef}
           id="product-picker"
           type="search"
           autoComplete="off"
@@ -66,6 +70,8 @@ export function ProductPicker({ taken, onPick, error }: ProductPickerProps) {
                     onPick(product)
                     setInput('')
                     setTerm('')
+                    // The button just clicked goes away with the results; typing the next product is what comes next.
+                    inputRef.current?.focus()
                   }}
                 >
                   <strong>{product.name}</strong>
