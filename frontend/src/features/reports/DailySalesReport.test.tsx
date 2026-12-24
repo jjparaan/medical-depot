@@ -1,0 +1,285 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { daysFromTodayInManila, formatDateTime, formatExpiryDate, formatMoney, todayInManila } from '@/shared/lib/format'
+import { signedIn } from '@/shared/test/auth'
+import { pickDate } from '@/shared/test/datePicker'
+import { jsonResponse, mockApi } from '@/shared/test/mockApi'
+import { renderApp } from '@/shared/test/render'
+import { downloadCsv } from './csv'
+import { ROUTES, dailySales, reportsServer, salesDay } from './reportsFixtures'
+
+vi.mock('./csv', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./csv')>()),
+  downloadCsv: vi.fn(),
+}))
+
+beforeEach(() => vi.mocked(downloadCsv).mockClear())
+
+const serve = (overrides: Parameters<typeof reportsServer>[0] = {}, user = signedIn('Owner')) =>
+  mockApi({ ...user, ...reportsServer(overrides) })
+
+const INTRO = 'What was sold, by day in Philippine time. Voided sales are left out of totals.'
+const RANGE = '/admin/reports?report=sales&from=2026-12-22&to=2026-12-24'
+const DAY = `${RANGE}&day=2026-12-24`
+
+const cellTexts = (row: HTMLElement) => within(row).getAllByRole('cell').map((cell) => cell.textContent)
+const bodyRows = (table: HTMLElement) => within(within(table).getAllByRole('rowgroup')[1]).getAllByRole('row')
+
+describe('Daily sales tab', () => {
+  it('is a fifth tab for someone who holds sales, without the period buttons or the demand sentence', async () => {
+    serve()
+
+    renderApp('/admin/reports?report=sales')
+
+    expect(await screen.findByRole('heading', { name: 'Daily sales' })).toBeInTheDocument()
+    const tabs = within(screen.getByRole('navigation', { name: 'Reports' }))
+    expect(tabs.getAllByRole('link')).toHaveLength(5)
+    expect(tabs.getByRole('link', { name: 'Daily sales' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.queryByRole('group', { name: 'Period' })).not.toBeInTheDocument()
+    expect(screen.getByText(INTRO)).toBeInTheDocument()
+    expect(screen.queryByText(/these figures are demand/)).not.toBeInTheDocument()
+  })
+
+  it('keeps the demand sentence on the other tabs', async () => {
+    serve()
+
+    renderApp('/admin/reports')
+
+    expect(await screen.findByText(/these figures are demand/)).toBeInTheDocument()
+    expect(screen.queryByText(INTRO)).not.toBeInTheDocument()
+  })
+
+  it('is not there without sales: the address falls back to Top products and nothing about sales is asked', async () => {
+    const server = serve({}, signedIn('Investor'))
+
+    renderApp('/admin/reports?report=sales&day=2026-12-24')
+
+    expect(await screen.findByRole('heading', { name: 'Most inquired products' })).toBeInTheDocument()
+    expect(within(screen.getByRole('navigation', { name: 'Reports' })).getAllByRole('link')).toHaveLength(4)
+    expect(screen.queryByRole('link', { name: 'Daily sales' })).not.toBeInTheDocument()
+    expect(server.calls.filter((call) => call.url.pathname.startsWith('/api/admin/reports/sales'))).toHaveLength(0)
+  })
+})
+
+describe('Daily sales range', () => {
+  it('starts on the last 7 days ending today', async () => {
+    const server = serve()
+
+    renderApp('/admin/reports?report=sales')
+
+    await screen.findByRole('table', { name: 'Daily sales' })
+    const { searchParams } = server.callsTo(ROUTES.dailySales)[0].url
+    expect(searchParams.get('from')).toBe(daysFromTodayInManila(-6))
+    expect(searchParams.get('to')).toBe(todayInManila())
+  })
+
+  it.each([
+    ['from=2026-01-01&to=2026-06-01', 'Choose 92 days or fewer.'],
+    ['from=2025-01-01&to=2025-04-03', 'Choose 92 days or fewer.'],
+    ['from=2025-03-02&to=2025-03-01', 'From cannot be after To.'],
+    [`from=${todayInManila()}&to=${daysFromTodayInManila(1)}`, 'To cannot be after today.'],
+    ['from=2025-02-30&to=2025-03-01', 'Enter a date as yyyy-MM-dd.'],
+  ])('says what is wrong with %s and loads nothing', async (query, message) => {
+    const server = serve()
+
+    renderApp(`/admin/reports?report=sales&${query}`)
+
+    expect(await screen.findByText(message)).toBeInTheDocument()
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    expect(server.callsTo(ROUTES.dailySales)).toHaveLength(0)
+  })
+
+  it('takes 92 days', async () => {
+    const server = serve()
+
+    renderApp('/admin/reports?report=sales&from=2025-01-01&to=2025-04-02')
+
+    await screen.findByRole('table', { name: 'Daily sales' })
+    expect(server.callsTo(ROUTES.dailySales)).toHaveLength(1)
+  })
+
+  it('loads the range chosen with the date pickers', async () => {
+    const server = serve()
+    const user = userEvent.setup()
+    renderApp('/admin/reports?report=sales&from=2025-03-10&to=2025-03-20')
+    await screen.findByRole('table', { name: 'Daily sales' })
+
+    await pickDate(user, '2025-03-25', /^To/)
+
+    await waitFor(() => expect(server.callsTo(ROUTES.dailySales)).toHaveLength(2))
+    const { searchParams } = server.callsTo(ROUTES.dailySales)[1].url
+    expect([searchParams.get('from'), searchParams.get('to')]).toEqual(['2025-03-10', '2025-03-25'])
+    expect(screen.getByRole('link', { name: 'Daily sales' })).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('shows a row per day, linked to that day, and a total row that does not sort', async () => {
+    serve()
+    const user = userEvent.setup()
+    renderApp(RANGE)
+    const table = await screen.findByRole('table', { name: 'Daily sales' })
+
+    const rows = bodyRows(table)
+    expect(rows).toHaveLength(3)
+    expect(within(rows[0]).getByRole('link', { name: formatExpiryDate('2026-12-24') })).toHaveAttribute('href', DAY)
+    expect(cellTexts(rows[0])).toEqual(['2', ...[1280, 12, 20, 700, 580].map(formatMoney)])
+    const total = () => within(table).getAllByRole('row').slice(-1)[0]
+    expect(within(total()).getByRole('rowheader')).toHaveTextContent('Total')
+    expect(cellTexts(total())).toEqual(['3', ...[1780, 12, 20, 1000, 780].map(formatMoney)])
+
+    await user.click(within(table).getByRole('button', { name: 'Revenue' }))
+
+    expect(bodyRows(table).map((row) => cellTexts(row)[1])).toEqual([0, 500, 1280].map(formatMoney))
+    expect(within(total()).getByRole('rowheader')).toHaveTextContent('Total')
+  })
+
+  it('exports the day rows and the total', async () => {
+    serve()
+    const user = userEvent.setup()
+    renderApp(RANGE)
+
+    await user.click(await screen.findByRole('button', { name: 'Export CSV' }))
+
+    expect(downloadCsv).toHaveBeenCalledExactlyOnceWith('daily-sales-2026-12-22-to-2026-12-24.csv', [
+      ['Date', 'Sales', 'Revenue', 'VAT removed', 'Discount', 'Cost', 'Profit'],
+      ['2026-12-24', 2, 1280, 12, 20, 700, 580],
+      ['2026-12-23', 0, 0, 0, 0, 0, 0],
+      ['2026-12-22', 1, 500, 0, 0, 300, 200],
+      ['Total', 3, 1780, 12, 20, 1000, 780],
+    ])
+  })
+
+  it('says when it could not load, and Retry tries again', async () => {
+    let calls = 0
+    serve({ [ROUTES.dailySales]: () => (++calls === 1 ? jsonResponse(500, { title: 'boom' }) : dailySales()) })
+    const user = userEvent.setup()
+    renderApp(RANGE)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load this report.')
+    await user.click(screen.getByRole('button', { name: 'Retry' }))
+
+    expect(await screen.findByRole('table', { name: 'Daily sales' })).toBeInTheDocument()
+  })
+})
+
+describe('Daily sales day', () => {
+  it('opens from the range and goes back to the same one', async () => {
+    const server = serve()
+    const user = userEvent.setup()
+    renderApp(RANGE)
+
+    await user.click(await screen.findByRole('link', { name: formatExpiryDate('2026-12-24') }))
+    expect(await screen.findByRole('region', { name: 'Totals' })).toBeInTheDocument()
+    expect(server.callsTo(ROUTES.salesDay)).toHaveLength(1)
+    await user.click(screen.getByRole('link', { name: 'Back to all days' }))
+
+    expect(await screen.findByRole('link', { name: formatExpiryDate('2026-12-24') })).toHaveAttribute('href', DAY)
+  })
+
+  it('shows the totals, every sale, the items and the discounts', async () => {
+    serve()
+
+    renderApp(DAY)
+
+    const totals = await screen.findByRole('region', { name: 'Totals' })
+    expect(screen.getByRole('heading', { name: formatExpiryDate('2026-12-24') })).toBeInTheDocument()
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent).slice(1)).toEqual([
+      'Totals', 'Sales', 'Items sold', 'Discounts and VAT',
+    ])
+    for (const [label, value] of [
+      ['Sales', '2'],
+      ['Revenue', formatMoney(1280)],
+      ['VAT removed', formatMoney(12)],
+      ['Discount', formatMoney(20)],
+      ['Cost', formatMoney(700)],
+      ['Profit', formatMoney(580)],
+    ]) {
+      expect(within(totals).getByRole('region', { name: label })).toHaveTextContent(value)
+    }
+
+    const sales = bodyRows(screen.getByRole('table', { name: 'Sales' }))
+    expect(sales).toHaveLength(3)
+    expect(within(sales[0]).getByRole('link', { name: formatDateTime('2026-12-24T01:15:00Z') })).toHaveAttribute('href', '/admin/sales/s1')
+    expect(cellTexts(sales[0])).toEqual(['Ana Reyes', 'Inquiry', 'Senior citizen', formatMoney(80), 'Olive Owner'])
+    expect(within(sales[1]).getByText('Voided')).toHaveClass('badge')
+    expect(cellTexts(sales[1])[0]).toContain('Walk-in customer')
+    expect(within(sales[0]).queryByText('Voided')).not.toBeInTheDocument()
+
+    const items = bodyRows(screen.getByRole('table', { name: 'Items sold' }))
+    expect(within(items[0]).getByRole('rowheader')).toHaveTextContent('Blood Pressure Monitor')
+    expect(cellTexts(items[0])).toEqual(['1', ...[1200, 650, 550].map(formatMoney)])
+
+    const discounts = bodyRows(screen.getByRole('table', { name: 'Discounts and VAT' }))
+    expect(discounts.map((row) => within(row).getByRole('rowheader').textContent)).toEqual(['Senior citizen', 'PWD'])
+    expect(cellTexts(discounts[0])).toEqual(['1', formatMoney(12), formatMoney(20)])
+  })
+
+  it('shows the time as plain text to someone who cannot open sales', async () => {
+    serve({}, signedIn('Owner', 'No Till', ['reports', 'sales']))
+
+    renderApp(DAY)
+
+    const table = await screen.findByRole('table', { name: 'Sales' })
+    expect(within(table).getByText(formatDateTime('2026-12-24T01:15:00Z'))).toBeInTheDocument()
+    expect(within(table).queryByRole('link')).not.toBeInTheDocument()
+  })
+
+  it('exports every sale with its status, and the items', async () => {
+    serve()
+    const user = userEvent.setup()
+    renderApp(DAY)
+
+    await user.click(await screen.findByRole('button', { name: 'Export sales CSV' }))
+    await user.click(screen.getByRole('button', { name: 'Export items CSV' }))
+
+    expect(vi.mocked(downloadCsv).mock.calls).toEqual([
+      [
+        'sales-2026-12-24.csv',
+        [
+          ['Time', 'Customer', 'Source', 'Discount', 'Status', 'Total', 'Sold by'],
+          [formatDateTime('2026-12-24T01:15:00Z'), 'Ana Reyes', 'Inquiry', 'Senior citizen', 'Completed', 80, 'Olive Owner'],
+          [formatDateTime('2026-12-24T03:30:00Z'), 'Walk-in customer', 'Walk-in', '', 'Voided', 999, 'Sam Staff'],
+          [formatDateTime('2026-12-24T06:45:00Z'), 'Ben Cruz', 'Phone', '', 'Completed', 1200, 'Sam Staff'],
+        ],
+      ],
+      [
+        'items-2026-12-24.csv',
+        [
+          ['Product', 'Quantity', 'Revenue', 'Cost', 'Profit'],
+          ['Blood Pressure Monitor', 1, 1200, 650, 550],
+          ['Paracetamol 500mg', 4, 80, 50, 30],
+        ],
+      ],
+    ])
+  })
+
+  it('says so for a day with no sales', async () => {
+    serve({ [ROUTES.salesDay]: () => ({ ...salesDay(), sales: [], items: [] }) })
+
+    renderApp(DAY)
+
+    expect(await screen.findByText('No sales on this day.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Export/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Back to all days' })).toBeInTheDocument()
+  })
+
+  it('says when it could not load, and Retry tries again', async () => {
+    let calls = 0
+    serve({ [ROUTES.salesDay]: () => (++calls === 1 ? jsonResponse(500, { title: 'boom' }) : salesDay()) })
+    const user = userEvent.setup()
+    renderApp(DAY)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load this report.')
+    await user.click(screen.getByRole('button', { name: 'Retry' }))
+
+    expect(await screen.findByRole('region', { name: 'Totals' })).toBeInTheDocument()
+  })
+
+  it('shows the range when the day in the address is not a date', async () => {
+    serve()
+
+    renderApp(`${RANGE}&day=nonsense`)
+
+    expect(await screen.findByRole('table', { name: 'Daily sales' })).toBeInTheDocument()
+  })
+})

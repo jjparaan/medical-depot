@@ -465,6 +465,7 @@ input[type='checkbox']:disabled { opacity: 0.55; cursor: not-allowed; }
 .report-table th, .report-table td { padding: 0.5rem 0.75rem; text-align: left; vertical-align: middle; border-bottom: 1px solid var(--color-border); }
 .report-table thead th { font-size: 0.875rem; color: var(--color-muted); background: #eef2f4; }
 .report-table tbody th { font-weight: 600; overflow-wrap: anywhere; }
+.report-table tfoot th, .report-table tfoot td { font-weight: 700; border-bottom: 0; }
 .report-table .num { text-align: right; font-variant-numeric: tabular-nums; }
 .change { white-space: nowrap; }
 .change--up { color: var(--color-success-text); }
@@ -472,10 +473,10 @@ input[type='checkbox']:disabled { opacity: 0.55; cursor: not-allowed; }
 
 /* Phones: each row becomes a card with a label above each value (same pattern as the users and settings tables). */
 @media (max-width: 719px) {
-  .report-table, .report-table tbody, .report-table tr, .report-table th, .report-table td { display: block; width: 100%; }
+  .report-table, .report-table tbody, .report-table tfoot, .report-table tr, .report-table th, .report-table td { display: block; width: 100%; }
   .report-table { border: 0; background: transparent; }
   .report-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .report-table tbody tr { margin-bottom: 0.75rem; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius); overflow: hidden; }
+  .report-table tbody tr, .report-table tfoot tr { margin-bottom: 0.75rem; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius); overflow: hidden; }
   .report-table th, .report-table td { border-bottom: 0; }
   .report-table td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 0.25rem; font-size: 0.875rem; font-weight: 600; color: var(--color-muted); }
   .report-table .num { text-align: left; }

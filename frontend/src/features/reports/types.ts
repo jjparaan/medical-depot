@@ -60,3 +60,63 @@ export interface OpenInquiries {
   sevenDaysOrMore: number
   oldest: OpenInquiryRow[]
 }
+
+/** Money and count of completed sales. */
+export interface SalesTotals {
+  salesCount: number
+  revenue: number
+  vatRemoved: number
+  discount: number
+  cost: number
+  profit: number
+}
+
+export interface DailySalesRow extends SalesTotals {
+  /** A Philippine calendar day, "yyyy-MM-dd". */
+  date: string
+}
+
+export interface DailySales {
+  from: string
+  to: string
+  /** Every day of the range, newest first. */
+  days: DailySalesRow[]
+  total: SalesTotals
+}
+
+export interface DaySaleRow {
+  id: string
+  soldAt: string
+  customerName: string | null
+  source: 'Inquiry' | 'WalkIn' | 'Phone' | 'Chat' | 'Other'
+  discountType: 'Senior' | 'Pwd' | null
+  /** A voided sale is listed but counted in no figure. */
+  voided: boolean
+  total: number
+  soldBy: string
+}
+
+export interface DayItemRow {
+  productId: string
+  name: string
+  quantity: number
+  revenue: number
+  cost: number
+  profit: number
+}
+
+export interface DayDiscountRow {
+  type: 'Senior' | 'Pwd'
+  salesCount: number
+  vatRemoved: number
+  discount: number
+}
+
+export interface SalesDay {
+  date: string
+  total: SalesTotals
+  /** Oldest first. */
+  sales: DaySaleRow[]
+  items: DayItemRow[]
+  discounts: DayDiscountRow[]
+}

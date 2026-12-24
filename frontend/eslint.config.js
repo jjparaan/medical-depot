@@ -25,7 +25,7 @@ const SLICES = {
   notifications: ['auth'],
   products: [],
   purchasing: ['auth'],
-  reports: ['auth'],
+  reports: ['auth', 'sales'],
   roles: ['auth'],
   sales: ['auth'],
   settings: [],
