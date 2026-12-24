@@ -284,6 +284,50 @@ describe('MarkSoldModal, senior/PWD discount', () => {
     expect(api.callsTo(RECORD)[0].body).toMatchObject({ discount: { type: 'Pwd', name: 'Maria Santos', idNumber: 'PWD-1' } })
   })
 
+  it('warns when the sale was recorded at another amount than the one previewed', async () => {
+    const user = userEvent.setup()
+    // The store stopped being VAT-registered, or a product lost the discount, after the dialog read it.
+    const { onClose } = setup(() => sale({ total: 1225 }))
+    await open()
+    await waitFor(() => expect(screen.getByLabelText('Discount')).toBeEnabled())
+    await user.selectOptions(screen.getByLabelText('Discount'), 'Pwd')
+    await user.type(screen.getByLabelText('ID number'), 'PWD-1')
+
+    await user.click(recordButton())
+
+    expect(
+      await screen.findByText('Sale recorded, but the amount to pay is ₱1,225.00, not ₱1,217.86: the discount settings changed.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Sale recorded.')).not.toBeInTheDocument()
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+  })
+
+  it('reads the draft again when the server says none of the products gets the discount', async () => {
+    const user = userEvent.setup()
+    let refused = false
+    const stale = saleDraft()
+    mockApi({
+      ...signedIn('Staff'),
+      [DRAFT]: () => (refused ? saleDraft({ items: stale.items.map((item) => ({ ...item, discountEligible: false })) }) : stale),
+      [STORE]: () => storeInfo(),
+      [RECORD]: () => {
+        refused = true
+        return jsonResponse(400, { errors: { 'discount.type': ['None of these products gets the discount.'] } })
+      },
+    })
+    renderRoute(<MarkSoldModal inquiryId="i1" customerName="Maria Santos" onClose={() => {}} />)
+    await open()
+    await waitFor(() => expect(screen.getByLabelText('Discount')).toBeEnabled())
+    await user.selectOptions(screen.getByLabelText('Discount'), 'Senior')
+    await user.type(screen.getByLabelText('ID number'), 'SC-1')
+
+    await user.click(recordButton())
+
+    await waitFor(() => expect(row('Amoxicillin 500mg')).toHaveTextContent('No discount'))
+    expect(screen.getByLabelText('Sale total')).toHaveTextContent('To pay₱1,225.00')
+    expect(screen.getByLabelText('Discount')).toHaveAccessibleDescription('None of these products gets the discount.')
+  })
+
   it('puts the server discount errors on the discount fields', async () => {
     const user = userEvent.setup()
     setup(() =>

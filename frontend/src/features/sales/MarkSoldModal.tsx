@@ -4,6 +4,7 @@ import type { RefObject } from 'react'
 import { lineTotal, MAX_QUANTITY, parsePrice, parseQuantity, PRICE_MESSAGE } from './amounts'
 import { salesApi } from './api'
 import {
+  amountChangedWarning,
   checkDiscount,
   discountClaim,
   discountErrorKeys,
@@ -101,8 +102,12 @@ function SaleForm({ inquiryId, customerName, draft, onClose }: SaleFormProps) {
         })),
         discountClaim(discount, customerName),
       ),
-    onSuccess: async () => {
-      notify.success('Sale recorded.')
+    // The amount to pay on screen when the sale was sent; the preview can change while the server answers.
+    onMutate: () => totals.net,
+    onSuccess: async (sale, _sent, previewed) => {
+      const amountChanged = amountChangedWarning(sale, previewed)
+      if (amountChanged) notify.warning(amountChanged)
+      else notify.success('Sale recorded.')
       await queryClient.invalidateQueries({ queryKey: ['admin'] })
       onClose()
     },
@@ -119,7 +124,11 @@ function SaleForm({ inquiryId, customerName, draft, onClose }: SaleFormProps) {
       const keys = draft.items.flatMap((_, i) => [`lines[${i}].quantity`, `lines[${i}].unitPrice`])
       const split = splitErrors(error, [...keys, ...discountErrorKeys], FALLBACK_MESSAGE)
       // The VAT answer may have been taken back since it was read.
-      if (split.fieldErrors['discount.type']) void queryClient.invalidateQueries({ queryKey: storeInfoQuery.queryKey })
+      // The same goes for which products get the discount, which the draft says.
+      if (split.fieldErrors['discount.type']) {
+        void queryClient.invalidateQueries({ queryKey: storeInfoQuery.queryKey })
+        void queryClient.invalidateQueries({ queryKey: ['admin', 'sales', 'draft', inquiryId] })
+      }
       setServerErrors(split.fieldErrors)
       setFormMessage(split.formMessage)
     },

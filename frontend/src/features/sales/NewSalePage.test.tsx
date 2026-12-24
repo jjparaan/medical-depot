@@ -406,7 +406,10 @@ describe('NewSalePage, senior/PWD discount', () => {
 
   it('asks for the name and ID number, then sends them with the invoice number', async () => {
     const user = userEvent.setup()
-    const api = mockApi(discountRoutes())
+    const api = mockApi({
+      ...discountRoutes(),
+      [CREATE]: ({ body }: MockRequest) => jsonResponse(201, recorded(body as RecordWalkInSale, { total: 80 })),
+    })
     renderApp(NEW)
     await addProduct(user, /Paracetamol/)
     await chooseSenior(user)
@@ -427,6 +430,65 @@ describe('NewSalePage, senior/PWD discount', () => {
       discount: { type: 'Senior', name: 'Ana Cruz', idNumber: 'SC-1' },
       invoiceNumber: 'INV-7',
     })
+  })
+
+  it('warns when the sale was recorded at another amount than the one previewed', async () => {
+    const user = userEvent.setup()
+    mockApi({
+      ...discountRoutes(),
+      // The store stopped being VAT-registered after the form read it.
+      [CREATE]: ({ body }: MockRequest) => recorded(body as RecordWalkInSale, { total: 89.6 }),
+    })
+    renderApp(NEW)
+    await addProduct(user, /Paracetamol/)
+    await chooseSenior(user)
+    await user.type(screen.getByLabelText('Name on ID'), 'Ana')
+    await user.type(screen.getByLabelText('ID number'), 'SC-1')
+
+    await record(user)
+
+    expect(
+      await screen.findByText('Sale recorded, but the amount to pay is ₱89.60, not ₱80.00: the discount settings changed.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Sale recorded.')).not.toBeInTheDocument()
+  })
+
+  it('stops previewing a discount once the server says none of the products gets it', async () => {
+    const user = userEvent.setup()
+    mockApi({
+      ...discountRoutes(),
+      [CREATE]: () =>
+        jsonResponse(400, { errors: { 'discount.type': ['None of these products gets the discount.'] } }),
+    })
+    renderApp(NEW)
+    await addProduct(user, /Paracetamol/)
+    await chooseSenior(user)
+    await user.type(screen.getByLabelText('Name on ID'), 'Ana')
+    await user.type(screen.getByLabelText('ID number'), 'SC-1')
+
+    await record(user)
+
+    await waitFor(() => expect(line('Paracetamol')).toHaveTextContent('No discount'))
+    expect(screen.getByLabelText('Sale total')).toHaveTextContent('To pay₱112.00')
+    expect(discountSelect()).toHaveAccessibleDescription('None of these products gets the discount.')
+
+    await addProduct(user, /Gauze/)
+    expect(discountSelect()).not.toHaveAccessibleDescription('None of these products gets the discount.')
+  })
+
+  it('takes the missing-name message away once the customer name fills the field', async () => {
+    const user = userEvent.setup()
+    mockApi(discountRoutes())
+    renderApp(NEW)
+    await addProduct(user, /Paracetamol/)
+    await chooseSenior(user)
+    await record(user)
+    expect(screen.getByLabelText('Name on ID')).toHaveAccessibleDescription('Enter the name on the ID.')
+
+    await user.type(screen.getByLabelText('Customer name (optional)'), 'Lola')
+
+    expect(screen.getByLabelText('Name on ID')).toHaveValue('Lola')
+    expect(screen.getByLabelText('Name on ID')).not.toHaveAttribute('aria-invalid')
   })
 
   it('shows the server errors on the discount fields', async () => {

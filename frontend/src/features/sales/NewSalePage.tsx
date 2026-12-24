@@ -6,10 +6,12 @@ import { Link, useNavigate } from 'react-router-dom'
 import { lineTotal, MAX_QUANTITY, parsePrice, parseQuantity, PRICE_MESSAGE } from './amounts'
 import { salesApi } from './api'
 import {
+  amountChangedWarning,
   checkDiscount,
   discountClaim,
   discountErrorKeys,
   emptyDiscountForm,
+  NOTHING_ELIGIBLE_MESSAGE,
   previewLine,
   storeInfoQuery,
   sumAmounts,
@@ -113,9 +115,11 @@ const matches = (sale: Sale, sent: RecordWalkInSale) =>
     sale.lines.some((l) => l.productId === line.productId && l.quantity === line.quantity && l.unitPrice === line.unitPrice),
   )
 
-function announce(sale: Sale, sent: RecordWalkInSale) {
+function announce(sale: Sale, sent: RecordWalkInSale, previewed: number) {
+  const amountChanged = amountChangedWarning(sale, previewed)
   if (sale.status === 'Voided') notify.warning('This sale was already recorded and has since been voided.')
   else if (!matches(sale, sent)) notify.warning('This sale was already recorded before your last changes. The changes were not saved.')
+  else if (amountChanged) notify.warning(amountChanged)
   else notify.success('Sale recorded.')
 }
 
@@ -142,8 +146,10 @@ export function NewSalePage() {
 
   const record = useMutation({
     mutationFn: salesApi.recordWalkIn,
-    onSuccess: (sale, sent) => {
-      announce(sale, sent)
+    // The amount to pay on screen when the sale was sent; the preview can change while the server answers.
+    onMutate: () => totals.net,
+    onSuccess: (sale, sent, previewed) => {
+      announce(sale, sent, previewed)
       void queryClient.invalidateQueries({ queryKey: ['admin'] })
     },
     onError: (error, sent) => {
@@ -152,6 +158,16 @@ export function NewSalePage() {
       // The VAT answer may have been taken back since it was read.
       if (error instanceof ApiError && error.errors['discount.type'])
         void queryClient.invalidateQueries({ queryKey: storeInfoQuery.queryKey })
+      // The products sent have lost the discount since they were picked: stop previewing it for them.
+      if (error instanceof ApiError && error.errors['discount.type']?.includes(NOTHING_ELIGIBLE_MESSAGE)) {
+        const refused = new Set(sent.lines.map((line) => line.productId))
+        setRows((current) =>
+          current.map((row) =>
+            refused.has(row.product.id) ? { ...row, product: { ...row.product, discountEligible: false } } : row,
+          ),
+        )
+        void queryClient.invalidateQueries({ queryKey: ['admin', 'sales', 'product-options'] })
+      }
       // Stock moved under us, or the sale may have been recorded: what is cached is out of date.
       if (!isRefusal(error) || error.status === 409) void queryClient.invalidateQueries({ queryKey: ['admin'] })
     },
@@ -190,6 +206,8 @@ export function NewSalePage() {
   function add(product: SaleProductOption) {
     setRows((current) => [...current, { product, quantity: '1', unitPrice: product.price.toFixed(2) }])
     clearField('lines')
+    // "None of these products gets the discount." is no longer about these products.
+    clearField('discount.type')
   }
 
   function change(productId: string, field: 'quantity' | 'unitPrice', value: string) {
@@ -249,6 +267,8 @@ export function NewSalePage() {
             onChange={(event) => {
               setCustomerName(event.target.value)
               clearField('customerName')
+              // The name on the ID follows this one until it is edited itself.
+              if (discount.name === null) clearField('discount.name')
             }}
           />
         </Field>

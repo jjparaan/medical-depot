@@ -489,7 +489,7 @@ describe('InquiriesPage sales', () => {
         [DRAFT]: () => saleDraft(),
         [RECORD]: () => {
           recorded = true
-          return sale()
+          return sale({ total: 1225 }) // what saleDraft comes to
         },
       })
       renderApp('/admin/inquiries')

@@ -95,6 +95,7 @@ Do these in order. Each step points to the detailed test cases in section 2.
 | S16 | Staff and Owner, then SuperAdmin and Investor | Read notifications one by one and all at once and watch the shading and the badge follow, compare two people's bells, fix a problem and watch it go (and come back unread when it recurs), shorten the read retention in System Config and see read notifications leave and stay gone, watch a lot turn from expiring to expired, and see the empty bell | EX15–EX24 |
 | S17 | Staff, then Owner, SuperAdmin and Investor | Add suppliers, raise a purchase order, mark it ordered, receive it in parts into stock (with a lot for a tracked product), close it short, cancel another, and check cost price, On order, the audit log and who may do it | PO1–PO16 |
 | S18 | Staff, then Owner and a custom role | Record sales that did not come from an inquiry, try a shortage and a lost connection, find them on the **Sales** page, void one, and check who sees what | WS1–WS11 |
+| S19 | SuperAdmin, then Staff and Owner | See the discount disabled until the VAT answer is set, set it with the store details, record discounted sales from **New sale** and **Mark as sold**, print the slip, find them on the **Sales** page, void one, and repeat on a phone | SP1–SP9 |
 
 ---
 
@@ -209,13 +210,13 @@ Signed in as **SuperAdmin**. (Numbered 2.6b so the existing section numbers stay
 
 | ID | Steps | Expect | Result |
 |---|---|---|---|
-| G1 | SuperAdmin → **System Config** | Heading "System Config" and the note "Changes to built-in settings apply immediately. Added settings are stored for future use." A table "System settings" lists the eleven built-ins (admin_products_page_size 20, dashboard_expiry_list_size 10, dashboard_low_stock_list_size 10, expiry_alert_days 90, inquiry_max_per_minute_per_visitor 10, inquiry_max_quantity_per_line 999, notification_read_retention_hours 48, product_max_retail_price 10000000, report_range_days 7,30,90, shop_page_size 12, stock_history_rows 200) with columns Name, Value, Remarks, Modified On (date and time in your locale). Name is plain text; Value and Remarks are always editable. Save and Discard are disabled | |
+| G1 | SuperAdmin → **System Config** | Heading "System Config" and the note "Changes to built-in settings apply immediately. Added settings are stored for future use." A table "System settings" lists the fifteen built-ins (admin_products_page_size 20, dashboard_expiry_list_size 10, dashboard_low_stock_list_size 10, expiry_alert_days 90, inquiry_max_per_minute_per_visitor 10, inquiry_max_quantity_per_line 999, notification_read_retention_hours 48, product_max_retail_price 10000000, report_range_days 7,30,90, shop_page_size 12, stock_history_rows 200, store_address empty, store_name empty, store_tin empty, store_vat_registered 0) with columns Name, Value, Remarks, Modified On (date and time in your locale). Name is plain text; Value and Remarks are always editable. Save and Discard are disabled | |
 | G2 | Change Value of two rows (e.g. dashboard_low_stock_list_size `5`, stock_history_rows `50`) and edit one Remarks | Each edited row is tinted and shows a **Modified** badge; other rows do not. Save and Discard become enabled | |
 | G3 | Click **Save** | Message "Saved 3 settings." (or the number of rows changed); badges disappear; Modified On changed **only** on the edited rows | |
 | G4 | Edit a Value and press **Enter** inside any input | Saves exactly like clicking Save | |
 | G5 | Edit two rows, click **Discard** | Inputs go back to the saved text; Save and Discard disabled; no request made | |
 | G6 | Enter `0`, `1000`, `abc` and `1.5` in `inquiry_max_quantity_per_line`, saving each time | Error under that input each time ("Enter a whole number from 1 to 999."); your typed text is kept; other edited rows are **not** saved either (all or nothing) | |
-| G7 | Clear a Value completely and save; paste 501 characters into Remarks and save | "Value is required." / "Remarks must be 500 characters or fewer." under the right input; nothing sent | |
+| G7 | Clear a Value completely and save; paste 501 characters into Remarks and save | "Value is required." / "Remarks must be 500 characters or fewer." under the right input; nothing sent. `store_name`, `store_address` and `store_tin` are the exception: they may be empty, and an empty Value saves | |
 | G8 | **Add setting**: focus is in the Name field. Press **Escape** | Dialog closes and focus is back on the Add setting button. Reopen it and use **Cancel** the same way | |
 | G9 | Add: Name `Shop.Banner Text` (a dot and a space), then `9lives` | Error under Name each time ("Use lowercase letters, digits and underscores, starting with a letter (e.g. shop_page_size)."); the hint "Lowercase letters, digits and underscores, e.g. shop_page_size." stays visible. Change to `Shop_BannerText` (capitals are fine), Value `Welcome`, Remarks blank, press **Enter** → dialog closes, "Setting added.", the row is named `shop_bannertext` (lower-cased) and appears in alphabetical position; any unsaved edits in the table are untouched | |
 | G10 | Add again with Name `SHOP_BANNERTEXT` (different case), and with `stock_history_rows` | Error under Name: a setting with this name already exists | |
@@ -552,7 +553,7 @@ Open the browser dev tools → Network tab, then use the shop signed out.
 
 ### 2.8i Senior/PWD discount and sales slip (SuperAdmin, then Staff and Owner) — S19
 
-**Setup.** A fresh database with the demo data. Run SP1 to SP8 in order. **Set the VAT answer first** (SP2): the discount is off until it is answered. Use two products with stock: a medicine priced ₱112.00 and a piece of equipment.
+**Setup.** A fresh database with the demo data. Run SP1 to SP9 in order. Run SP1 **before** the VAT answer is set (SP2 sets it): the discount is off until it is answered. Use two products with stock: a medicine priced ₱112.00 and a piece of equipment.
 
 | ID | Steps | Expect | Result |
 |---|---|---|---|
@@ -590,6 +591,7 @@ Open the browser dev tools → Network tab, then use the shop signed out.
 | Notification read state (EX15–EX24) | | | |
 | Suppliers and purchase orders (PO) | | | |
 | Walk-in sales and the Sales page (WS) | | | |
+| Senior/PWD discount and sales slip (SP) | | | |
 | Auth, roles, users (A, U, R, X) | | | |
 | Roles & access (RB, CR) | | | |
 | System Config (G) | | | |

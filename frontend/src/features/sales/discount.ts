@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { salesApi } from './api'
+import { formatMoney } from '@/shared/lib/format'
 import type { Discount, DiscountType, Sale } from './types'
 
 /** The senior citizen / PWD sum of one line, as the server does it; in centavos, so no float drift. */
@@ -36,6 +37,16 @@ export const saleAmounts = (sale: Sale): Amounts => ({
   net: sale.total,
 })
 
+/**
+ * What to warn when the sale was stored at another amount than the one previewed, and so collected: the server goes by
+ * the eligibility and VAT answer of now, the preview by what the form read earlier. Null when they agree.
+ */
+export function amountChangedWarning(sale: Sale, previewed: number): string | null {
+  if (Math.round(sale.total * 100) === Math.round(previewed * 100)) return null
+  return `Sale recorded, but the amount to pay is ${formatMoney(sale.total)}, not ${formatMoney(previewed)}: the discount settings changed.`
+}
+
+export const NOTHING_ELIGIBLE_MESSAGE = 'None of these products gets the discount.'
 export const MARKED_DOWN_MESSAGE = 'This price is already marked down. Give the larger of the two discounts, not both.'
 export const VAT_UNANSWERED_MESSAGE = 'Set whether the store is VAT-registered in System Config first.'
 
