@@ -18,6 +18,7 @@ export const ROUTES = {
   dailySales: 'GET /api/admin/reports/sales',
   /** The day `salesDay()` describes. */
   salesDay: 'GET /api/admin/reports/sales/2026-12-24',
+  storeInfo: 'GET /api/admin/sales/store-info',
 } as const
 
 export const reportOptions = (overrides: Partial<ReportOptions> = {}): ReportOptions => ({
@@ -115,5 +116,6 @@ export const reportsServer = (overrides: Record<string, Handler> = {}): Record<s
   [ROUTES.open]: () => openReport(),
   [ROUTES.dailySales]: () => dailySales(),
   [ROUTES.salesDay]: () => salesDay(),
+  [ROUTES.storeInfo]: () => ({ storeName: 'Botica Uno', storeAddress: '', storeTin: '', vatRegistered: true }),
   ...overrides,
 })

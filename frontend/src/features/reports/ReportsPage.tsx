@@ -49,8 +49,8 @@ export function ReportsPage() {
   const range = chosen ?? options.data.defaultDays
   return (
     <div className="stack">
-      <h1>Reports</h1>
-      <p className="muted">
+      <h1 className="page-intro">Reports</h1>
+      <p className="muted page-intro">
         {tab === 'sales'
           ? 'What was sold, by day in Philippine time. Voided sales are left out of totals.'
           : 'Where customer interest is. An inquiry is interest, not a sale, so these figures are demand, not revenue.'}

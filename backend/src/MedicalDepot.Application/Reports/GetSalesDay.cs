@@ -25,7 +25,7 @@ public sealed class GetSalesDay(IAppDbContext db, TimeProvider clock)
             .Where(s => s.SoldAt >= start && s.SoldAt < end)
             .OrderBy(s => s.SoldAt).ThenBy(s => s.Id)
             .ToListAsync();
-        var completed = sales.Where(s => s.Status != SaleStatus.Voided).ToList();
+        var completed = sales.Where(s => s.Status == SaleStatus.Completed).ToList();
 
         var inquiryIds = sales.Where(s => s.InquiryId != null).Select(s => s.InquiryId!.Value).ToList();
         var inquiryNames = await db.Inquiries.AsNoTracking()

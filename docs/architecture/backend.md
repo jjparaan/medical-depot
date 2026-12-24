@@ -66,7 +66,7 @@ sees `IResult`, `HttpContext` or any other ASP.NET Core type.
 | `Settings/` | `ListSettings`, `CreateSetting`, `UpdateSettings` (shared rules in `SettingRules`) |
 | `Rbac/` | `GetRoleMatrix`, `UpdateRoleMatrix`, `CreateRole`, `DeleteRole` (shared rules in `RoleNameRules` and `RoleMessages`) |
 | `Audit/` | `ListAuditEntries`, `GetAuditFilters` (helpers: `AuditLog`, the `IAuditLog` implementation, `ChangeSet`, `AuditText` and `AuditLogExtensions.TryRecordAndSaveAsync`) |
-| `Reports/` | `GetReportOptions`, `GetTopInquired`, `GetDemandVsStock`, `GetInquiryVolume`, `GetOpenInquiries` (helpers: `ReportRange`, the period a report covers, and `PhilippineTime`, the UTC+08:00 dates and Monday weeks) |
+| `Reports/` | `GetReportOptions`, `GetTopInquired`, `GetDemandVsStock`, `GetInquiryVolume`, `GetOpenInquiries`, `GetDailySales`, `GetSalesDay` (helpers: `ReportRange`, the period a report covers, and `PhilippineTime`, the UTC+08:00 dates and Monday weeks) |
 
 `UserPolicy` holds who may manage whom. `UserPolicy.WithinAccess(caller, role, permissions)` is true for a SuperAdmin and otherwise
 only when every module the role holds is a module the caller holds. `UserPolicy.AssignableRoles` (Staff, Investor, then each
@@ -77,7 +77,7 @@ access than you."), so a caller cannot hand out or take over more access than th
 The request and response records (the JSON contract) sit next to the use case that uses them, e.g. `ProductRequest` and
 `AdminProductDto` in `Catalog/`.
 
-The `Reports/` use cases are read-only: they read inquiries, products and the stock ledger through `IAppDbContext` and
+The `Reports/` use cases are read-only: they read inquiries, products, sales and the stock ledger through `IAppDbContext` and
 aggregate in memory, like `GetDashboardSummary`, so they add no tables. Every date is a Philippine date (`PhilippineTime`).
 The API accepts any `range` from 1 to 3650 days or `all` (`ReportRange`), not only the values in the `report_range_days`
 setting, so editing that setting never breaks a page that is already open.
@@ -199,8 +199,8 @@ read from the token by the API) when they need to know who is calling.
   `Program.cs` this is the only Api code allowed to use Infrastructure types.
 - `Endpoints/<Feature>Endpoints.cs`: thin (`PurchasingEndpoints` maps `/api/admin/suppliers` and `/api/admin/purchase-orders`, both requiring `purchasing`). Each handler binds the request, calls one use case and maps the `Result` to an
   HTTP response. Route, verb, status codes and JSON are exactly what they were before the refactor. `ReportEndpoints`
-  maps `/api/admin/reports/*` (`options`, `top-inquired`, `demand-vs-stock`, `inquiry-volume`, `open-inquiries`) in a group
-  that requires the `reports` permission, and `SalesEndpoints` maps `/api/admin/sales` in two groups, one that requires
+  maps `/api/admin/reports/*` (`options`, `top-inquired`, `demand-vs-stock`, `inquiry-volume`, `open-inquiries`, `sales`, `sales/{day}`) in a group
+  that requires the `reports` permission (the two `sales` routes need the `sales` permission as well), and `SalesEndpoints` maps `/api/admin/sales` in two groups, one that requires
   `record_sales` (list, record, one sale, product options) and one that requires `sales` (`summary`, `{id}/void`); `AuditEndpoints` maps `/api/admin/audit` (`GET /`, `GET /filters`) in a group that requires `audit`; `StockEndpoints` also maps the batch routes (`GET` and `PUT /api/admin/products/{id}/batches`) under `products`; `NotificationEndpoints` maps `GET /api/notifications`, `POST /api/notifications/read` and `POST /api/notifications/read-all`, which are outside `/api/admin` and need only a signed-in user (see "Notification read state" above).
 - `Common/`: API-only helpers: `ResultHttp` (the single `Result` to `IResult` mapping: 400 validation problem, 404, 409 and
   401 problems; `ToOk`, `ToCreated`), `ClaimsPrincipalExtensions.ToCurrentUser`, `HttpCurrentActor` (the audit log's `ICurrentActor`), `PermissionAuthorization` (one policy per

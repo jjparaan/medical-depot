@@ -1,6 +1,6 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { daysFromTodayInManila, formatDateTime, formatExpiryDate, formatMoney, todayInManila } from '@/shared/lib/format'
 import { signedIn } from '@/shared/test/auth'
 import { pickDate } from '@/shared/test/datePicker'
@@ -281,5 +281,69 @@ describe('Daily sales day', () => {
     renderApp(`${RANGE}&day=nonsense`)
 
     expect(await screen.findByRole('table', { name: 'Daily sales' })).toBeInTheDocument()
+  })
+})
+
+describe('Daily sales printing', () => {
+  const header = () => document.querySelector<HTMLElement>('.daily-report .print-only')!
+
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  it.each([
+    ['range', RANGE, `${formatExpiryDate('2026-12-22')} to ${formatExpiryDate('2026-12-24')}`],
+    ['day', DAY, formatExpiryDate('2026-12-24')],
+  ])('prints the %s view, headed by the store, the title, the dates with their year and when', async (_, address, dates) => {
+    const print = vi.fn()
+    vi.stubGlobal('print', print)
+    serve()
+    const user = userEvent.setup()
+    renderApp(address)
+
+    await user.click(await screen.findByRole('button', { name: 'Print / Save as PDF' }))
+
+    expect(print).toHaveBeenCalledOnce()
+    await waitFor(() => expect(header()).toHaveTextContent('Botica Uno'))
+    expect(header()).toHaveTextContent('Daily sales')
+    expect(header()).toHaveTextContent(dates)
+    expect(header()).toHaveTextContent('Printed ')
+  })
+
+  it('dates the printout when it is printed, not when the page was opened', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-25T01:00:00Z'))
+    serve()
+    renderApp(RANGE)
+    await screen.findByRole('button', { name: 'Print / Save as PDF' })
+
+    vi.setSystemTime(new Date('2026-12-25T05:30:00Z'))
+    act(() => void window.dispatchEvent(new Event('beforeprint')))
+
+    expect(header()).toHaveTextContent(`Printed ${formatDateTime('2026-12-25T05:30:00Z')}`)
+  })
+
+  it.each([
+    ['is empty', () => ({ storeName: '', storeAddress: '', storeTin: '', vatRegistered: null })],
+    ['cannot be read', () => jsonResponse(500, { title: 'boom' })],
+  ])('leaves the store name out when it %s', async (_, answer) => {
+    const server = serve({ [ROUTES.storeInfo]: answer })
+    renderApp(RANGE)
+    await screen.findByRole('table', { name: 'Daily sales' })
+    await waitFor(() => expect(server.callsTo(ROUTES.storeInfo)).toHaveLength(1))
+
+    expect(header().firstElementChild).toHaveTextContent('Daily sales')
+  })
+
+  it('says a day after today has not happened, and asks nothing', async () => {
+    const server = serve()
+
+    renderApp(`${RANGE}&day=${daysFromTodayInManila(1)}`)
+
+    expect(await screen.findByText('That day has not happened yet.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Back to all days' })).toHaveAttribute('href', RANGE)
+    expect(screen.queryByRole('button', { name: /Retry|Print/ })).not.toBeInTheDocument()
+    expect(server.calls.filter((call) => call.url.pathname.startsWith('/api/admin/reports/sales'))).toHaveLength(0)
   })
 })

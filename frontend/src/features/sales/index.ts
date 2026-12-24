@@ -1,4 +1,5 @@
 // Public API of the sales slice (recording, listing, voiding and summarising sales).
+export { storeInfoQuery } from './discount'
 export { customerLabel, discountLabels, sourceLabels } from './labels'
 export { MarkSoldModal } from './MarkSoldModal'
 export { NewSalePage } from './NewSalePage'

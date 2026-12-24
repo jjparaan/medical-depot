@@ -4,6 +4,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { reportsApi } from './api'
 import { downloadCsv } from './csv'
 import { isDay } from './format'
+import { PrintButton, PrintHeader } from './PrintParts'
 import { ReportSection } from './ReportSection'
 import { dailyRows } from './salesCsv'
 import type { DailySales, DailySalesRow, SalesTotals } from './types'
@@ -104,11 +105,13 @@ export function DailySalesRange() {
   )
 
   return (
-    <div className="stack">
+    <div className="daily-report stack">
+      {!error && <PrintHeader dates={`${formatExpiryDate(from)} to ${formatExpiryDate(to)}`} />}
       <FilterBar label="Choose the dates">
         {dateField('from', 'From', from)}
         {dateField('to', 'To', to)}
       </FilterBar>
+      {!error && query.data && <PrintButton />}
       {error ? (
         <p role="alert" className="field-error">{error}</p>
       ) : (

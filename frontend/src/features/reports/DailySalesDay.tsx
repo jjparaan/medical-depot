@@ -1,8 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { reportsApi } from './api'
+import { BackToDays } from './BackToDays'
 import { downloadCsv } from './csv'
+import { PrintButton, PrintHeader } from './PrintParts'
 import { ReportSection } from './ReportSection'
 import { itemRows, saleRows } from './salesCsv'
 import type { DayItemRow, DaySaleRow, SalesTotals } from './types'
@@ -60,24 +62,17 @@ const stats = (t: SalesTotals): [label: string, value: string][] => [
 /** One day: its totals, every sale, what was sold and the senior/PWD discounts. Nothing is paged. */
 export function DailySalesDay({ day }: { day: string }) {
   const { can } = useAuth()
-  const [params] = useSearchParams()
   const [saleSort, setSaleSort] = useState<Sort<SaleKey>>({ by: 'time', dir: 'asc' })
   const [itemSort, setItemSort] = useState<Sort<ItemKey>>({ by: 'revenue', dir: 'desc' })
   const query = useQuery({ queryKey: ['admin', 'reports', 'sales-day', day], queryFn: () => reportsApi.salesDay(day) })
 
-  const range = new URLSearchParams(params)
-  range.delete('day')
-  const back = (
-    <div>
-      <Link to={{ search: `?${range}` }} className="tap-link">Back to all days</Link>
-    </div>
-  )
-
   // Loading, a failure and a day without sales are one card; the four sections only appear when there is something in them.
   if (!query.data || query.data.sales.length === 0) {
     return (
-      <div className="stack">
-        {back}
+      <div className="daily-report stack">
+        <PrintHeader dates={formatExpiryDate(day)} />
+        <BackToDays />
+        {query.data && <PrintButton />}
         <ReportSection
           id="sales-day"
           title={formatExpiryDate(day)}
@@ -92,9 +87,11 @@ export function DailySalesDay({ day }: { day: string }) {
   }
 
   return (
-    <div className="stack">
-      {back}
-      <h2>{formatExpiryDate(day)}</h2>
+    <div className="daily-report stack">
+      <PrintHeader dates={formatExpiryDate(day)} />
+      <BackToDays />
+      <PrintButton />
+      <h2 className="daily-report__day">{formatExpiryDate(day)}</h2>
 
       <ReportSection id="day-totals" title="Totals" query={query} isEmpty={() => false} emptyText="">
         {(data) => (
