@@ -179,7 +179,14 @@ export function SystemConfigPage() {
 
   return (
     <div className="stack">
-      <h1>System Config</h1>
+      <div className="row row--between">
+        <h1>System Config</h1>
+        {settings.data && (
+          <button ref={addButton} type="button" className="btn btn-primary" onClick={() => setAdding(true)}>
+            Add setting
+          </button>
+        )}
+      </div>
       <p className="muted">Changes to built-in settings apply immediately. Added settings are stored for future use.</p>
 
       <FilterBar label="Filter settings">
@@ -198,18 +205,13 @@ export function SystemConfigPage() {
 
       {settings.data && (
         <form className="stack" onSubmit={onSubmit} noValidate>
-          <div className="settings-toolbar">
-            <button ref={addButton} type="button" className="btn" onClick={() => setAdding(true)}>
-              Add setting
+          <div className="row row--actions">
+            <button type="button" className="btn" onClick={discard} disabled={!dirty || saving}>
+              Discard
             </button>
-            <div className="row">
-              <button type="button" className="btn" onClick={discard} disabled={!dirty || saving}>
-                Discard
-              </button>
-              <button type="submit" className="btn btn-primary" disabled={!dirty || saving}>
-                Save
-              </button>
-            </div>
+            <button type="submit" className="btn btn-primary" disabled={!dirty || saving}>
+              Save
+            </button>
           </div>
 
           {formError && (

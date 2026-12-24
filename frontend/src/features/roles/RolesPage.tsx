@@ -141,7 +141,20 @@ export function RolesPage() {
 
   return (
     <div className="stack">
-      <h1>Roles</h1>
+      <div className="row row--between">
+        <h1>Roles</h1>
+        {data && (
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={(event) => openDialog({ kind: 'add' }, event)}
+            disabled={!canChangeRoles}
+            aria-describedby={canChangeRoles ? undefined : ACTIONS_HINT_ID}
+          >
+            Add role
+          </button>
+        )}
+      </div>
       <p className="muted">
         Choose which modules each role can open. Changes apply immediately. SuperAdmin always has full access and cannot be
         changed.
@@ -156,13 +169,7 @@ export function RolesPage() {
 
       {data && (
         <form className="stack" onSubmit={onSubmit} noValidate>
-          <div className="roles-toolbar">
-            <button type="button" className="btn" onClick={(event) => openDialog({ kind: 'add' }, event)}
-              disabled={!canChangeRoles}
-              aria-describedby={canChangeRoles ? undefined : ACTIONS_HINT_ID}
-            >
-              Add role
-            </button>
+          <div className="row row--actions">
             <button type="button" className="btn" onClick={discard} disabled={!dirty || saving}>
               Discard
             </button>
