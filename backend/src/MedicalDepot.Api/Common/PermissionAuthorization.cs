@@ -26,11 +26,11 @@ public static class PermissionPolicy
     /// <summary>The name of the authorization policy that requires the permission <paramref name="key"/>.</summary>
     public static string Name(string key) => "permission:" + key;
 
-    /// <summary>Either way of recording a sale: without an inquiry, or from one.</summary>
-    public const string RecordsAnySale = Permissions.RecordSales + "|" + Permissions.Inquiries;
+    /// <summary>Who puts the store's name on paper: either way of recording a sale (for the slip), or <c>sales</c> (for the daily sales report).</summary>
+    public const string ReadsStoreInfo = Permissions.RecordSales + "|" + Permissions.Inquiries + "|" + Permissions.Sales;
 
     /// <summary>
-    /// One policy per registered permission, plus <see cref="RecordsAnySale"/>; whether a caller holds it is decided live by <see cref="PermissionHandler"/>.
+    /// One policy per registered permission, plus <see cref="ReadsStoreInfo"/>; whether a caller holds it is decided live by <see cref="PermissionHandler"/>.
     /// </summary>
     public static IServiceCollection AddPermissionPolicies(this IServiceCollection services)
     {
@@ -41,9 +41,9 @@ public static class PermissionPolicy
                 options.AddPolicy(Name(permission.Key), p => p
                     .RequireAuthenticatedUser()
                     .AddRequirements(new PermissionRequirement(permission.Key)));
-            options.AddPolicy(Name(RecordsAnySale), p => p
+            options.AddPolicy(Name(ReadsStoreInfo), p => p
                 .RequireAuthenticatedUser()
-                .AddRequirements(new PermissionRequirement(Permissions.RecordSales, Permissions.Inquiries)));
+                .AddRequirements(new PermissionRequirement(Permissions.RecordSales, Permissions.Inquiries, Permissions.Sales)));
         });
         return services;
     }

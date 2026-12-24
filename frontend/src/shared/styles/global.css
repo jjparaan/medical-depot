@@ -681,6 +681,8 @@ input[type='checkbox']:disabled { opacity: 0.55; cursor: not-allowed; }
   /* Not a footer group: that would repeat the total on every page. */
   .daily-report .report-table tfoot { display: table-row-group; }
   .daily-report .report-table tr { break-inside: avoid; }
+  /* A long name with no spaces must not push the columns after it off the paper. */
+  .daily-report .report-table td { overflow-wrap: anywhere; }
 }
 
 /* ---- sales slip: on the page only while printing, and then the only thing printed (A4 or an 80 mm receipt printer) ---- */
