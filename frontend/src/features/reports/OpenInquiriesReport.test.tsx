@@ -25,7 +25,7 @@ function AuthProbe() {
 const stat = (label: string) => within(screen.getByRole('region', { name: label }))
 
 describe('OpenInquiriesReport', () => {
-  it('counts open inquiries by how long they have waited and says the period does not apply', async () => {
+  it('counts open inquiries by how long they have waited and says all of them are counted', async () => {
     mockApi({ ...signedIn('Owner'), [ROUTES.open]: () => openReport() })
 
     renderRoute(<OpenInquiriesReport />)
@@ -35,7 +35,7 @@ describe('OpenInquiriesReport', () => {
     expect(stat('1 to 3 days').getByText('2')).toBeInTheDocument()
     expect(stat('3 to 7 days').getByText('1')).toBeInTheDocument()
     expect(stat('7 days or more').getByText('1')).toBeInTheDocument()
-    expect(screen.getByText(/not affected by the period/i)).toBeInTheDocument()
+    expect(screen.getByText(/every open inquiry is counted/i)).toBeInTheDocument()
   })
 
   it('lists the oldest open inquiries with status, age and item count, linking to the inbox for a user who holds inquiries', async () => {

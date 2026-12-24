@@ -7,18 +7,48 @@ import { renderApp } from '@/shared/test/render'
 import { ROUTES, reportOptions, reportsServer } from './reportsFixtures'
 
 describe('ReportsPage', () => {
-  it('shows the four reports and starts on the default range', async () => {
+  it('shows one report at a time behind four tabs, starting on Top products', async () => {
     const server = mockApi({ ...signedIn('Owner'), ...reportsServer() })
 
     renderApp('/admin/reports')
 
-    expect(await screen.findByRole('heading', { name: 'Reports' })).toBeInTheDocument()
     expect(await screen.findByRole('heading', { name: 'Most inquired products' })).toBeInTheDocument()
-    expect(await screen.findByRole('heading', { name: 'Demand vs stock' })).toBeInTheDocument()
-    expect(await screen.findByRole('heading', { name: 'Inquiry volume' })).toBeInTheDocument()
-    expect(await screen.findByRole('heading', { name: 'Open inquiries by age' })).toBeInTheDocument()
+    const tabs = within(screen.getByRole('navigation', { name: 'Reports' }))
+    expect(tabs.getAllByRole('link').map((a) => a.textContent)).toEqual([
+      'Top products', 'Demand vs stock', 'Inquiry volume', 'Open inquiries',
+    ])
+    expect(tabs.getByRole('link', { name: 'Top products' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.queryByRole('heading', { name: 'Demand vs stock' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: '30 days' })).toHaveAttribute('aria-pressed', 'true')
     expect(server.callsTo(ROUTES.top)[0].url.searchParams.get('range')).toBe('30')
+    expect(server.callsTo(ROUTES.demand)).toHaveLength(0)
+    expect(server.callsTo(ROUTES.volume)).toHaveLength(0)
+    expect(server.callsTo(ROUTES.open)).toHaveLength(0)
+  })
+
+  it('opens the report its tab names, and hides the period on Open inquiries', async () => {
+    mockApi({ ...signedIn('Owner'), ...reportsServer() })
+    const user = userEvent.setup()
+    renderApp('/admin/reports')
+    const tabs = within(await screen.findByRole('navigation', { name: 'Reports' }))
+
+    await user.click(tabs.getByRole('link', { name: 'Open inquiries' }))
+
+    expect(await screen.findByRole('heading', { name: 'Open inquiries by age' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Most inquired products' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Period' })).not.toBeInTheDocument()
+    expect(tabs.getByRole('link', { name: 'Open inquiries' })).toHaveAttribute('aria-current', 'page')
+    expect(tabs.getByRole('link', { name: 'Top products' })).not.toHaveAttribute('aria-current')
+  })
+
+  it('starts on the report named in the address, or Top products when the name is unknown', async () => {
+    mockApi({ ...signedIn('Owner'), ...reportsServer() })
+    const volume = renderApp('/admin/reports?report=volume')
+    expect(await screen.findByRole('heading', { name: 'Inquiry volume' })).toBeInTheDocument()
+    volume.unmount()
+
+    renderApp('/admin/reports?report=nonsense')
+    expect(await screen.findByRole('heading', { name: 'Most inquired products' })).toBeInTheDocument()
   })
 
   it('offers the configured ranges and starts on the configured default', async () => {
@@ -34,27 +64,24 @@ describe('ReportsPage', () => {
     expect(within(group).getByRole('button', { name: '14 days' })).toHaveAttribute('aria-pressed', 'true')
   })
 
-  it('refetches the three period reports when the range changes, but not the open-inquiries report', async () => {
+  it('keeps the chosen period when you change tab', async () => {
     const server = mockApi({ ...signedIn('Owner'), ...reportsServer() })
     const user = userEvent.setup()
     renderApp('/admin/reports')
-    await screen.findByRole('heading', { name: 'Open inquiries by age' })
     await screen.findByRole('table', { name: 'Most inquired products, 30 days' })
 
     await user.click(screen.getByRole('button', { name: '7 days' }))
     await screen.findByRole('table', { name: 'Most inquired products, 7 days' })
-    await user.click(screen.getByRole('button', { name: 'All time' }))
-    await screen.findByRole('table', { name: 'Most inquired products, All time' })
+    await user.click(screen.getByRole('link', { name: 'Demand vs stock' }))
+    await screen.findByRole('region', { name: 'Demand vs stock' })
 
     const ranges = (key: string) => server.callsTo(key).map((c) => c.url.searchParams.get('range'))
-    expect(ranges(ROUTES.top)).toEqual(['30', '7', 'all'])
-    expect(ranges(ROUTES.demand)).toEqual(['30', '7', 'all'])
-    expect(ranges(ROUTES.volume)).toEqual(['30', '7', 'all'])
-    expect(server.callsTo(ROUTES.open)).toHaveLength(1)
-    expect(screen.getByRole('button', { name: 'All time' })).toHaveAttribute('aria-pressed', 'true')
+    expect(ranges(ROUTES.top)).toEqual(['30', '7'])
+    await waitFor(() => expect(ranges(ROUTES.demand)).toEqual(['7']))
+    expect(screen.getByRole('button', { name: '7 days' })).toHaveAttribute('aria-pressed', 'true')
   })
 
-  it('keeps the other reports when one fails, and the failed one can retry', async () => {
+  it('keeps the tabs usable when a report fails, and the failed one can retry', async () => {
     let demandCalls = 0
     mockApi({
       ...signedIn('Owner'),
@@ -64,12 +91,11 @@ describe('ReportsPage', () => {
     })
     const user = userEvent.setup()
 
-    renderApp('/admin/reports')
+    renderApp('/admin/reports?report=demand')
 
     const demand = await screen.findByRole('region', { name: 'Demand vs stock' })
     expect(await within(demand).findByRole('alert')).toHaveTextContent('Could not load this report.')
-    expect(await screen.findByRole('table', { name: 'Most inquired products, 30 days' })).toBeInTheDocument()
-    expect(screen.getByRole('region', { name: 'Open inquiries by age' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Top products' })).toBeInTheDocument()
     await user.click(within(demand).getByRole('button', { name: 'Retry' }))
     await waitFor(() => expect(within(demand).queryByRole('alert')).not.toBeInTheDocument())
   })

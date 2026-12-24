@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { reportsApi } from './api'
 import { DemandVsStockReport } from './DemandVsStockReport'
 import { InquiryVolumeReport } from './InquiryVolumeReport'
@@ -8,13 +9,24 @@ import { RangeSelector } from './RangeSelector'
 import { TopInquiredReport } from './TopInquiredReport'
 import type { RangeValue } from './types'
 
+/** One tab per report. The first is shown when the address names none. */
+const TABS = [
+  { key: 'top', label: 'Top products' },
+  { key: 'demand', label: 'Demand vs stock' },
+  { key: 'volume', label: 'Inquiry volume' },
+  { key: 'open', label: 'Open inquiries' },
+] as const
+
 /**
- * The Reports module. The period selector applies to the first three reports; each report loads and fails on its own.
- * The choices come from /reports/options (System Config is not readable by every reader of Reports).
+ * The Reports module. One report at a time, named by `?report=`, so a refresh or Back keeps your place; only the report
+ * shown is loaded. The period selector applies to every report but Open inquiries, and survives a change of tab.
+ * The period choices come from /reports/options (System Config is not readable by every reader of Reports).
  */
 export function ReportsPage() {
   const options = useQuery({ queryKey: ['admin', 'reports', 'options'], queryFn: reportsApi.options })
   const [chosen, setChosen] = useState<RangeValue | null>(null)
+  const [params] = useSearchParams()
+  const tab = TABS.find((item) => item.key === params.get('report'))?.key ?? TABS[0].key
 
   if (options.isPending) return <p role="status">Loading reports…</p>
   if (options.isError) {
@@ -33,11 +45,22 @@ export function ReportsPage() {
     <div className="stack">
       <h1>Reports</h1>
       <p className="muted">Where customer interest is. An inquiry is interest, not a sale, so these figures are demand, not revenue.</p>
-      <RangeSelector rangeDays={options.data.rangeDays} value={range} onChange={setChosen} />
-      <TopInquiredReport range={range} />
-      <DemandVsStockReport range={range} />
-      <InquiryVolumeReport range={range} />
-      <OpenInquiriesReport />
+      <nav className="tabs" aria-label="Reports">
+        {TABS.map((item) => (
+          <Link
+            key={item.key}
+            to={{ search: item.key === TABS[0].key ? '' : `?report=${item.key}` }}
+            aria-current={item.key === tab ? 'page' : undefined}
+          >
+            {item.label}
+          </Link>
+        ))}
+      </nav>
+      {tab !== 'open' && <RangeSelector rangeDays={options.data.rangeDays} value={range} onChange={setChosen} />}
+      {tab === 'top' && <TopInquiredReport range={range} />}
+      {tab === 'demand' && <DemandVsStockReport range={range} />}
+      {tab === 'volume' && <InquiryVolumeReport range={range} />}
+      {tab === 'open' && <OpenInquiriesReport />}
     </div>
   )
 }
