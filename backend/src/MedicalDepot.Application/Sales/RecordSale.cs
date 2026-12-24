@@ -67,8 +67,9 @@ public sealed class RecordSale(IAppDbContext db, TimeProvider clock, IAuditLog a
             return Result<SaleDto>.Conflict(AlreadySold);
 
         sale.SoldAt = clock.GetUtcNow();
-        if (await SaleWriter.AddAsync(db, sale, chosen, ExpiryRules.Today(clock), vatRegistered) is { } shortage)
+        if (await SaleWriter.AddAsync(db, sale, chosen, ExpiryRules.Today(clock), vatRegistered, errors) is { } shortage)
             return Result<SaleDto>.Conflict(shortage);
+        if (errors.Any) return errors;
 
         audit.Record(new AuditRecord(
             AuditAreas.Sales, "sale.recorded",

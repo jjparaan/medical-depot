@@ -67,8 +67,9 @@ public sealed class RecordWalkInSale(IAppDbContext db, TimeProvider clock, IAudi
 
         sale.Source = source!.Value;
         sale.SoldAt = clock.GetUtcNow();
-        if (await SaleWriter.AddAsync(db, sale, items, ExpiryRules.Today(clock), vatRegistered) is { } shortage)
+        if (await SaleWriter.AddAsync(db, sale, items, ExpiryRules.Today(clock), vatRegistered, errors) is { } shortage)
             return Result<RecordedSale>.Conflict(shortage);
+        if (errors.Any) return errors;
 
         var total = AuditText.Money(sale.Lines.Sum(l => l.Net));
         audit.Record(new AuditRecord(

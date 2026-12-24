@@ -216,6 +216,45 @@ public class SeniorPwdDiscountTests(ApiFactory factory) : IClassFixture<ApiFacto
         Assert.Contains(oldIdNumber, await RawAsync(owner, $"{Url}/{sale.Id}"));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_product_unticked_while_the_sale_waits_for_it_is_not_recorded_with_an_empty_claim(bool fromInquiry)
+    {
+        await VatAsync(true);
+        var staff = await factory.ClientAsync(Roles.Staff);
+        var (inquiryId, lines) = await SalesSupport.ArrangeAsync(factory, new SaleLineSpec(1, 5, 112m));
+        var product = lines[0].Product;
+
+        var response = await factory.WithDbAsync(async db =>
+        {
+            // Hold the product's row, as an edit of it would, until the sale is waiting for it.
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            await db.LockProductAsync(product.Id);
+            var sending = fromInquiry
+                ? staff.PostJsonAsync($"/api/admin/inquiries/{inquiryId}/sale",
+                    new RecordSaleRequest([new SaleLineRequest(lines[0].ItemId, 1, 112m)], Senior))
+                : staff.PostJsonAsync(Url, Sale(Senior, (product, 1)));
+            for (var tries = 0; !await IsWaitingForALockAsync(); tries++)
+            {
+                Assert.True(tries < 200 && !sending.IsCompleted, "The sale never waited for the product.");
+                await Task.Delay(50);
+            }
+            await db.Products.Where(p => p.Id == product.Id).ExecuteUpdateAsync(p => p.SetProperty(x => x.SeniorPwdDiscount, false));
+            await transaction.CommitAsync();
+            return await sending;
+        });
+
+        var errors = await SettingsApi.ErrorsAsync(response);
+        Assert.Equal(["None of these products gets the discount."], errors["discount.type"]);
+        Assert.Equal(5, await SalesSupport.OnHandAsync(staff, product.Id));
+    }
+
+    private Task<bool> IsWaitingForALockAsync() =>
+        factory.WithDbAsync(async db => await db.Database.SqlQueryRaw<int>(
+            "SELECT count(*)::int AS \"Value\" FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'")
+            .SingleAsync() > 0);
+
     [Fact]
     public async Task The_list_filters_by_discount()
     {
