@@ -3,12 +3,32 @@ export type SaleStatus = 'Completed' | 'Voided'
 export type SaleSource = 'WalkIn' | 'Phone' | 'Chat' | 'Other' | 'Inquiry'
 export type WalkInSource = Exclude<SaleSource, 'Inquiry'>
 
+export type DiscountType = 'Senior' | 'Pwd'
+
+/** The claim sent with a sale. */
+export interface Discount {
+  type: DiscountType
+  name: string
+  idNumber: string
+}
+
+/** What the slip prints about the store, and whether senior/PWD discount can be given: null while the VAT question is unanswered. */
+export interface StoreInfo {
+  storeName: string
+  storeAddress: string
+  storeTin: string
+  vatRegistered: boolean | null
+}
+
 export interface SaleLine {
   productId: string
   productName: string
   quantity: number
   unitPrice: number
+  /** What was charged: quantity times unit price, less the two amounts below. */
   lineTotal: number
+  vatRemoved: number
+  discountAmount: number
 }
 
 export interface Sale {
@@ -26,6 +46,13 @@ export interface Sale {
   voidedBy: string | null
   voidReason: string | null
   lines: SaleLine[]
+  discountType: DiscountType | null
+  discountName: string | null
+  /** Also null on an older sale shown, on an inquiry, to someone who may only see today's ID numbers. */
+  discountIdNumber: string | null
+  invoiceNumber: string | null
+  vatRemoved: number
+  discountAmount: number
 }
 
 /** One row of the Sales list. */
@@ -39,6 +66,7 @@ export interface SaleSummary {
   units: number
   soldAt: string
   soldBy: string
+  discountType: DiscountType | null
 }
 
 /** A product as the New sale form offers it; `available` leaves out expired stock. */
@@ -48,6 +76,7 @@ export interface SaleProductOption {
   sku: string
   price: number
   available: number
+  discountEligible: boolean
 }
 
 /** A sale without an inquiry. The client creates the id, so sending it again cannot sell twice. */
@@ -56,6 +85,8 @@ export interface RecordWalkInSale {
   source: WalkInSource
   customerName: string | null
   lines: { productId: string; quantity: number; unitPrice: number }[]
+  discount?: Discount
+  invoiceNumber?: string
 }
 
 /** One inquiry line prefilled for the Mark as sold dialog: the asked quantity, the current price and the stock on hand. */
@@ -66,6 +97,7 @@ export interface SaleDraftItem {
   quantity: number
   unitPrice: number
   onHand: number
+  discountEligible: boolean
 }
 
 export interface SaleDraft {

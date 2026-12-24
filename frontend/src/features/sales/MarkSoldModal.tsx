@@ -3,6 +3,20 @@ import { useState } from 'react'
 import type { RefObject } from 'react'
 import { lineTotal, MAX_QUANTITY, parsePrice, parseQuantity, PRICE_MESSAGE } from './amounts'
 import { salesApi } from './api'
+import {
+  amountChangedWarning,
+  checkDiscount,
+  discountClaim,
+  discountErrorKeys,
+  emptyDiscountForm,
+  previewLine,
+  storeInfoQuery,
+  sumAmounts,
+  useStoreInfo,
+} from './discount'
+import type { DiscountForm } from './discount'
+import { DiscountFields, LineDiscount } from './DiscountFields'
+import { DiscountTotals } from './DiscountTotals'
 import type { SaleDraft } from './types'
 import { ApiError } from '@/shared/api/client'
 import { Field, firstError } from '@/shared/components/Field'
@@ -38,7 +52,7 @@ export function MarkSoldModal({ inquiryId, customerName, onClose, returnFocusTo 
           Could not load the sale details.
         </div>
       )}
-      {draft.data && <SaleForm inquiryId={inquiryId} draft={draft.data} onClose={onClose} />}
+      {draft.data && <SaleForm inquiryId={inquiryId} customerName={customerName} draft={draft.data} onClose={onClose} />}
       {!draft.data && (
         <div className="row row--actions">
           <button type="button" className="btn" onClick={onClose}>
@@ -50,18 +64,31 @@ export function MarkSoldModal({ inquiryId, customerName, onClose, returnFocusTo 
   )
 }
 
-function SaleForm({ inquiryId, draft, onClose }: { inquiryId: string; draft: SaleDraft; onClose: () => void }) {
+interface SaleFormProps {
+  inquiryId: string
+  customerName: string
+  draft: SaleDraft
+  onClose: () => void
+}
+
+function SaleForm({ inquiryId, customerName, draft, onClose }: SaleFormProps) {
   const queryClient = useQueryClient()
   const [rows, setRows] = useState<Row[]>(() =>
     draft.items.map((item) => ({ quantity: String(item.quantity), unitPrice: item.unitPrice.toFixed(2) })),
   )
   const [serverErrors, setServerErrors] = useState<Record<string, string[]>>({})
   const [formMessage, setFormMessage] = useState<string | null>(null)
+  const [discount, setDiscount] = useState<DiscountForm>(emptyDiscountForm)
+  const vatRegistered = useStoreInfo().data?.vatRegistered
 
   const parsed = rows.map((row) => ({ quantity: parseQuantity(row.quantity), unitPrice: parsePrice(row.unitPrice) }))
   const valid = parsed.every((p) => p.quantity !== null && p.unitPrice !== null)
   const anySold = parsed.some((p) => (p.quantity ?? 0) > 0)
-  const total = parsed.reduce((sum, p) => sum + lineTotal(p.quantity ?? 0, p.unitPrice ?? 0), 0)
+  const chosen = discount.type !== ''
+  const amounts = parsed.map((p, i) =>
+    previewLine(lineTotal(p.quantity ?? 0, p.unitPrice ?? 0), chosen && draft.items[i].discountEligible, vatRegistered),
+  )
+  const totals = sumAmounts(amounts)
 
   const record = useMutation({
     // Every row is sent, zero quantities included, so the server's `lines[i]` keys match the rows shown.
@@ -73,9 +100,14 @@ function SaleForm({ inquiryId, draft, onClose }: { inquiryId: string; draft: Sal
           quantity: parsed[i].quantity ?? 0,
           unitPrice: parsed[i].unitPrice ?? 0,
         })),
+        discountClaim(discount, customerName),
       ),
-    onSuccess: async () => {
-      notify.success('Sale recorded.')
+    // The amount to pay on screen when the sale was sent; the preview can change while the server answers.
+    onMutate: () => totals.net,
+    onSuccess: async (sale, _sent, previewed) => {
+      const amountChanged = amountChangedWarning(sale, previewed)
+      if (amountChanged) notify.warning(amountChanged)
+      else notify.success('Sale recorded.')
       await queryClient.invalidateQueries({ queryKey: ['admin'] })
       onClose()
     },
@@ -90,7 +122,13 @@ function SaleForm({ inquiryId, draft, onClose }: { inquiryId: string; draft: Sal
       }
       // Row keys are rendered next to their inputs; anything else (notably the form-level `lines` key) becomes the alert.
       const keys = draft.items.flatMap((_, i) => [`lines[${i}].quantity`, `lines[${i}].unitPrice`])
-      const split = splitErrors(error, keys, FALLBACK_MESSAGE)
+      const split = splitErrors(error, [...keys, ...discountErrorKeys], FALLBACK_MESSAGE)
+      // The VAT answer may have been taken back since it was read.
+      // The same goes for which products get the discount, which the draft says.
+      if (split.fieldErrors['discount.type']) {
+        void queryClient.invalidateQueries({ queryKey: storeInfoQuery.queryKey })
+        void queryClient.invalidateQueries({ queryKey: ['admin', 'sales', 'draft', inquiryId] })
+      }
       setServerErrors(split.fieldErrors)
       setFormMessage(split.formMessage)
     },
@@ -113,9 +151,10 @@ function SaleForm({ inquiryId, draft, onClose }: { inquiryId: string; draft: Sal
       noValidate
       onSubmit={(event) => {
         event.preventDefault()
-        setServerErrors({})
+        const problems = checkDiscount(discount, customerName)
+        setServerErrors(problems)
         setFormMessage(null)
-        record.mutate()
+        if (Object.keys(problems).length === 0) record.mutate()
       }}
     >
       {draft.items.map((item, i) => {
@@ -152,12 +191,34 @@ function SaleForm({ inquiryId, draft, onClose }: { inquiryId: string; draft: Sal
             <p className="sale-line__total">
               Line total <strong>{formatMoney(lineTotal(quantity ?? 0, unitPrice ?? 0))}</strong>
             </p>
+            {chosen && (
+              <LineDiscount
+                amounts={amounts[i]}
+                eligible={item.discountEligible}
+                markedDown={unitPrice !== null && unitPrice < item.unitPrice}
+              />
+            )}
           </fieldset>
         )
       })}
-      <p>
-        <strong>Total {formatMoney(total)}</strong>
-      </p>
+      <DiscountFields
+        form={discount}
+        customerName={customerName}
+        errors={serverErrors}
+        readOnly={record.isPending}
+        onChange={(patch, key) => {
+          setDiscount((current) => ({ ...current, ...patch }))
+          setFormMessage(null)
+          setServerErrors((current) => ({ ...current, [key]: [] }))
+        }}
+      />
+      {chosen ? (
+        <DiscountTotals amounts={totals} />
+      ) : (
+        <p>
+          <strong>Total {formatMoney(totals.net)}</strong>
+        </p>
+      )}
       {formMessage && (
         <div role="alert" className="alert alert--error">
           {formMessage}

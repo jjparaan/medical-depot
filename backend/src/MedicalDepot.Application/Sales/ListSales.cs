@@ -6,11 +6,11 @@ using Microsoft.EntityFrameworkCore;
 
 namespace MedicalDepot.Application.Sales;
 
-public record SalesQuery(string? Period, string? Source, string? Search, int Page, int PageSize, string? Sort = null, string? Dir = null);
+public record SalesQuery(string? Period, string? Source, string? Search, int Page, int PageSize, string? Sort = null, string? Dir = null, string? Discount = null);
 
 public record SaleSummaryDto(
     Guid Id, SaleSource Source, SaleStatus Status, string? CustomerName, Guid? InquiryId, decimal Total, int Units,
-    DateTimeOffset SoldAt, string SoldBy);
+    DateTimeOffset SoldAt, string SoldBy, DiscountType? DiscountType);
 
 /// <summary>
 /// One page of sales, newest first unless asked otherwise, from an inquiry or not, voided ones included. The period is today unless asked otherwise,
@@ -35,6 +35,9 @@ public sealed class ListSales(IAppDbContext db, ITextSearch search, IPermissionS
             source = SaleSources.Parse(request.Source);
             if (source is null) errors.Add("source", "Source must be WalkIn, Phone, Chat, Other or Inquiry.");
         }
+        var discount = request.Discount?.ToLowerInvariant();
+        if (!string.IsNullOrEmpty(discount) && discount != "any" && SaleDiscount.ParseType(discount) is null)
+            errors.Add("discount", "Discount must be senior, pwd or any.");
         var sort = Sorting.Parse(request.Sort, request.Dir, SortColumns, errors);
         if (errors.Any) return errors;
 
@@ -42,6 +45,8 @@ public sealed class ListSales(IAppDbContext db, ITextSearch search, IPermissionS
         var query = db.Sales.AsNoTracking().AsQueryable();
         if (SalesPeriodRules.From(period!.Value, clock.GetUtcNow()) is { } start) query = query.Where(s => s.SoldAt >= start);
         if (source is { } wanted) query = query.Where(s => s.Source == wanted);
+        if (discount == "any") query = query.Where(s => s.DiscountType != null);
+        else if (SaleDiscount.ParseType(discount) is { } type) query = query.Where(s => s.DiscountType == type);
         if (!string.IsNullOrWhiteSpace(request.Search))
         {
             var term = request.Search.Trim();
@@ -59,8 +64,8 @@ public sealed class ListSales(IAppDbContext db, ITextSearch search, IPermissionS
                     ? s.CustomerName
                     : db.Inquiries.Where(i => i.Id == s.InquiryId).Select(i => i.CustomerName).FirstOrDefault(),
                 s.InquiryId,
-                s.Lines.Sum(l => l.Quantity * l.UnitPrice), s.Lines.Sum(l => l.Quantity),
-                s.SoldAt, s.SoldBy))
+                s.Lines.Sum(l => l.Quantity * l.UnitPrice - l.VatRemoved - l.DiscountAmount), s.Lines.Sum(l => l.Quantity),
+                s.SoldAt, s.SoldBy, s.DiscountType))
             .ToListAsync();
         return new PagedResult<SaleSummaryDto>(items, total, page, pageSize);
     }
@@ -80,7 +85,7 @@ public sealed class ListSales(IAppDbContext db, ITextSearch search, IPermissionS
             "source" => query.OrderBy(s => s.Source, desc),
             "status" => query.OrderBy(s => s.Status, desc),
             "units" => query.OrderBy(s => s.Lines.Sum(l => l.Quantity), desc),
-            "total" => query.OrderBy(s => s.Lines.Sum(l => l.Quantity * l.UnitPrice), desc),
+            "total" => query.OrderBy(s => s.Lines.Sum(l => l.Quantity * l.UnitPrice - l.VatRemoved - l.DiscountAmount), desc),
             _ => query.OrderBy(s => s.SoldBy.ToLower(), desc),
         };
         return sorted.ThenByDescending(s => s.SoldAt).ThenByDescending(s => s.Id);

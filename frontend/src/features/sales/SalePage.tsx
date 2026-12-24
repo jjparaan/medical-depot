@@ -3,6 +3,8 @@ import { useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { salesApi } from './api'
 import { customerLabel, sourceLabels } from './labels'
+import { PrintSlipButton } from './PrintSlipButton'
+import { SaleClaim } from './SaleClaim'
 import type { Sale, SaleLine } from './types'
 import { VoidSaleModal } from './VoidSaleModal'
 import { useAuth } from '@/features/auth'
@@ -79,6 +81,7 @@ function SaleContent({ sale }: { sale: Sale }) {
           {voided && <span className="badge badge--bad">Voided</span>}
         </div>
         <div className="row">
+          <PrintSlipButton sale={sale} />
           {can('sales') && !voided && (
             <button
               type="button"
@@ -119,6 +122,7 @@ function SaleContent({ sale }: { sale: Sale }) {
             <dt>Total</dt>
             <dd className="price">{formatMoney(sale.total)}</dd>
           </div>
+          <SaleClaim sale={sale} />
           <div>
             <dt>Sold by</dt>
             <dd>{sale.soldBy}</dd>
@@ -163,7 +167,14 @@ function SaleContent({ sale }: { sale: Sale }) {
               <th role="rowheader" scope="row">{line.productName}</th>
               <td role="cell" data-label="Quantity" className="num">{line.quantity}</td>
               <td role="cell" data-label="Unit price" className="num">{formatMoney(line.unitPrice)}</td>
-              <td role="cell" data-label="Line total" className="num">{formatMoney(line.lineTotal)}</td>
+              <td role="cell" data-label="Line total" className="num">
+                {formatMoney(line.lineTotal)}
+                {(line.vatRemoved > 0 || line.discountAmount > 0) && (
+                  <div className="muted">
+                    VAT removed {formatMoney(line.vatRemoved)} · Discount {formatMoney(line.discountAmount)}
+                  </div>
+                )}
+              </td>
             </tr>
           ))}
         </tbody>

@@ -4,18 +4,19 @@ using Microsoft.AspNetCore.Authorization;
 
 namespace MedicalDepot.Api.Common;
 
-public sealed class PermissionRequirement(string permission) : IAuthorizationRequirement
+public sealed class PermissionRequirement(params string[] permissions) : IAuthorizationRequirement
 {
-    public string Permission { get; } = permission;
+    /// <summary>Holding any one of these is enough.</summary>
+    public string[] AnyOf { get; } = permissions;
 }
 
-/// <summary>Grants when any of the caller's roles (the JWT <c>role</c> claims) has the permission, judged live from the permission store.</summary>
+/// <summary>Grants when any of the caller's roles (the JWT <c>role</c> claims) has one of the permissions, judged live from the permission store.</summary>
 public sealed class PermissionHandler(IPermissionStore permissions) : AuthorizationHandler<PermissionRequirement>
 {
     protected override Task HandleRequirementAsync(AuthorizationHandlerContext context, PermissionRequirement requirement)
     {
         var roles = context.User.FindAll("role").Select(c => c.Value);
-        if (permissions.Has(roles, requirement.Permission)) context.Succeed(requirement);
+        if (requirement.AnyOf.Any(p => permissions.Has(roles, p))) context.Succeed(requirement);
         return Task.CompletedTask;
     }
 }
@@ -25,8 +26,11 @@ public static class PermissionPolicy
     /// <summary>The name of the authorization policy that requires the permission <paramref name="key"/>.</summary>
     public static string Name(string key) => "permission:" + key;
 
+    /// <summary>Either way of recording a sale: without an inquiry, or from one.</summary>
+    public const string RecordsAnySale = Permissions.RecordSales + "|" + Permissions.Inquiries;
+
     /// <summary>
-    /// One policy per registered permission; whether a caller holds it is decided live by <see cref="PermissionHandler"/>.
+    /// One policy per registered permission, plus <see cref="RecordsAnySale"/>; whether a caller holds it is decided live by <see cref="PermissionHandler"/>.
     /// </summary>
     public static IServiceCollection AddPermissionPolicies(this IServiceCollection services)
     {
@@ -37,6 +41,9 @@ public static class PermissionPolicy
                 options.AddPolicy(Name(permission.Key), p => p
                     .RequireAuthenticatedUser()
                     .AddRequirements(new PermissionRequirement(permission.Key)));
+            options.AddPolicy(Name(RecordsAnySale), p => p
+                .RequireAuthenticatedUser()
+                .AddRequirements(new PermissionRequirement(Permissions.RecordSales, Permissions.Inquiries)));
         });
         return services;
     }

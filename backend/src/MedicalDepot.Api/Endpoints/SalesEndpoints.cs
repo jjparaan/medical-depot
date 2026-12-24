@@ -15,6 +15,9 @@ public static class SalesEndpoints
         record.MapGet("/product-options", ProductOptions);
         record.MapGet("/{id:guid}", Get);
 
+        // Also for whoever records a sale from an inquiry, who may not hold record_sales; so it sits outside the group.
+        app.MapGet("/api/admin/sales/store-info", StoreInfo).RequirePermission(PermissionPolicy.RecordsAnySale);
+
         var manage = app.MapGroup("/api/admin/sales").RequirePermission(Permissions.Sales);
         manage.MapGet("/summary", Summary);
         manage.MapPost("/{id:guid}/void", Void);
@@ -23,8 +26,11 @@ public static class SalesEndpoints
 
     private static async Task<IResult> List(
         ListSales listSales, ClaimsPrincipal user, string? period, string? source, string? search, int page = 1, int pageSize = 20,
-        string? sort = null, string? dir = null) =>
-        (await listSales.ExecuteAsync(new SalesQuery(period, source, search, page, pageSize, sort, dir), user.ToCurrentUser())).ToOk();
+        string? sort = null, string? dir = null, string? discount = null) =>
+        (await listSales.ExecuteAsync(new SalesQuery(period, source, search, page, pageSize, sort, dir, discount), user.ToCurrentUser())).ToOk();
+
+    private static async Task<IResult> StoreInfo(GetStoreInfo getStoreInfo) =>
+        (await getStoreInfo.ExecuteAsync()).ToOk();
 
     /// <summary>201 for a new sale, 200 with the stored one when the same id was already recorded (a resend).</summary>
     private static async Task<IResult> Record(WalkInSaleRequest request, ClaimsPrincipal user, RecordWalkInSale recordWalkInSale) =>

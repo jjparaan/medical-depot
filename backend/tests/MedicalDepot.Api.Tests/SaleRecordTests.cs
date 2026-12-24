@@ -251,9 +251,9 @@ public class SaleRecordTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var draft = System.Text.Json.JsonSerializer.Deserialize<SaleDraftDto>(raw, HttpExtensions.Json)!;
         Assert.Equal(2, draft.Items.Count);
         var first = draft.Items.Single(i => i.InquiryItemId == lines[0].ItemId);
-        Assert.Equal(new SaleDraftItemDto(lines[0].ItemId, lines[0].Product.Id, lines[0].Product.Name, 2, 5.50m, 10), first);
+        Assert.Equal(new SaleDraftItemDto(lines[0].ItemId, lines[0].Product.Id, lines[0].Product.Name, 2, 5.50m, 10, true), first);
         var second = draft.Items.Single(i => i.InquiryItemId == lines[1].ItemId);
-        Assert.Equal(new SaleDraftItemDto(lines[1].ItemId, lines[1].Product.Id, lines[1].Product.Name, 4, 12.00m, 7), second);
+        Assert.Equal(new SaleDraftItemDto(lines[1].ItemId, lines[1].Product.Id, lines[1].Product.Name, 4, 12.00m, 7, true), second);
 
         var sold = await staff.PostJsonAsync($"/api/admin/products/{lines[0].Product.Id}/stock-movements",
             new StockMovementRequest(-4, StockReason.Sold, null));

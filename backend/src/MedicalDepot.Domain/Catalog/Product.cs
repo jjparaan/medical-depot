@@ -23,6 +23,9 @@ public class Product
     public bool IsPrescriptionOnly { get; set; }
     public bool IsPublished { get; set; }
     public bool TracksExpiry { get; set; }
+
+    /// <summary>Whether the senior citizen / PWD discount applies to this product.</summary>
+    public bool SeniorPwdDiscount { get; set; }
     public string? ImageUrl { get; set; }
     public int ReorderLevel { get; set; }
     public DateTimeOffset CreatedAt { get; set; }

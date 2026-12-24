@@ -126,9 +126,9 @@ public class SalesListTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.DoesNotContain("cost", await response.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
         Assert.Equal(
             [
-                new SaleProductOptionDto(tracked.Id, $"A {key}", tracked.Sku, 5.50m, 5),
-                new SaleProductOptionDto(plain.Id, $"B {key}", plain.Sku, 12m, 7),
-                new SaleProductOptionDto(empty.Id, $"C {key}", empty.Sku, 5.50m, 0),
+                new SaleProductOptionDto(tracked.Id, $"A {key}", tracked.Sku, 5.50m, 5, true),
+                new SaleProductOptionDto(plain.Id, $"B {key}", plain.Sku, 12m, 7, true),
+                new SaleProductOptionDto(empty.Id, $"C {key}", empty.Sku, 5.50m, 0, true),
             ],
             await response.ReadAsAsync<List<SaleProductOptionDto>>());
 

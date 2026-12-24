@@ -71,6 +71,15 @@ public class SystemSettingsCache : ISystemSettings
         return definition.ParseList(definition.DefaultValue)!;
     }
 
+    /// <summary>A built-in text setting. A missing or over-long stored value gives the built-in default.</summary>
+    public string GetText(string name)
+    {
+        var definition = Definition(name, SettingKind.Text);
+        return _values.TryGetValue(SystemSetting.Normalize(name), out var text) && text.Length <= definition.Max
+            ? text
+            : definition.DefaultValue;
+    }
+
     // Asking for a name that is not a built-in of the right kind is a programming error, not bad data.
     private static SettingDefinition Definition(string name, SettingKind kind) =>
         SettingDefinitions.Find(name) is { } definition && definition.Kind == kind

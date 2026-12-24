@@ -33,6 +33,14 @@ public class Sale
     /// <summary>The optional name on a sale without an inquiry. A sale from an inquiry takes the name from the inquiry.</summary>
     public string? CustomerName { get; set; }
 
+    /// <summary>The senior citizen / PWD claim: all three are null, or all three are set.</summary>
+    public DiscountType? DiscountType { get; set; }
+    public string? DiscountName { get; set; }
+    public string? DiscountIdNumber { get; set; }
+
+    /// <summary>The number of the BIR invoice the store issued for this sale, when staff noted it.</summary>
+    public string? InvoiceNumber { get; set; }
+
     public SaleStatus Status { get; set; } = SaleStatus.Completed;
     public DateTimeOffset SoldAt { get; set; }
     public string SoldBy { get; set; } = "";
@@ -52,6 +60,13 @@ public class SaleLine
     public int Quantity { get; set; }
     public decimal UnitPrice { get; set; }
     public decimal UnitCost { get; set; }
+
+    /// <summary>The VAT taken out and the 20% taken off for a senior/PWD discount; 0 on a line that got none.</summary>
+    public decimal VatRemoved { get; set; }
+    public decimal DiscountAmount { get; set; }
+
+    /// <summary>What the line was charged. Not stored; queries spell the same sum out.</summary>
+    public decimal Net => Quantity * UnitPrice - VatRemoved - DiscountAmount;
 
     /// <summary>Which batches the line took its stock from (empty for a product that does not track expiry).</summary>
     public List<SaleLineAllocation> Allocations { get; set; } = [];

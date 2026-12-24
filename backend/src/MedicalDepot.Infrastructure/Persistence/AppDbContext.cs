@@ -245,6 +245,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             e.Property(s => s.Status).HasConversion<string>().HasMaxLength(20);
             e.Property(s => s.Source).HasConversion<string>().HasMaxLength(20);
             e.Property(s => s.CustomerName).HasMaxLength(120);
+            e.Property(s => s.DiscountType).HasConversion<string>().HasMaxLength(10);
+            e.Property(s => s.DiscountName).HasMaxLength(120);
+            e.Property(s => s.DiscountIdNumber).HasMaxLength(40);
+            e.Property(s => s.InvoiceNumber).HasMaxLength(40);
+            // A discount claim is recorded whole or not at all.
+            e.ToTable(t => t.HasCheckConstraint("CK_Sales_Discount",
+                "(\"DiscountType\" IS NULL) = (\"DiscountName\" IS NULL) AND (\"DiscountType\" IS NULL) = (\"DiscountIdNumber\" IS NULL)"));
             e.Property(s => s.SoldBy).HasMaxLength(200).IsRequired();
             e.Property(s => s.VoidedBy).HasMaxLength(200);
             e.Property(s => s.VoidReason).HasMaxLength(500);
@@ -260,6 +267,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             e.Property(l => l.ProductName).HasMaxLength(200).IsRequired();
             e.Property(l => l.UnitPrice).HasPrecision(12, 2);
             e.Property(l => l.UnitCost).HasPrecision(12, 2);
+            e.Property(l => l.VatRemoved).HasPrecision(18, 2).HasDefaultValue(0m);
+            e.Property(l => l.DiscountAmount).HasPrecision(18, 2).HasDefaultValue(0m);
             e.HasIndex(l => l.SaleId);
             e.HasOne<Product>().WithMany().HasForeignKey(l => l.ProductId).OnDelete(DeleteBehavior.Restrict);
         });

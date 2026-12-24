@@ -17,7 +17,12 @@ public sealed class CreateProduct(IAppDbContext db, TimeProvider clock, ISystemS
         if (errors.Any) return errors;
 
         var now = clock.GetUtcNow();
-        var product = new Product { CreatedAt = now, UpdatedAt = now };
+        var product = new Product
+        {
+            CreatedAt = now,
+            UpdatedAt = now,
+            SeniorPwdDiscount = request.ProductType == ProductType.Pharmacy, // unless the request says otherwise
+        };
         ProductRules.Apply(product, request);
 
         // Recorded once, before the retries: a failed save leaves it pending and the retry commits it with the product,

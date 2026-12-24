@@ -16,6 +16,10 @@ public static class SettingNames
     public const string ExpiryAlertDays = "expiry_alert_days";
     public const string DashboardExpiryListSize = "dashboard_expiry_list_size";
     public const string NotificationReadRetentionHours = "notification_read_retention_hours";
+    public const string StoreVatRegistered = "store_vat_registered";
+    public const string StoreName = "store_name";
+    public const string StoreAddress = "store_address";
+    public const string StoreTin = "store_tin";
 }
 
 public enum SettingKind
@@ -25,6 +29,9 @@ public enum SettingKind
 
     /// <summary>A comma-separated list of whole numbers (the Reports page's day ranges).</summary>
     IntegerList,
+
+    /// <summary>Free text that may be empty; <see cref="SettingDefinition.Max"/> is the most characters allowed.</summary>
+    Text,
 }
 
 /// <summary>A built-in setting: its default, its type, the range a value must fall in and the remarks it is seeded with.</summary>
@@ -37,6 +44,8 @@ public sealed record SettingDefinition(
     /// <summary>The message shown when a value is not a number in range, e.g. "Enter a whole number from 1 to 999."</summary>
     public string RangeMessage => Kind == SettingKind.IntegerList
         ? $"Enter 1 to {MaxListItems} whole numbers of days from {Format(Min)} to {Format(Max)}, separated by commas."
+        : Kind == SettingKind.Text
+        ? $"Value must be {Format(Max)} characters or fewer."
         : $"Enter {(Kind == SettingKind.Integer ? "a whole number" : "a number")} from {Format(Min)} to {Format(Max)}.";
 
     /// <summary>
@@ -64,6 +73,14 @@ public sealed record SettingDefinition(
     {
         canonical = value;
         error = null;
+        if (Kind == SettingKind.Text)
+        {
+            canonical = value.Trim();
+            if (canonical.Length <= Max) return true;
+            error = RangeMessage;
+            return false;
+        }
+
         if (Kind == SettingKind.IntegerList)
         {
             if (ParseList(value) is { } list)
@@ -125,6 +142,11 @@ public static class SettingDefinitions
             "How many expiring or expired batches the dashboard lists."),
         new(SettingNames.NotificationReadRetentionHours, "48", SettingKind.Integer, 1, 720,
             "How many hours a notification you have read stays in the bell before it is removed."),
+        new(SettingNames.StoreVatRegistered, "0", SettingKind.Integer, 0, 2,
+            "0 = not answered (senior/PWD discount is off), 1 = VAT-registered, 2 = not VAT-registered."),
+        new(SettingNames.StoreName, "", SettingKind.Text, 0, 200, "Printed on the sales slip."),
+        new(SettingNames.StoreAddress, "", SettingKind.Text, 0, 200, "Printed on the sales slip."),
+        new(SettingNames.StoreTin, "", SettingKind.Text, 0, 200, "Printed on the sales slip."),
     ];
 
     private static readonly Dictionary<string, SettingDefinition> ByName =

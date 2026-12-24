@@ -21,8 +21,8 @@ const walkIn = (overrides: Partial<Sale> = {}) =>
     customerName: null,
     total: 1250,
     lines: [
-      { productId: 'p1', productName: 'Digital BP Monitor', quantity: 1, unitPrice: 1200, lineTotal: 1200 },
-      { productId: 'p2', productName: 'Cotton Balls', quantity: 2, unitPrice: 25, lineTotal: 50 },
+      { productId: 'p1', productName: 'Digital BP Monitor', quantity: 1, unitPrice: 1200, lineTotal: 1200, vatRemoved: 0, discountAmount: 0 },
+      { productId: 'p2', productName: 'Cotton Balls', quantity: 2, unitPrice: 25, lineTotal: 50, vatRemoved: 0, discountAmount: 0 },
     ],
     ...overrides,
   })
@@ -138,5 +138,36 @@ describe('SalePage', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent(message)
     expect(screen.getByRole('link', { name: 'Back to sales' })).toBeInTheDocument()
+  })
+})
+
+describe('SalePage, discounted sale', () => {
+  it('shows the discount on the line and the claim in the summary, with a slip to print', async () => {
+    mockApi({
+      ...signedIn('Staff'),
+      [GET_ONE]: () =>
+        walkIn({
+          total: 80,
+          lines: [
+            { productId: 'p1', productName: 'Paracetamol', quantity: 1, unitPrice: 112, lineTotal: 80, vatRemoved: 12, discountAmount: 20 },
+          ],
+          discountType: 'Pwd',
+          discountName: 'Ana Cruz',
+          discountIdNumber: 'PWD-1',
+          invoiceNumber: 'INV-7',
+          vatRemoved: 12,
+          discountAmount: 20,
+        }),
+    })
+
+    renderApp(URL)
+
+    const lines = await screen.findByRole('table', { name: 'Products sold' })
+    expect(within(lines).getByRole('row', { name: /Paracetamol/ })).toHaveTextContent('VAT removed ₱12.00 · Discount ₱20.00')
+    expect(summary()).toHaveTextContent('Gross₱112.00')
+    expect(summary()).toHaveTextContent('PWD discountAna Cruz')
+    expect(summary()).toHaveTextContent('ID numberPWD-1')
+    expect(summary()).toHaveTextContent('BIR invoice no.INV-7')
+    expect(screen.getByRole('button', { name: 'Print slip' })).toBeInTheDocument()
   })
 })

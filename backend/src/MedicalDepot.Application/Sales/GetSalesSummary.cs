@@ -21,7 +21,7 @@ public sealed class GetSalesSummary(IAppDbContext db, TimeProvider clock)
 
         var count = await sales.CountAsync();
         var lines = db.SaleLines.AsNoTracking().Where(l => sales.Any(s => s.Id == l.SaleId));
-        var revenue = await lines.SumAsync(l => (decimal?)(l.Quantity * l.UnitPrice)) ?? 0m;
+        var revenue = await lines.SumAsync(l => (decimal?)(l.Quantity * l.UnitPrice - l.VatRemoved - l.DiscountAmount)) ?? 0m;
         var cost = await lines.SumAsync(l => (decimal?)(l.Quantity * l.UnitCost)) ?? 0m;
         var profit = revenue - cost;
         decimal? margin = revenue == 0 ? null : decimal.Round(profit / revenue, 4);

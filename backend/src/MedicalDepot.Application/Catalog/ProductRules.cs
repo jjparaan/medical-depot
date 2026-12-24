@@ -20,7 +20,9 @@ public record ProductRequest(
     bool IsPublished,
     string? ImageUrl,
     int ReorderLevel,
-    bool TracksExpiry = false);
+    bool TracksExpiry = false,
+    // Left out: a new product follows its type (medicine on, equipment off) and an existing one keeps its answer.
+    bool? SeniorPwdDiscount = null);
 
 /// <summary>The rules a product create or update must satisfy, and how a valid request is written onto the entity.</summary>
 internal static class ProductRules
@@ -92,6 +94,7 @@ internal static class ProductRules
         product.ImageUrl = NullIfBlank(request.ImageUrl);
         product.ReorderLevel = request.ReorderLevel;
         product.TracksExpiry = request.TracksExpiry;
+        product.SeniorPwdDiscount = request.SeniorPwdDiscount ?? product.SeniorPwdDiscount;
     }
 
     private static string? NullIfBlank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();

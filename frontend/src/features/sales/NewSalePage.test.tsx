@@ -3,7 +3,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it } from 'vitest'
 import { signedIn } from '@/shared/test/auth'
-import { sale, saleProductOption } from '@/shared/test/fixtures'
+import { sale, saleProductOption, storeInfo } from '@/shared/test/fixtures'
 import { jsonResponse, mockApi } from '@/shared/test/mockApi'
 import type { MockRequest } from '@/shared/test/mockApi'
 import { renderApp } from '@/shared/test/render'
@@ -13,9 +13,10 @@ const OPTIONS = 'GET /api/admin/sales/product-options'
 const CREATE = 'POST /api/admin/sales'
 const LIST = 'GET /api/admin/sales'
 const NEW = '/admin/sales/new'
+const STORE = 'GET /api/admin/sales/store-info'
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 
-const gauze = saleProductOption({ id: 'p2', name: 'Gauze Pad', sku: 'GZ-1', price: 12, available: 2 })
+const gauze = saleProductOption({ id: 'p2', name: 'Gauze Pad', sku: 'GZ-1', price: 12, available: 2, discountEligible: false })
 
 /** The sale the server would record for what was sent. */
 const recorded = (request: RecordWalkInSale, overrides: Partial<Sale> = {}): Sale =>
@@ -25,13 +26,24 @@ const recorded = (request: RecordWalkInSale, overrides: Partial<Sale> = {}): Sal
     source: request.source,
     customerName: request.customerName,
     total: request.lines.reduce((sum, line) => sum + line.quantity * line.unitPrice, 0),
-    lines: request.lines.map((line) => ({ ...line, productName: `Product ${line.productId}`, lineTotal: line.quantity * line.unitPrice })),
+    lines: request.lines.map((line) => ({
+      ...line,
+      productName: `Product ${line.productId}`,
+      lineTotal: line.quantity * line.unitPrice,
+      vatRemoved: 0,
+      discountAmount: 0,
+    })),
+    discountType: request.discount?.type ?? null,
+    discountName: request.discount?.name ?? null,
+    discountIdNumber: request.discount?.idNumber ?? null,
+    invoiceNumber: request.invoiceNumber ?? null,
     ...overrides,
   })
 
 const routes = () => ({
   ...signedIn('Staff'),
   [OPTIONS]: () => [saleProductOption(), gauze],
+  [STORE]: () => storeInfo(),
   [CREATE]: ({ body }: MockRequest) => jsonResponse(201, recorded(body as RecordWalkInSale)),
   'GET /api/admin/sales/s9': () => recorded({ id: 's9', source: 'WalkIn', customerName: null, lines: [{ productId: 'p2', quantity: 1, unitPrice: 12 }] }),
 })
@@ -341,5 +353,191 @@ describe('NewSalePage', () => {
 
     expect(await screen.findByText('Sale recorded.')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Sales' })).toBeInTheDocument()
+  })
+})
+
+const medicine = saleProductOption({ price: 112 })
+const discountRoutes = () => ({ ...routes(), [OPTIONS]: () => [medicine, gauze] })
+const discountSelect = () => screen.getByLabelText('Discount')
+const MARKED_DOWN = 'This price is already marked down. Give the larger of the two discounts, not both.'
+
+async function chooseSenior(user: Typist) {
+  await waitFor(() => expect(discountSelect()).toBeEnabled())
+  await user.selectOptions(discountSelect(), 'Senior')
+}
+
+describe('NewSalePage, senior/PWD discount', () => {
+  it('cannot be chosen until the store has answered whether it is VAT-registered', async () => {
+    mockApi({ ...routes(), [STORE]: () => storeInfo({ vatRegistered: null }) })
+    renderApp(NEW)
+
+    expect(await screen.findByText('Set whether the store is VAT-registered in System Config first.')).toBeInTheDocument()
+    expect(discountSelect()).toBeDisabled()
+    expect(discountSelect()).toHaveValue('')
+    expect(screen.queryByLabelText('ID number')).not.toBeInTheDocument()
+  })
+
+  it('shows the sum per line and for the sale, prefills the name and warns about a marked-down price', async () => {
+    const user = userEvent.setup()
+    mockApi(discountRoutes())
+    renderApp(NEW)
+    await addProduct(user, /Paracetamol/)
+    await addProduct(user, /Gauze/)
+    await user.type(screen.getByLabelText('Customer name (optional)'), 'Lola Cruz')
+    expect(screen.queryByText('No discount')).not.toBeInTheDocument()
+
+    await chooseSenior(user)
+
+    expect(screen.getByLabelText('Name on ID')).toHaveValue('Lola Cruz')
+    expect(line('Paracetamol')).toHaveTextContent('VAT removed ₱12.00 · Discount ₱20.00 · Amount ₱80.00')
+    expect(line('Gauze')).toHaveTextContent('No discount')
+    const totals = screen.getByLabelText('Sale total')
+    expect(totals).toHaveTextContent('Gross₱124.00')
+    expect(totals).toHaveTextContent('VAT removed₱12.00')
+    expect(totals).toHaveTextContent('Discount₱20.00')
+    expect(totals).toHaveTextContent('To pay₱92.00')
+
+    expect(screen.queryByText(MARKED_DOWN)).not.toBeInTheDocument()
+    await retype(user, within(line('Paracetamol')).getByLabelText('Unit price'), '100')
+    expect(within(line('Paracetamol')).getByText(MARKED_DOWN)).toBeInTheDocument()
+    await retype(user, within(line('Gauze')).getByLabelText('Unit price'), '1')
+    expect(within(line('Gauze')).queryByText(MARKED_DOWN)).not.toBeInTheDocument()
+  })
+
+  it('asks for the name and ID number, then sends them with the invoice number', async () => {
+    const user = userEvent.setup()
+    const api = mockApi({
+      ...discountRoutes(),
+      [CREATE]: ({ body }: MockRequest) => jsonResponse(201, recorded(body as RecordWalkInSale, { total: 80 })),
+    })
+    renderApp(NEW)
+    await addProduct(user, /Paracetamol/)
+    await chooseSenior(user)
+
+    await record(user)
+
+    expect(screen.getByLabelText('Name on ID')).toHaveAccessibleDescription('Enter the name on the ID.')
+    expect(screen.getByLabelText('ID number')).toHaveAccessibleDescription('Enter the ID number.')
+    expect(api.callsTo(CREATE)).toHaveLength(0)
+
+    await user.type(screen.getByLabelText('Name on ID'), ' Ana Cruz ')
+    await user.type(screen.getByLabelText('ID number'), ' SC-1 ')
+    await user.type(screen.getByLabelText('BIR invoice no. (optional)'), ' INV-7 ')
+    await record(user)
+
+    expect(await screen.findByText('Sale recorded.')).toBeInTheDocument()
+    expect(api.callsTo(CREATE)[0].body).toMatchObject({
+      discount: { type: 'Senior', name: 'Ana Cruz', idNumber: 'SC-1' },
+      invoiceNumber: 'INV-7',
+    })
+  })
+
+  it('warns when the sale was recorded at another amount than the one previewed', async () => {
+    const user = userEvent.setup()
+    mockApi({
+      ...discountRoutes(),
+      // The store stopped being VAT-registered after the form read it.
+      [CREATE]: ({ body }: MockRequest) => recorded(body as RecordWalkInSale, { total: 89.6 }),
+    })
+    renderApp(NEW)
+    await addProduct(user, /Paracetamol/)
+    await chooseSenior(user)
+    await user.type(screen.getByLabelText('Name on ID'), 'Ana')
+    await user.type(screen.getByLabelText('ID number'), 'SC-1')
+
+    await record(user)
+
+    expect(
+      await screen.findByText('Sale recorded, but the amount to pay is ₱89.60, not ₱80.00: the discount settings changed.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Sale recorded.')).not.toBeInTheDocument()
+  })
+
+  it('stops previewing a discount once the server says none of the products gets it', async () => {
+    const user = userEvent.setup()
+    mockApi({
+      ...discountRoutes(),
+      [CREATE]: () =>
+        jsonResponse(400, { errors: { 'discount.type': ['None of these products gets the discount.'] } }),
+    })
+    renderApp(NEW)
+    await addProduct(user, /Paracetamol/)
+    await chooseSenior(user)
+    await user.type(screen.getByLabelText('Name on ID'), 'Ana')
+    await user.type(screen.getByLabelText('ID number'), 'SC-1')
+
+    await record(user)
+
+    await waitFor(() => expect(line('Paracetamol')).toHaveTextContent('No discount'))
+    expect(screen.getByLabelText('Sale total')).toHaveTextContent('To pay₱112.00')
+    expect(discountSelect()).toHaveAccessibleDescription('None of these products gets the discount.')
+
+    await addProduct(user, /Gauze/)
+    expect(discountSelect()).not.toHaveAccessibleDescription('None of these products gets the discount.')
+  })
+
+  it('takes the missing-name message away once the customer name fills the field', async () => {
+    const user = userEvent.setup()
+    mockApi(discountRoutes())
+    renderApp(NEW)
+    await addProduct(user, /Paracetamol/)
+    await chooseSenior(user)
+    await record(user)
+    expect(screen.getByLabelText('Name on ID')).toHaveAccessibleDescription('Enter the name on the ID.')
+
+    await user.type(screen.getByLabelText('Customer name (optional)'), 'Lola')
+
+    expect(screen.getByLabelText('Name on ID')).toHaveValue('Lola')
+    expect(screen.getByLabelText('Name on ID')).not.toHaveAttribute('aria-invalid')
+  })
+
+  it('shows the server errors on the discount fields', async () => {
+    const user = userEvent.setup()
+    mockApi({
+      ...discountRoutes(),
+      [CREATE]: () =>
+        jsonResponse(400, {
+          title: 'One or more validation errors occurred.',
+          errors: {
+            'discount.type': ['None of these products gets the discount.'],
+            'discount.idNumber': ['ID number must be 40 characters or fewer.'],
+            invoiceNumber: ['BIR invoice no. must be 40 characters or fewer.'],
+          },
+        }),
+    })
+    renderApp(NEW)
+    await addProduct(user, /Paracetamol/)
+    await chooseSenior(user)
+    await user.type(screen.getByLabelText('Name on ID'), 'Ana')
+    await user.type(screen.getByLabelText('ID number'), '1')
+
+    await record(user)
+
+    await waitFor(() => expect(discountSelect()).toHaveAccessibleDescription('None of these products gets the discount.'))
+    expect(screen.getByLabelText('ID number')).toHaveAccessibleDescription('ID number must be 40 characters or fewer.')
+    expect(screen.getByLabelText('BIR invoice no. (optional)')).toHaveAccessibleDescription(
+      'BIR invoice no. must be 40 characters or fewer.',
+    )
+  })
+
+  it.each([
+    ['the same claim', 'SC-1', 'Sale recorded.'],
+    ['another ID number', 'SC-0', 'This sale was already recorded before your last changes. The changes were not saved.'],
+  ])('tells a resend of a discounted sale with %s from a changed one', async (_name, stored, message) => {
+    const user = userEvent.setup()
+    mockApi({
+      ...discountRoutes(),
+      [CREATE]: ({ body }: MockRequest) =>
+        recorded(body as RecordWalkInSale, { discountIdNumber: stored, total: 80 }),
+    })
+    renderApp(NEW)
+    await addProduct(user, /Paracetamol/)
+    await chooseSenior(user)
+    await user.type(screen.getByLabelText('Name on ID'), 'Ana')
+    await user.type(screen.getByLabelText('ID number'), 'SC-1')
+
+    await record(user)
+
+    expect(await screen.findByText(message)).toBeInTheDocument()
   })
 })

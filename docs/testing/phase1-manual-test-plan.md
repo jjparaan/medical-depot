@@ -95,6 +95,7 @@ Do these in order. Each step points to the detailed test cases in section 2.
 | S16 | Staff and Owner, then SuperAdmin and Investor | Read notifications one by one and all at once and watch the shading and the badge follow, compare two people's bells, fix a problem and watch it go (and come back unread when it recurs), shorten the read retention in System Config and see read notifications leave and stay gone, watch a lot turn from expiring to expired, and see the empty bell | EX15–EX24 |
 | S17 | Staff, then Owner, SuperAdmin and Investor | Add suppliers, raise a purchase order, mark it ordered, receive it in parts into stock (with a lot for a tracked product), close it short, cancel another, and check cost price, On order, the audit log and who may do it | PO1–PO16 |
 | S18 | Staff, then Owner and a custom role | Record sales that did not come from an inquiry, try a shortage and a lost connection, find them on the **Sales** page, void one, and check who sees what | WS1–WS11 |
+| S19 | SuperAdmin, then Staff and Owner | See the discount disabled until the VAT answer is set, set it with the store details, record discounted sales from **New sale** and **Mark as sold**, print the slip, find them on the **Sales** page, void one, and repeat on a phone | SP1–SP9 |
 
 ---
 
@@ -209,13 +210,13 @@ Signed in as **SuperAdmin**. (Numbered 2.6b so the existing section numbers stay
 
 | ID | Steps | Expect | Result |
 |---|---|---|---|
-| G1 | SuperAdmin → **System Config** | Heading "System Config" and the note "Changes to built-in settings apply immediately. Added settings are stored for future use." A table "System settings" lists the eleven built-ins (admin_products_page_size 20, dashboard_expiry_list_size 10, dashboard_low_stock_list_size 10, expiry_alert_days 90, inquiry_max_per_minute_per_visitor 10, inquiry_max_quantity_per_line 999, notification_read_retention_hours 48, product_max_retail_price 10000000, report_range_days 7,30,90, shop_page_size 12, stock_history_rows 200) with columns Name, Value, Remarks, Modified On (date and time in your locale). Name is plain text; Value and Remarks are always editable. Save and Discard are disabled | |
+| G1 | SuperAdmin → **System Config** | Heading "System Config" and the note "Changes to built-in settings apply immediately. Added settings are stored for future use." A table "System settings" lists the fifteen built-ins (admin_products_page_size 20, dashboard_expiry_list_size 10, dashboard_low_stock_list_size 10, expiry_alert_days 90, inquiry_max_per_minute_per_visitor 10, inquiry_max_quantity_per_line 999, notification_read_retention_hours 48, product_max_retail_price 10000000, report_range_days 7,30,90, shop_page_size 12, stock_history_rows 200, store_address empty, store_name empty, store_tin empty, store_vat_registered 0) with columns Name, Value, Remarks, Modified On (date and time in your locale). Name is plain text; Value and Remarks are always editable. Save and Discard are disabled | |
 | G2 | Change Value of two rows (e.g. dashboard_low_stock_list_size `5`, stock_history_rows `50`) and edit one Remarks | Each edited row is tinted and shows a **Modified** badge; other rows do not. Save and Discard become enabled | |
 | G3 | Click **Save** | Message "Saved 3 settings." (or the number of rows changed); badges disappear; Modified On changed **only** on the edited rows | |
 | G4 | Edit a Value and press **Enter** inside any input | Saves exactly like clicking Save | |
 | G5 | Edit two rows, click **Discard** | Inputs go back to the saved text; Save and Discard disabled; no request made | |
 | G6 | Enter `0`, `1000`, `abc` and `1.5` in `inquiry_max_quantity_per_line`, saving each time | Error under that input each time ("Enter a whole number from 1 to 999."); your typed text is kept; other edited rows are **not** saved either (all or nothing) | |
-| G7 | Clear a Value completely and save; paste 501 characters into Remarks and save | "Value is required." / "Remarks must be 500 characters or fewer." under the right input; nothing sent | |
+| G7 | Clear a Value completely and save; paste 501 characters into Remarks and save | "Value is required." / "Remarks must be 500 characters or fewer." under the right input; nothing sent. `store_name`, `store_address` and `store_tin` are the exception: they may be empty, and an empty Value saves | |
 | G8 | **Add setting**: focus is in the Name field. Press **Escape** | Dialog closes and focus is back on the Add setting button. Reopen it and use **Cancel** the same way | |
 | G9 | Add: Name `Shop.Banner Text` (a dot and a space), then `9lives` | Error under Name each time ("Use lowercase letters, digits and underscores, starting with a letter (e.g. shop_page_size)."); the hint "Lowercase letters, digits and underscores, e.g. shop_page_size." stays visible. Change to `Shop_BannerText` (capitals are fine), Value `Welcome`, Remarks blank, press **Enter** → dialog closes, "Setting added.", the row is named `shop_bannertext` (lower-cased) and appears in alphabetical position; any unsaved edits in the table are untouched | |
 | G10 | Add again with Name `SHOP_BANNERTEXT` (different case), and with `stock_history_rows` | Error under Name: a setting with this name already exists | |
@@ -550,12 +551,28 @@ Open the browser dev tools → Network tab, then use the shop signed out.
 
 ---
 
+### 2.8i Senior/PWD discount and sales slip (SuperAdmin, then Staff and Owner) — S19
+
+**Setup.** A fresh database with the demo data. Run SP1 to SP9 in order. Run SP1 **before** the VAT answer is set (SP2 sets it): the discount is off until it is answered. Use two products with stock: a medicine priced ₱112.00 and a piece of equipment.
+
+| ID | Steps | Expect | Result |
+|---|---|---|---|
+| SP1 | **Before the VAT answer.** As Staff open **New sale**; open a new product, switching its type between Medicine and equipment; open an existing medicine | **Discount** is disabled with "Set whether the store is VAT-registered in System Config first." A new product's **Senior/PWD discount** is ticked for Medicine and unticked for equipment; existing medicines are ticked | |
+| SP2 | **SuperAdmin**, System Config: set `store_vat_registered` to `1`, fill in `store_name`, `store_address`, `store_tin`; save. Then empty `store_tin`, save, and set it again | All saves work, including the empty value; an empty `store_vat_registered` says "Value is required." | |
+| SP3 | As Staff, **New sale** with both products and a customer name; choose **Senior citizen**. Press **Record sale** with the ID number empty | Name on ID is prefilled. The medicine shows VAT removed ₱12.00, discount ₱20.00, amount ₱80.00; the equipment "No discount"; the total shows gross, VAT removed, discount and to pay. "Enter the ID number." and nothing is sent | |
+| SP4 | Lower the medicine's price below ₱112; then restore it. Fill in the ID number and a **BIR invoice no.** and record | The warning "This price is already marked down. Give the larger of the two discounts, not both." appears only for the eligible line, and does not block. The sale page shows the figures, claimant, ID number and invoice number | |
+| SP5 | **Print slip** (print preview) on A4, then with an 80 mm paper size | Only the slip: store name, address, TIN; date and time; sale number; who sold; customer; lines; gross, VAT removed, discount, total; type, name, ID number and signature line; BIR invoice no.; "This is not an official receipt." Nothing cut off at 80 mm | |
+| SP6 | Set `store_vat_registered` to `2`; send an inquiry from the shop for the medicine, **Mark as sold** with **PWD** | ₱89.60 to pay, VAT removed ₱0.00. The sold row shows the figures and **Print slip** | |
+| SP7 | Sales page: **Discount** filter (Senior citizen, PWD, Any discount); search the ID number; Audit log and Dashboard as Owner | Rows carry a "Senior" or "PWD" badge; the ID number is nowhere in the list, finds nothing, and is not in the log, which says "with senior citizen discount" or "with PWD discount". Revenue counts ₱80.00 and ₱89.60 | |
+| SP8 | **Owner** voids the SP4 sale and prints its slip. Set the SP6 sale to yesterday (as in SL6) and look at the inquiry as Staff | The slip says **VOIDED**. Staff sees `—` for the old ID number; Owner sees it | |
+| SP9 | Repeat SP3 to SP6 at 375 px | No sideways scroll; controls at least 44 px tall | |
+
 ## 3. Known limits (don't log as bugs)
 
 - The Users page offers Staff, Investor and the custom roles within your own access; there is no screen to create Owner or SuperAdmin accounts. The four built-in roles cannot be deleted. Nobody can change their own account there (there is no "change my own password" yet).
 - Role grants are cached per API process: with several instances a change reaches the others only after a restart. The menu of an already-open page updates on the next page load (or straight away for the signed-in user who saved a change to their own role).
 - Custom (added) settings are only stored: nothing reads them yet. Settings cannot be deleted. The cache is per API process, so with several instances a change reaches the others only after a restart.
-- No payments, online ordering or images upload (later phases). Batches and expiry exist (section 2.8e) and suppliers and purchase orders (2.8g), but there is no undoing a receipt, return to a supplier, supplier payment, printed or emailed order, cost per batch, barcode scanning, recall by lot, or email, SMS or push alert; the bell keeps a read state per person, but there is no dismiss button, no "mark as unread", no notification time ("2 hours ago") and no history beyond the read retention hours. Expired stock still counts in Stock on hand, Low stock and the shop's availability until it is written off. A sale only records a payment made outside the app: there is no receipt upload, partial refund, discount field (an edited unit price is the discount), payment method, editing of a sale, back-dating or export of the sales list.
+- No payments, online ordering or images upload (later phases). Batches and expiry exist (section 2.8e) and suppliers and purchase orders (2.8g), but there is no undoing a receipt, return to a supplier, supplier payment, printed or emailed order, cost per batch, barcode scanning, recall by lot, or email, SMS or push alert; the bell keeps a read state per person, but there is no dismiss button, no "mark as unread", no notification time ("2 hours ago") and no history beyond the read retention hours. Expired stock still counts in Stock on hand, Low stock and the shop's availability until it is written off. A sale only records a payment made outside the app: there is no receipt upload, partial refund, discounts or promos other than senior/PWD (an edited unit price is the discount), official BIR receipts, payment method, adding a discount to a recorded sale (void and record again), editing of a sale, back-dating or export of the sales list.
 - Inquiry status can move freely (New ⇄ Contacted ⇄ Closed) by design, except that an inquiry with a completed sale cannot be reopened until the sale is voided (a voided inquiry stays Closed).
 - If the API runs behind a proxy without `ForwardedHeaders__Enabled=true`, every visitor shares one rate-limit bucket (not relevant on localhost).
 - A locked account stays locked until a SuperAdmin unlocks it (SuperAdmin accounts: 15 minutes); the login limiter slows but cannot stop someone from locking a known username.
@@ -574,6 +591,7 @@ Open the browser dev tools → Network tab, then use the shop signed out.
 | Notification read state (EX15–EX24) | | | |
 | Suppliers and purchase orders (PO) | | | |
 | Walk-in sales and the Sales page (WS) | | | |
+| Senior/PWD discount and sales slip (SP) | | | |
 | Auth, roles, users (A, U, R, X) | | | |
 | Roles & access (RB, CR) | | | |
 | System Config (G) | | | |

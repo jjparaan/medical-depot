@@ -57,6 +57,7 @@ describe('ProductFormPage - new product', () => {
       imageUrl: null,
       reorderLevel: 50,
       tracksExpiry: true,
+      seniorPwdDiscount: true,
     })
   })
 
@@ -372,5 +373,42 @@ describe('ProductFormPage - reopening a product', () => {
 
     await waitFor(() => expect(screen.getByText(/On hand/)).toHaveTextContent('130'))
     expect(screen.getByLabelText('Name')).toHaveValue('Paracetamol 500mg Tablet draft')
+  })
+})
+
+describe('ProductFormPage - senior/PWD discount', () => {
+  const box = () => screen.findByLabelText('Senior/PWD discount')
+
+  it('is ticked for a new medicine, unticked for equipment, and follows the type', async () => {
+    const user = userEvent.setup({ delay: null })
+    setup()
+    renderApp('/admin/products/new')
+
+    expect(await box()).toBeChecked()
+    await user.selectOptions(screen.getByLabelText('Product type'), 'MedicalEquipment')
+    expect(await box()).not.toBeChecked()
+    await user.selectOptions(screen.getByLabelText('Product type'), 'Pharmacy')
+    expect(await box()).toBeChecked()
+  })
+
+  it('keeps an existing product choice when its type changes, and saves it', async () => {
+    const user = userEvent.setup({ delay: null })
+    const URL = '/api/admin/products/00000000-0000-4000-8000-0000000000a1'
+    const api = setup({
+      [`GET ${URL}`]: () => adminProduct({ seniorPwdDiscount: false }),
+      [`GET ${URL}/batches`]: () => [],
+      [`PUT ${URL}`]: () => adminProduct(),
+    })
+    renderApp('/admin/products/00000000-0000-4000-8000-0000000000a1')
+
+    expect(await box()).not.toBeChecked()
+    await user.selectOptions(screen.getByLabelText('Product type'), 'MedicalEquipment')
+    await user.selectOptions(screen.getByLabelText('Product type'), 'Pharmacy')
+    expect(await box()).not.toBeChecked()
+    await user.click(await box())
+    await user.click(screen.getByRole('button', { name: 'Save product' }))
+
+    expect(await screen.findByText('Product saved.')).toBeInTheDocument()
+    expect(api.callsTo(`PUT ${URL}`)[0].body).toMatchObject({ seniorPwdDiscount: true })
   })
 })

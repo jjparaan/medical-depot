@@ -82,11 +82,13 @@ public sealed class UpdateProduct(IAppDbContext db, TimeProvider clock, ISystemS
     /// <summary>Every field <see cref="ProductRules.Apply"/> writes (the slug is never written there).</summary>
     private sealed record Fields(
         string Sku, string Name, string? GenericName, string? Manufacturer, string? Description, Guid CategoryId, ProductType ProductType,
-        decimal Price, decimal CostPrice, bool IsPrescriptionOnly, bool IsPublished, string? ImageUrl, int ReorderLevel, bool TracksExpiry)
+        decimal Price, decimal CostPrice, bool IsPrescriptionOnly, bool IsPublished, string? ImageUrl, int ReorderLevel, bool TracksExpiry,
+        bool SeniorPwdDiscount)
     {
         public static Fields Of(Product p) => new(
             p.Sku, p.Name, p.GenericName, p.Manufacturer, p.Description, p.CategoryId, p.ProductType,
-            p.Price, p.CostPrice, p.IsPrescriptionOnly, p.IsPublished, p.ImageUrl, p.ReorderLevel, p.TracksExpiry);
+            p.Price, p.CostPrice, p.IsPrescriptionOnly, p.IsPublished, p.ImageUrl, p.ReorderLevel, p.TracksExpiry,
+            p.SeniorPwdDiscount);
     }
 
     private static ChangeSet Diff(Fields before, Fields after, Dictionary<Guid, string> categoryNames) => new ChangeSet()
@@ -103,5 +105,6 @@ public sealed class UpdateProduct(IAppDbContext db, TimeProvider clock, ISystemS
         .Add("Published", before.IsPublished, after.IsPublished)
         .Add("Image URL", before.ImageUrl, after.ImageUrl)
         .Add("Reorder level", before.ReorderLevel, after.ReorderLevel)
-        .Add("Tracks expiry", before.TracksExpiry, after.TracksExpiry);
+        .Add("Tracks expiry", before.TracksExpiry, after.TracksExpiry)
+        .Add("Senior/PWD discount", before.SeniorPwdDiscount, after.SeniorPwdDiscount);
 }

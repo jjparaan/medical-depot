@@ -32,12 +32,21 @@ public static class InquiryEndpoints
             .ToHttp(created => Results.Json(created, statusCode: StatusCodes.Status201Created));
 
     private static async Task<IResult> List(
-        ListInquiries listInquiries, InquiryStatus? status, string? search, string? followUp, int page = 1, int pageSize = 20) =>
-        (await listInquiries.ExecuteAsync(new InquiryQuery(status, page, pageSize, search, IsDue(followUp)))).ToOk();
+        ListInquiries listInquiries, SaleIdVisibility ids, ClaimsPrincipal user, InquiryStatus? status, string? search, string? followUp,
+        int page = 1, int pageSize = 20) =>
+        (await listInquiries.ExecuteAsync(new InquiryQuery(status, page, pageSize, search, IsDue(followUp))))
+            .ToHttp(result => Results.Ok(result with { Items = result.Items.Select(i => ids.Apply(i, user.ToCurrentUser())).ToList() }));
 
     private static async Task<IResult> ListCustomers(
-        ListInquiryCustomers listInquiryCustomers, InquiryStatus? status, string? search, string? followUp, int page = 1, int pageSize = 20) =>
-        (await listInquiryCustomers.ExecuteAsync(new InquiryCustomerQuery(status, search, page, pageSize, IsDue(followUp)))).ToOk();
+        ListInquiryCustomers listInquiryCustomers, SaleIdVisibility ids, ClaimsPrincipal user, InquiryStatus? status, string? search,
+        string? followUp, int page = 1, int pageSize = 20) =>
+        (await listInquiryCustomers.ExecuteAsync(new InquiryCustomerQuery(status, search, page, pageSize, IsDue(followUp))))
+            .ToHttp(result => Results.Ok(result with
+            {
+                Items = result.Items
+                    .Select(c => c with { Inquiries = c.Inquiries.Select(i => ids.Apply(i, user.ToCurrentUser())).ToList() })
+                    .ToList(),
+            }));
 
     /// <summary><c>followUp=due</c> (any case) asks for the inquiries due for a call; any other value is ignored.</summary>
     private static bool IsDue(string? followUp) => string.Equals(followUp, "due", StringComparison.OrdinalIgnoreCase);
@@ -49,8 +58,9 @@ public static class InquiryEndpoints
         UpdateInquiriesStatusRequest request, UpdateInquiriesStatus updateInquiriesStatus) =>
         (await updateInquiriesStatus.ExecuteAsync(request)).ToOk();
 
-    private static async Task<IResult> UpdateStatus(Guid id, UpdateInquiryStatusRequest request, UpdateInquiryStatus updateInquiryStatus) =>
-        (await updateInquiryStatus.ExecuteAsync(id, request)).ToOk();
+    private static async Task<IResult> UpdateStatus(
+        Guid id, UpdateInquiryStatusRequest request, ClaimsPrincipal user, SaleIdVisibility ids, UpdateInquiryStatus updateInquiryStatus) =>
+        (await updateInquiryStatus.ExecuteAsync(id, request)).ToHttp(i => Results.Ok(ids.Apply(i, user.ToCurrentUser())));
 
     private static async Task<IResult> SaleDraft(Guid id, GetSaleDraft getSaleDraft) =>
         (await getSaleDraft.ExecuteAsync(id)).ToOk();
@@ -65,6 +75,7 @@ public static class InquiryEndpoints
         (await addInquiryNote.ExecuteAsync(id, request, user.ToCurrentUser()))
             .ToHttp(note => Results.Json(note, statusCode: StatusCodes.Status201Created));
 
-    private static async Task<IResult> SetFollowUp(Guid id, SetInquiryFollowUpRequest request, SetInquiryFollowUp setInquiryFollowUp) =>
-        (await setInquiryFollowUp.ExecuteAsync(id, request)).ToOk();
+    private static async Task<IResult> SetFollowUp(
+        Guid id, SetInquiryFollowUpRequest request, ClaimsPrincipal user, SaleIdVisibility ids, SetInquiryFollowUp setInquiryFollowUp) =>
+        (await setInquiryFollowUp.ExecuteAsync(id, request)).ToHttp(i => Results.Ok(ids.Apply(i, user.ToCurrentUser())));
 }
