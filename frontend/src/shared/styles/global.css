@@ -620,7 +620,7 @@ input[type='checkbox']:disabled { opacity: 0.55; cursor: not-allowed; }
 [data-sonner-toaster] [data-sonner-toast] [data-title] { font-size: 0.9375rem; }
 
 /* ---- purchasing: the tabs, the product picker and the order's lines ---- */
-.tabs { display: flex; gap: 1.5rem; border-bottom: 1px solid var(--color-border); }
+.tabs { display: flex; flex-wrap: wrap; column-gap: 1.5rem; border-bottom: 1px solid var(--color-border); }
 .tabs a { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; border-bottom: 3px solid transparent; color: var(--color-muted); font-weight: 600; text-decoration: none; }
 .tabs a[aria-current='page'] { border-bottom-color: var(--color-primary); color: var(--color-primary); }
 .order-card__supplier { display: block; overflow-wrap: anywhere; }

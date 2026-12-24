@@ -23,7 +23,7 @@ export function OpenInquiriesReport() {
     <ReportSection
       id="open-inquiries"
       title="Open inquiries by age"
-      intro="New and Contacted inquiries by how long they have waited. This report is not affected by the period above."
+      intro="New and Contacted inquiries by how long they have waited. Every open inquiry is counted, however old."
       query={query}
       isEmpty={(data) => buckets(data).every(([, count]) => count === 0)}
       emptyText="No open inquiries."
