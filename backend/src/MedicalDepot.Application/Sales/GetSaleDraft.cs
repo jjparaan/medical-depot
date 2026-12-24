@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace MedicalDepot.Application.Sales;
 
-public record SaleDraftItemDto(Guid InquiryItemId, Guid ProductId, string ProductName, int Quantity, decimal UnitPrice, int OnHand);
+public record SaleDraftItemDto(Guid InquiryItemId, Guid ProductId, string ProductName, int Quantity, decimal UnitPrice, int OnHand, bool DiscountEligible);
 
 public record SaleDraftDto(List<SaleDraftItemDto> Items);
 
@@ -20,9 +20,11 @@ public sealed class GetSaleDraft(IAppDbContext db)
         var items = new List<SaleDraftItemDto>();
         foreach (var item in inquiry.Items)
         {
-            var price = await db.Products.Where(p => p.Id == item.ProductId).Select(p => p.Price).FirstAsync();
+            var product = await db.Products.Where(p => p.Id == item.ProductId)
+                .Select(p => new { p.Price, p.SeniorPwdDiscount }).FirstAsync();
             items.Add(new SaleDraftItemDto(
-                item.Id, item.ProductId, item.ProductName, item.Quantity, price, await StockLedger.OnHandAsync(db, item.ProductId)));
+                item.Id, item.ProductId, item.ProductName, item.Quantity, product.Price,
+                await StockLedger.OnHandAsync(db, item.ProductId), product.SeniorPwdDiscount));
         }
         return new SaleDraftDto(items);
     }

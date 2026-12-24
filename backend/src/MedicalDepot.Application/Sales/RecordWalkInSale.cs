@@ -12,7 +12,9 @@ public record WalkInSaleLineRequest(Guid ProductId, int Quantity, decimal? UnitP
 
 /// <param name="Id">Created by the client, so sending the same sale twice records it once.</param>
 /// <param name="Source">WalkIn (also when left out), Phone, Chat or Other.</param>
-public record WalkInSaleRequest(Guid Id, string? Source, string? CustomerName, List<WalkInSaleLineRequest?>? Lines);
+public record WalkInSaleRequest(
+    Guid Id, string? Source, string? CustomerName, List<WalkInSaleLineRequest?>? Lines,
+    DiscountRequest? Discount = null, string? InvoiceNumber = null);
 
 /// <param name="Created">False when the sale was already recorded by an earlier send of the same id.</param>
 public record RecordedSale(SaleDto Sale, bool Created);
@@ -21,7 +23,7 @@ public record RecordedSale(SaleDto Sale, bool Created);
 /// Records a sale that did not come from an inquiry (counter, phone, chat): the sale and its Sold movements in one
 /// transaction. Not enough stock for any line fails the whole sale; an id that is already recorded changes nothing.
 /// </summary>
-public sealed class RecordWalkInSale(IAppDbContext db, TimeProvider clock, IAuditLog audit, IPermissionStore permissions)
+public sealed class RecordWalkInSale(IAppDbContext db, TimeProvider clock, IAuditLog audit, IPermissionStore permissions, ISystemSettings settings)
 {
     public const int MaxLines = 100;
     public const int MaxCustomerNameLength = 120; // as on an inquiry
@@ -45,6 +47,15 @@ public sealed class RecordWalkInSale(IAppDbContext db, TimeProvider clock, IAudi
             errors.Add("customerName", $"Name must be {MaxCustomerNameLength} characters or fewer.");
 
         var items = await ValidateLinesAsync(request.Lines ?? [], errors);
+        var sale = new Sale
+        {
+            Id = request.Id,
+            CustomerName = customerName,
+            SoldBy = user.Name ?? user.Username ?? "unknown",
+        };
+        var vatRegistered = SaleDiscount.VatRegistered(settings);
+        List<Guid> sold = errors.Any ? [] : items.Select(i => i.ProductId).ToList();
+        await SaleDiscount.ApplyAsync(db, sale, request.Discount, request.InvoiceNumber, sold, vatRegistered, errors);
         if (errors.Any) return errors;
 
         await using var transaction = await db.BeginTransactionAsync();
@@ -54,21 +65,15 @@ public sealed class RecordWalkInSale(IAppDbContext db, TimeProvider clock, IAudi
         // committed by now, and its own units must not make the second look short of stock.
         if (await ReplayAsync(request.Id, user) is { } raced) return raced;
 
-        var sale = new Sale
-        {
-            Id = request.Id,
-            Source = source!.Value,
-            CustomerName = customerName,
-            SoldAt = clock.GetUtcNow(),
-            SoldBy = user.Name ?? user.Username ?? "unknown",
-        };
-        if (await SaleWriter.AddAsync(db, sale, items, ExpiryRules.Today(clock)) is { } shortage)
+        sale.Source = source!.Value;
+        sale.SoldAt = clock.GetUtcNow();
+        if (await SaleWriter.AddAsync(db, sale, items, ExpiryRules.Today(clock), vatRegistered) is { } shortage)
             return Result<RecordedSale>.Conflict(shortage);
 
-        var total = AuditText.Money(items.Sum(i => i.Quantity * i.UnitPrice));
+        var total = AuditText.Money(sale.Lines.Sum(l => l.Net));
         audit.Record(new AuditRecord(
             AuditAreas.Sales, "sale.recorded",
-            $"Recorded {SaleSources.Phrase(sale.Source)} of {total}{(customerName is null ? "" : $" to {customerName}")}",
+            $"Recorded {SaleSources.Phrase(sale.Source)} of {total}{(customerName is null ? "" : $" to {customerName}")}{SaleDiscount.AuditPhrase(sale.DiscountType)}",
             "Sale", sale.Id.ToString(), customerName), user);
 
         try { await db.SaveChangesAsync(); }

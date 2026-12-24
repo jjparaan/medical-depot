@@ -27,7 +27,8 @@ public record AdminProductDto(
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
     bool TracksExpiry,
-    int OnOrder);
+    int OnOrder,
+    bool SeniorPwdDiscount);
 
 internal static class AdminProjection
 {
@@ -41,7 +42,8 @@ internal static class AdminProjection
             db.PurchaseOrders
                 .Where(o => o.Status == PurchaseOrderStatus.Ordered || o.Status == PurchaseOrderStatus.PartlyReceived)
                 .SelectMany(o => o.Lines).Where(l => l.ProductId == p.Id)
-                .Sum(l => (int?)(l.Quantity - l.ReceivedQuantity)) ?? 0));
+                .Sum(l => (int?)(l.Quantity - l.ReceivedQuantity)) ?? 0,
+            p.SeniorPwdDiscount));
 
     public static Task<AdminProductDto?> LoadAsync(IAppDbContext db, Guid id) =>
         Project(db, db.Products.AsNoTracking().Where(p => p.Id == id)).FirstOrDefaultAsync();

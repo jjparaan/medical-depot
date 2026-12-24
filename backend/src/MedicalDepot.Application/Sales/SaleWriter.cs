@@ -27,8 +27,10 @@ internal static class SaleWriter
     /// <summary>
     /// Adds the sale with one frozen line per item and its Sold movements to the unit of work. Not enough stock for any item
     /// adds nothing and returns the sentence to show. Call after <see cref="LockProductsAsync"/>.
+    /// A sale carrying a discount claim discounts the lines of eligible products, so it needs <paramref name="vatRegistered"/>.
     /// </summary>
-    public static async Task<string?> AddAsync(IAppDbContext db, Sale sale, IReadOnlyList<SaleItem> items, DateOnly today)
+    public static async Task<string?> AddAsync(
+        IAppDbContext db, Sale sale, IReadOnlyList<SaleItem> items, DateOnly today, bool? vatRegistered)
     {
         var productIds = items.Select(i => i.ProductId).Distinct().ToList();
         var products = await db.Products.AsNoTracking().Where(p => productIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id);
@@ -69,6 +71,12 @@ internal static class SaleWriter
                 UnitPrice = item.UnitPrice,
                 UnitCost = product.CostPrice,
             };
+            if (sale.DiscountType is not null && product.SeniorPwdDiscount)
+            {
+                var amount = SeniorPwdDiscount.Apply(line.Quantity * line.UnitPrice, vatRegistered!.Value);
+                line.VatRemoved = amount.VatRemoved;
+                line.DiscountAmount = amount.Discount;
+            }
             sale.Lines.Add(line);
             if (slicesByItem.TryGetValue(i, out var slices))
                 foreach (var slice in slices)

@@ -34,7 +34,9 @@ internal static class SettingRules
     public static string? ValidateValue(ValidationErrors errors, string field, string settingName, string? raw)
     {
         var value = raw?.Trim() ?? "";
-        if (value.Length == 0)
+        // A text setting may be cleared; a request that sends no value at all is still missing one.
+        var mayBeEmpty = raw is not null && SettingDefinitions.Find(settingName)?.Kind == SettingKind.Text;
+        if (value.Length == 0 && !mayBeEmpty)
         {
             errors.Add(field, "Value is required.");
             return null;

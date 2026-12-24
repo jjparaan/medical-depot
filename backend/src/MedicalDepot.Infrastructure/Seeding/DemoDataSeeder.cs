@@ -38,6 +38,7 @@ public static class DemoDataSeeder
                 Price = price,
                 CostPrice = cost,
                 IsPrescriptionOnly = rx,
+                SeniorPwdDiscount = type == ProductType.Pharmacy,
                 IsPublished = published,
                 ReorderLevel = reorder,
                 CreatedAt = now,

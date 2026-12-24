@@ -11,13 +11,13 @@ namespace MedicalDepot.Application.Sales;
 
 public record SaleLineRequest(Guid InquiryItemId, int Quantity, decimal UnitPrice);
 
-public record RecordSaleRequest(List<SaleLineRequest>? Lines);
+public record RecordSaleRequest(List<SaleLineRequest>? Lines, DiscountRequest? Discount = null, string? InvoiceNumber = null);
 
 /// <summary>
 /// Records that an inquiry became a sale: one Sold movement per line, the sale itself and the inquiry closed, all in one
 /// transaction. Not enough stock for any line fails the whole sale.
 /// </summary>
-public sealed class RecordSale(IAppDbContext db, TimeProvider clock, IAuditLog audit)
+public sealed class RecordSale(IAppDbContext db, TimeProvider clock, IAuditLog audit, ISystemSettings settings)
 {
     private const string AlreadySold = "This inquiry is already sold.";
 
@@ -43,6 +43,16 @@ public sealed class RecordSale(IAppDbContext db, TimeProvider clock, IAuditLog a
             if (line.Quantity > 0) chosen.Add(new SaleItem(item.ProductId, item.ProductName, line.Quantity, line.UnitPrice));
         }
         if (!errors.Any && chosen.Count == 0) errors.Add("lines", "Select at least one item that was sold.");
+
+        var sale = new Sale
+        {
+            InquiryId = inquiry.Id,
+            Source = SaleSource.Inquiry,
+            SoldBy = user.Name ?? user.Username ?? "unknown",
+        };
+        var vatRegistered = SaleDiscount.VatRegistered(settings);
+        List<Guid> sold = errors.Any ? [] : chosen.Select(c => c.ProductId).ToList();
+        await SaleDiscount.ApplyAsync(db, sale, request.Discount, request.InvoiceNumber, sold, vatRegistered, errors);
         if (errors.Any) return errors;
 
         await using var transaction = await db.BeginTransactionAsync();
@@ -56,19 +66,13 @@ public sealed class RecordSale(IAppDbContext db, TimeProvider clock, IAuditLog a
         if (await db.Sales.AnyAsync(s => s.InquiryId == inquiryId && s.Status == SaleStatus.Completed))
             return Result<SaleDto>.Conflict(AlreadySold);
 
-        var sale = new Sale
-        {
-            InquiryId = inquiry.Id,
-            Source = SaleSource.Inquiry,
-            SoldAt = clock.GetUtcNow(),
-            SoldBy = user.Name ?? user.Username ?? "unknown",
-        };
-        if (await SaleWriter.AddAsync(db, sale, chosen, ExpiryRules.Today(clock)) is { } shortage)
+        sale.SoldAt = clock.GetUtcNow();
+        if (await SaleWriter.AddAsync(db, sale, chosen, ExpiryRules.Today(clock), vatRegistered) is { } shortage)
             return Result<SaleDto>.Conflict(shortage);
 
         audit.Record(new AuditRecord(
             AuditAreas.Sales, "sale.recorded",
-            $"Recorded a sale of {AuditText.Money(chosen.Sum(c => c.Quantity * c.UnitPrice))} to {inquiry.CustomerName}",
+            $"Recorded a sale of {AuditText.Money(sale.Lines.Sum(l => l.Net))} to {inquiry.CustomerName}{SaleDiscount.AuditPhrase(sale.DiscountType)}",
             "Sale", sale.Id.ToString(), inquiry.CustomerName), user);
         // The inquiry was read before the lock; a status change that committed in between must not leave it open, so the
         // UPDATE is always written even when the tracked value already says Closed.

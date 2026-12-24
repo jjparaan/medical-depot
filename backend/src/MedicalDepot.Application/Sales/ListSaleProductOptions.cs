@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace MedicalDepot.Application.Sales;
 
-public record SaleProductOptionDto(Guid Id, string Name, string Sku, decimal Price, int Available);
+public record SaleProductOptionDto(Guid Id, string Name, string Sku, decimal Price, int Available, bool DiscountEligible);
 
 /// <summary>
 /// The products a sale line can be for, by name, published or not, with the units that can be sold now. Its own read so that
@@ -24,7 +24,7 @@ public sealed class ListSaleProductOptions(IAppDbContext db, ITextSearch search,
         var products = await query.OrderBy(p => p.Name).ThenBy(p => p.Id).Take(Limit)
             .Select(p => new
             {
-                p.Id, p.Name, p.Sku, p.Price, p.TracksExpiry,
+                p.Id, p.Name, p.Sku, p.Price, p.TracksExpiry, p.SeniorPwdDiscount,
                 OnHand = db.StockMovements.Where(m => m.ProductId == p.Id).Sum(m => (int?)m.QuantityChange) ?? 0,
             })
             .ToListAsync();
@@ -33,7 +33,8 @@ public sealed class ListSaleProductOptions(IAppDbContext db, ITextSearch search,
 
         return products
             .Select(p => new SaleProductOptionDto(
-                p.Id, p.Name, p.Sku, p.Price, p.TracksExpiry ? sellable.GetValueOrDefault(p.Id) : p.OnHand))
+                p.Id, p.Name, p.Sku, p.Price, p.TracksExpiry ? sellable.GetValueOrDefault(p.Id) : p.OnHand,
+                p.SeniorPwdDiscount))
             .ToList();
     }
 }
