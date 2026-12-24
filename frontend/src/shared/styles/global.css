@@ -634,3 +634,25 @@ input[type='checkbox']:disabled { opacity: 0.55; cursor: not-allowed; }
 .sort-button:focus-visible { outline: 3px solid var(--color-primary); outline-offset: -3px; }
 .sort-button__arrows { flex: none; }
 .num .sort-button { justify-content: flex-end; }
+
+/* ---- senior/PWD discount: a sale's figures, label beside value ---- */
+.discount-figures { margin: 0; display: grid; gap: 0.25rem; }
+.discount-figures > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; }
+.discount-figures dt { color: var(--color-muted); }
+.discount-figures dd { margin: 0; overflow-wrap: anywhere; }
+
+/* ---- sales slip: on the page only while printing, and then the only thing printed (A4 or an 80 mm receipt printer) ---- */
+.slip { display: none; }
+@media print {
+  :root:has(.slip), body:has(> .slip) { background: #fff; }
+  body:has(> .slip) > :not(.slip) { display: none !important; }
+  body > .slip { display: block; width: 100%; max-width: 80mm; margin: 0 auto; color: #000; font-size: 12px; line-height: 1.35; overflow-wrap: anywhere; }
+  .slip__head, .slip__notice, .slip__voided { text-align: center; }
+  .slip__store, .slip__total, .slip__voided, .slip__notice { font-weight: 700; }
+  .slip__voided { font-size: 18px; letter-spacing: 0.2em; }
+  .slip__lines { margin: 6px 0; padding: 4px 0; border-top: 1px dashed #000; border-bottom: 1px dashed #000; }
+  .slip__row { display: flex; justify-content: space-between; gap: 8px; }
+  .slip__claim { margin: 8px 0; }
+  .slip__signature { margin-top: 28px; border-top: 1px solid #000; }
+  .slip__notice { margin-top: 10px; }
+}

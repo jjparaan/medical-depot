@@ -19,6 +19,13 @@ const sourceOptions = [
   ...Object.entries(sourceLabels).map(([value, label]) => ({ value, label })),
 ]
 
+const discountOptions = [
+  { value: '', label: 'All sales' },
+  { value: 'senior', label: 'Senior citizen' },
+  { value: 'pwd', label: 'PWD' },
+  { value: 'any', label: 'Any discount' },
+]
+
 /** The keys are the names the API sorts by. */
 type SortKey = 'soldAt' | 'customer' | 'source' | 'total' | 'soldBy'
 
@@ -37,6 +44,7 @@ export function SalesPage() {
   const everyDay = can('sales')
   const [period, setPeriod] = useState<SalesPeriod>('today')
   const [source, setSource] = useState('')
+  const [discount, setDiscount] = useState('')
   const [page, setPage] = useState(1)
   const [sort, setSort] = useState(newestFirst)
   const { input, setInput, term } = useDebouncedSearch(() => setPage(1))
@@ -45,7 +53,7 @@ export function SalesPage() {
     setPage(1)
   }
 
-  const params = { period: everyDay ? period : undefined, source, search: term, page, ...sortParams(sort, newestFirst) }
+  const params = { period: everyDay ? period : undefined, source, discount, search: term, page, ...sortParams(sort, newestFirst) }
   const sales = useQuery({
     queryKey: ['admin', 'sales', 'list', params],
     queryFn: () => salesApi.list(params),
@@ -84,6 +92,16 @@ export function SalesPage() {
           }}
           options={sourceOptions}
         />
+        <SelectFilter
+          id="sales-discount"
+          label="Discount"
+          value={discount}
+          onChange={(next) => {
+            setDiscount(next)
+            setPage(1)
+          }}
+          options={discountOptions}
+        />
         <SortSelect id="sales-sort" columns={columns} sort={sort} onSort={changeSort} phoneOnly />
       </FilterBar>
 
@@ -115,7 +133,8 @@ export function SalesPage() {
                   </th>
                   <td role="cell" data-label="Customer" className="sale-customer">
                     {customerLabel(sale.customerName)}{' '}
-                    {sale.status === 'Voided' && <span className="badge badge--bad">Voided</span>}
+                    {sale.status === 'Voided' && <span className="badge badge--bad">Voided</span>}{' '}
+                    {sale.discountType && <span className="badge">{sale.discountType === 'Pwd' ? 'PWD' : 'Senior'}</span>}
                   </td>
                   <td role="cell" data-label="Source">{sourceLabels[sale.source]}</td>
                   <td role="cell" data-label="Total" className="num">{formatMoney(sale.total)}</td>

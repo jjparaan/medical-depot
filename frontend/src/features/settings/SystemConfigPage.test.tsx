@@ -699,3 +699,29 @@ describe('SystemConfigPage', () => {
     })
   })
 })
+
+describe('SystemConfigPage, store details for the sales slip', () => {
+  it('saves them emptied, while other settings still need a value', async () => {
+    const user = userEvent.setup()
+    const api = mockApi(
+      settingsServer(
+        ['store_address', 'store_name', 'store_tin', 'store_vat_registered'].map((name) =>
+          systemSetting({ id: name, name, value: '1' }),
+        ),
+      ).routes,
+    )
+    await openPage()
+    for (const name of ['store_address', 'store_name', 'store_tin']) await replace(user, valueInput(name), '')
+    await replace(user, valueInput('store_vat_registered'), '')
+
+    await user.click(save())
+
+    expect(screen.getByText('Value is required.')).toBeInTheDocument()
+    expect(api.callsTo(SAVE)).toHaveLength(0)
+    await replace(user, valueInput('store_vat_registered'), '2')
+    await user.click(save())
+
+    expect(await screen.findByText('Saved 4 settings.')).toBeInTheDocument()
+    expect((api.callsTo(SAVE)[0].body as { items: SettingUpdate[] }).items.map((item) => item.value)).toEqual(['', '', '', '2'])
+  })
+})

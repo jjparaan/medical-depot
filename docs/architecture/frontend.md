@@ -22,7 +22,9 @@ frontend/src/
     inquiries/              staff inbox: InquiriesPage (status chips and the Follow-up due chip), InquiryRow (Mark as sold, Sold badge and
                             sale details), FollowUpControl, InquiryNotes, api, types
     sales/                  SalesPage, NewSalePage, SalePage, MarkSoldModal, SaleDetails, VoidSaleModal, SalesSummarySection (the dashboard cards),
-                            PeriodChips, amounts.ts (reading and totalling typed amounts), labels.ts, api, types
+                            PeriodChips, amounts.ts (reading and totalling typed amounts), labels.ts, api, types; senior/PWD discount: discount.ts
+                            (the preview sum, the form's claim, the store-info query), DiscountFields, DiscountTotals, SaleClaim,
+                            SaleSlip and PrintSlipButton (the slip is portalled to <body> only while printing; see global.css)
     products/               staff products: ProductsPage (URL-driven Expiry and Low stock filters), ProductFormPage (the Tracks expiry switch), StockPanel and BatchesTable (lots, receiving by lot, batch choice), api, types (+ categories, stock, batches)
     notifications/          NotificationBell (the top bar's bell and its panel of read and unread notifications), format, api, types
     dashboard/              DashboardPage (renders the sales cards, the Follow-ups due card and the expiry cards), ExpiryRow (a flagged lot, with an inline Write off), api, types

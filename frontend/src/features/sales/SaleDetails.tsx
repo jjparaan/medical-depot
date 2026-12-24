@@ -1,4 +1,6 @@
 import { useRef, useState } from 'react'
+import { PrintSlipButton } from './PrintSlipButton'
+import { SaleClaim } from './SaleClaim'
 import type { Sale } from './types'
 import { VoidSaleModal } from './VoidSaleModal'
 import { useAuth } from '@/features/auth'
@@ -26,16 +28,22 @@ export function SaleDetails({ sale }: { sale: Sale }) {
       <p>
         <strong>Total {formatMoney(sale.total)}</strong>
       </p>
+      {(sale.discountType || sale.invoiceNumber) && (
+        <dl className="discount-figures">
+          <SaleClaim sale={sale} />
+        </dl>
+      )}
       <p className="muted">
         Sold by {sale.soldBy} on {formatDateTime(sale.soldAt)}
       </p>
-      {can('sales') && (
-        <div className="row">
+      <div className="row">
+        <PrintSlipButton sale={sale} />
+        {can('sales') && (
           <button ref={voidButton} type="button" className="btn" onClick={() => setVoiding(true)}>
             Void sale
           </button>
-        </div>
-      )}
+        )}
+      </div>
       {voiding && <VoidSaleModal sale={sale} onClose={() => setVoiding(false)} returnFocusTo={voidButton} />}
     </div>
   )

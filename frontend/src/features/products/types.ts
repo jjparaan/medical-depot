@@ -27,6 +27,7 @@ export interface AdminProduct {
   /** Outstanding units on placed purchase orders. */
   onOrder: number
   tracksExpiry: boolean
+  seniorPwdDiscount: boolean
   createdAt: string
   updatedAt: string
 }
@@ -45,6 +46,7 @@ export interface ProductInput {
   imageUrl: string | null
   reorderLevel: number
   tracksExpiry: boolean
+  seniorPwdDiscount: boolean
 }
 export interface StockMovement {
   id: string

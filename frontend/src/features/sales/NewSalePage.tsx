@@ -5,6 +5,19 @@ import { flushSync } from 'react-dom'
 import { Link, useNavigate } from 'react-router-dom'
 import { lineTotal, MAX_QUANTITY, parsePrice, parseQuantity, PRICE_MESSAGE } from './amounts'
 import { salesApi } from './api'
+import {
+  checkDiscount,
+  discountClaim,
+  discountErrorKeys,
+  emptyDiscountForm,
+  previewLine,
+  storeInfoQuery,
+  sumAmounts,
+  useStoreInfo,
+} from './discount'
+import type { DiscountForm } from './discount'
+import { DiscountFields, LineDiscount } from './DiscountFields'
+import { DiscountTotals } from './DiscountTotals'
 import { sourceLabels } from './labels'
 import type { RecordWalkInSale, Sale, SaleProductOption, WalkInSource } from './types'
 import { ApiError } from '@/shared/api/client'
@@ -45,8 +58,8 @@ const rowQuantity = (row: Row) => parseQuantity(row.quantity) || null // 0 is no
 const rowTotal = (row: Row) => lineTotal(rowQuantity(row) ?? 0, parsePrice(row.unitPrice) ?? 0)
 
 /** What the form can tell before asking the server. */
-function check(rows: Row[]): Errors | null {
-  const fields: Record<string, string[]> = {}
+function check(rows: Row[], claim: Record<string, string[]>): Errors | null {
+  const fields: Record<string, string[]> = { ...claim }
   const byRow: Record<string, RowErrors> = {}
   if (rows.length === 0) fields.lines = ['Add at least one product.']
   if (rows.length > MAX_LINES) fields.lines = [`A sale can have at most ${MAX_LINES} products.`]
@@ -76,7 +89,7 @@ function serverErrors(error: unknown, sent: RecordWalkInSale): Errors {
 
   const fallback = isRefusal(error) ? REFUSED_MESSAGE : UNCONFIRMED_MESSAGE
   const rowKeys = sent.lines.flatMap((_, i) => ['productId', 'quantity', 'unitPrice'].map((field) => `lines[${i}].${field}`))
-  const { fieldErrors, formMessage } = splitErrors(error, ['source', 'customerName', 'lines', ...rowKeys], fallback)
+  const { fieldErrors, formMessage } = splitErrors(error, ['source', 'customerName', 'lines', ...discountErrorKeys, ...rowKeys], fallback)
   const rows: Record<string, RowErrors> = {}
   sent.lines.forEach((line, i) => {
     rows[line.productId] = {
@@ -92,6 +105,9 @@ function serverErrors(error: unknown, sent: RecordWalkInSale): Errors {
 const matches = (sale: Sale, sent: RecordWalkInSale) =>
   sale.source === sent.source &&
   sale.customerName === sent.customerName &&
+  sale.discountType === (sent.discount?.type ?? null) &&
+  (!sent.discount || (sale.discountName === sent.discount.name && sale.discountIdNumber === sent.discount.idNumber)) &&
+  sale.invoiceNumber === (sent.invoiceNumber ?? null) &&
   sale.lines.length === sent.lines.length &&
   sent.lines.every((line) =>
     sale.lines.some((l) => l.productId === line.productId && l.quantity === line.quantity && l.unitPrice === line.unitPrice),
@@ -112,6 +128,8 @@ export function NewSalePage() {
   const [source, setSource] = useState<WalkInSource>('WalkIn')
   const [customerName, setCustomerName] = useState('')
   const [rows, setRows] = useState<Row[]>([])
+  const [discount, setDiscount] = useState<DiscountForm>(emptyDiscountForm)
+  const vatRegistered = useStoreInfo().data?.vatRegistered
   const [errors, setErrors] = useState<Errors>(noErrors)
   const form = useRef<HTMLFormElement>(null)
   const search = useRef<HTMLInputElement>(null)
@@ -131,6 +149,9 @@ export function NewSalePage() {
     onError: (error, sent) => {
       if (form.current) showErrors(serverErrors(error, sent))
       else notify.error(leftMessage(error)) // the form was left meanwhile
+      // The VAT answer may have been taken back since it was read.
+      if (error instanceof ApiError && error.errors['discount.type'])
+        void queryClient.invalidateQueries({ queryKey: storeInfoQuery.queryKey })
       // Stock moved under us, or the sale may have been recorded: what is cached is out of date.
       if (!isRefusal(error) || error.status === 409) void queryClient.invalidateQueries({ queryKey: ['admin'] })
     },
@@ -139,7 +160,7 @@ export function NewSalePage() {
   function onSubmit(event: FormEvent) {
     event.preventDefault()
     if (record.isPending) return
-    const problems = check(rows)
+    const problems = check(rows, checkDiscount(discount, customerName))
     if (problems) {
       showErrors(problems)
       return
@@ -155,6 +176,7 @@ export function NewSalePage() {
           quantity: Number(row.quantity),
           unitPrice: Number(row.unitPrice),
         })),
+        ...discountClaim(discount, customerName),
       },
       // Given here rather than to useMutation: it is not called once the form is gone, so someone who left is not pulled back.
       { onSuccess: (sale) => navigate(`/admin/sales/${sale.id}`) },
@@ -190,6 +212,10 @@ export function NewSalePage() {
     if (neighbour) document.getElementById(`line-${neighbour.product.id}`)?.focus()
     else search.current?.focus()
   }
+
+  const chosen = discount.type !== ''
+  const amounts = rows.map((row) => previewLine(rowTotal(row), chosen && row.product.discountEligible, vatRegistered))
+  const totals = sumAmounts(amounts)
 
   return (
     <form ref={form} className="stack" onSubmit={onSubmit} noValidate>
@@ -242,8 +268,9 @@ export function NewSalePage() {
           readOnly={record.isPending}
         />
         {rows.length === 0 && <p className="muted">No products yet.</p>}
-        {rows.map((row) => {
+        {rows.map((row, index) => {
           const { product } = row
+          const price = parsePrice(row.unitPrice)
           const rowErrors = errors.rows[product.id] ?? {}
           return (
             <fieldset key={product.id} id={`line-${product.id}`} tabIndex={-1} className="order-line">
@@ -290,10 +317,32 @@ export function NewSalePage() {
                   Remove
                 </button>
               </div>
+              {chosen && (
+                <LineDiscount
+                  amounts={amounts[index]}
+                  eligible={product.discountEligible}
+                  markedDown={price !== null && price < product.price}
+                />
+              )}
             </fieldset>
           )
         })}
-        <p className="price order-total">Total {formatMoney(rows.reduce((sum, row) => sum + rowTotal(row), 0))}</p>
+        {!chosen && <p className="price order-total">Total {formatMoney(totals.net)}</p>}
+      </div>
+
+      <div className="card stack">
+        <h2>Discount and invoice</h2>
+        <DiscountFields
+          form={discount}
+          customerName={customerName.trim()}
+          errors={errors.fields}
+          readOnly={record.isPending}
+          onChange={(patch, key) => {
+            setDiscount((current) => ({ ...current, ...patch }))
+            clearField(key)
+          }}
+        />
+        {chosen && <DiscountTotals amounts={totals} />}
       </div>
 
       {/* Beside the button that was pressed: the form can be longer than the screen. */}

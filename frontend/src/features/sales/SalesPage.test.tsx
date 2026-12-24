@@ -130,3 +130,26 @@ describe('SalesPage', () => {
     expect(await screen.findByRole('heading', { name: 'Access denied' })).toBeInTheDocument()
   })
 })
+
+describe('SalesPage, senior/PWD discount', () => {
+  it('badges discounted sales and filters by discount', async () => {
+    const user = userEvent.setup()
+    const api = mockApi({
+      ...signedIn('Owner'),
+      [LIST]: () => paged([saleSummary({ discountType: 'Senior' }), saleSummary({ id: 's2', discountType: 'Pwd' }), saleSummary({ id: 's3' })], 45),
+    })
+    renderApp('/admin/sales')
+    const [senior, pwd, none] = await rows()
+    expect(within(senior).getByText('Senior')).toBeInTheDocument()
+    expect(within(pwd).getByText('PWD')).toBeInTheDocument()
+    expect(within(none).queryByText(/Senior|PWD/)).not.toBeInTheDocument()
+    expect(api.callsTo(LIST)[0].url.searchParams.get('discount') ?? '').toBe('')
+
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    await waitFor(() => expect(api.callsTo(LIST).slice(-1)[0].url.searchParams.get('page')).toBe('2'))
+    await user.selectOptions(screen.getByLabelText('Discount'), 'Any discount')
+
+    await waitFor(() => expect(api.callsTo(LIST).slice(-1)[0].url.searchParams.get('discount')).toBe('any'))
+    expect(api.callsTo(LIST).slice(-1)[0].url.searchParams.get('page')).toBe('1')
+  })
+})

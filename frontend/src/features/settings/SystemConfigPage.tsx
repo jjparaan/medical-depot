@@ -19,6 +19,8 @@ const MAX_NAME = 100
 const NAME_PATTERN = /^[a-z][a-z0-9_]*$/
 const NAME_PATTERN_MESSAGE = 'Use lowercase letters, digits and underscores, starting with a letter (e.g. shop_page_size).'
 const SETTINGS_KEY = ['admin', 'settings']
+/** The built-in text settings that may be left empty: what the sales slip prints about the store. */
+const OPTIONAL_VALUES = new Set(['store_name', 'store_address', 'store_tin'])
 
 type SortKey = 'name' | 'value' | 'remarks' | 'modified'
 
@@ -157,7 +159,7 @@ export function SystemConfigPage() {
     const items: SettingUpdate[] = changed.map((row) => {
       const next = normalize(drafts[row.id])
       const errors: RowErrors = {}
-      if (next.value.length === 0) errors.value = 'Value is required.'
+      if (next.value.length === 0 && !OPTIONAL_VALUES.has(row.name)) errors.value = 'Value is required.'
       else if (next.value.length > MAX_TEXT) errors.value = `Value must be ${MAX_TEXT} characters or fewer.`
       if ((next.remarks?.length ?? 0) > MAX_TEXT) errors.remarks = `Remarks must be ${MAX_TEXT} characters or fewer.`
       if (errors.value || errors.remarks) problems[row.id] = errors

@@ -1,4 +1,5 @@
 import type {
+  Discount,
   RecordSaleLine,
   RecordWalkInSale,
   Sale,
@@ -7,6 +8,7 @@ import type {
   SalesPeriod,
   SalesSummary,
   SaleSummary,
+  StoreInfo,
 } from './types'
 import { api } from '@/shared/api/client'
 import type { Paged } from '@/shared/api/types'
@@ -15,6 +17,7 @@ interface SalesQuery {
   /** Left out for someone who may see only today's sales. */
   period?: SalesPeriod
   source?: string
+  discount?: string
   search?: string
   page: number
   sort?: string
@@ -23,8 +26,9 @@ interface SalesQuery {
 
 export const salesApi = {
   draft: (inquiryId: string) => api<SaleDraft>(`/admin/inquiries/${inquiryId}/sale-draft`),
-  record: (inquiryId: string, lines: RecordSaleLine[]) =>
-    api<Sale>(`/admin/inquiries/${inquiryId}/sale`, { method: 'POST', body: { lines } }),
+  record: (inquiryId: string, lines: RecordSaleLine[], claim: { discount?: Discount; invoiceNumber?: string }) =>
+    api<Sale>(`/admin/inquiries/${inquiryId}/sale`, { method: 'POST', body: { lines, ...claim } }),
+  storeInfo: () => api<StoreInfo>('/admin/sales/store-info'),
   list: (query: SalesQuery) => api<Paged<SaleSummary>>('/admin/sales', { query: { ...query } }),
   get: (id: string) => api<Sale>(`/admin/sales/${id}`),
   /** Answers with the sale; when the id was recorded before, with that sale as it is now (possibly voided). */

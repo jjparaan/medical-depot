@@ -1,15 +1,16 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { onlineManager, useQuery } from '@tanstack/react-query'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useAuth } from '@/features/auth'
 import { signedIn } from '@/shared/test/auth'
-import { sale } from '@/shared/test/fixtures'
+import { sale, storeInfo } from '@/shared/test/fixtures'
 import { jsonResponse, mockApi } from '@/shared/test/mockApi'
 import type { MockRequest } from '@/shared/test/mockApi'
 import { renderRoute } from '@/shared/test/render'
 import { formatDateTime } from '@/shared/lib/format'
 import { SaleDetails } from './SaleDetails'
+import type { Sale } from './types'
 
 const VOID = 'POST /api/admin/sales/s1/void'
 
@@ -48,7 +49,10 @@ async function openDialog(user: ReturnType<typeof userEvent.setup>) {
   await screen.findByRole('dialog')
 }
 
-afterEach(() => onlineManager.setOnline(true))
+afterEach(() => {
+  onlineManager.setOnline(true)
+  vi.unstubAllGlobals()
+})
 
 describe('SaleDetails', () => {
   it('fails to void at once when offline instead of voiding later', async () => {
@@ -190,5 +194,90 @@ describe('SaleDetails', () => {
     await user.keyboard('{Escape}')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(api.callsTo(VOID)).toHaveLength(0)
+  })
+})
+
+const discounted = (overrides: Partial<Sale> = {}) =>
+  sale({
+    total: 80,
+    lines: [
+      { productId: 'p1', productName: 'Paracetamol', quantity: 1, unitPrice: 112, lineTotal: 80, vatRemoved: 12, discountAmount: 20 },
+    ],
+    discountType: 'Senior',
+    discountName: 'Lola Cruz',
+    discountIdNumber: 'SC-1',
+    invoiceNumber: 'INV-7',
+    vatRemoved: 12,
+    discountAmount: 20,
+    ...overrides,
+  })
+
+describe('SaleDetails, discounted sale and slip', () => {
+  const STORE = 'GET /api/admin/sales/store-info'
+
+  async function printSlip(shown: Sale, store = storeInfo()) {
+    const user = userEvent.setup()
+    const print = vi.fn()
+    vi.stubGlobal('print', print)
+    mockApi({ ...signedIn('Staff'), [STORE]: () => store })
+    renderRoute(<SaleDetails sale={shown} />)
+    await user.click(screen.getByRole('button', { name: 'Print slip' }))
+    await waitFor(() => expect(print).toHaveBeenCalledTimes(1))
+    return document.querySelector<HTMLElement>('body > .slip')!
+  }
+
+  it('shows the figures, the claimant, the ID number and the invoice number', () => {
+    mockApi(signedIn('Staff'))
+    renderRoute(<SaleDetails sale={discounted()} />)
+
+    const details = screen.getByLabelText('Sale details')
+    expect(details).toHaveTextContent('Gross₱112.00')
+    expect(details).toHaveTextContent('VAT removed₱12.00')
+    expect(details).toHaveTextContent('Discount₱20.00')
+    expect(details).toHaveTextContent('Senior citizen discountLola Cruz')
+    expect(details).toHaveTextContent('ID numberSC-1')
+    expect(details).toHaveTextContent('BIR invoice no.INV-7')
+  })
+
+  it('prints a slip with the store, the sum, the claim and that it is no official receipt', async () => {
+    const slip = await printSlip(discounted())
+
+    for (const text of [
+      'Medical Depot',
+      '12 Rizal St., Cebu City',
+      'TIN 123-456-789-000',
+      formatDateTime('2026-03-02T09:00:00Z'),
+      'Sale no. s1',
+      'Sold by Test Staff',
+      'Maria Santos',
+      '1 × ₱112.00',
+      'Gross₱112.00',
+      'VAT removed₱12.00',
+      'Discount₱20.00',
+      'Total₱80.00',
+      'Senior citizen discount',
+      'Name: Lola Cruz',
+      'ID number: SC-1',
+      'Signature',
+      'BIR invoice no. INV-7',
+      'This is not an official receipt.',
+    ])
+      expect(slip).toHaveTextContent(text)
+    expect(slip).not.toHaveTextContent('VOIDED')
+
+    window.dispatchEvent(new Event('afterprint'))
+    await waitFor(() => expect(document.querySelector('.slip')).not.toBeInTheDocument())
+  })
+
+  it('leaves out blank store details and a hidden ID number, and marks a voided sale', async () => {
+    const slip = await printSlip(
+      discounted({ status: 'Voided', discountIdNumber: null, invoiceNumber: null }),
+      storeInfo({ storeName: '', storeAddress: '', storeTin: '' }),
+    )
+
+    expect(slip).toHaveTextContent('VOIDED')
+    expect(slip).toHaveTextContent('ID number: —')
+    expect(slip).toHaveTextContent('BIR invoice no. ______')
+    expect(slip).not.toHaveTextContent('TIN')
   })
 })

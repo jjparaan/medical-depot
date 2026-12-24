@@ -4,7 +4,7 @@ import type { Inquiry, InquiryNote } from '@/features/inquiries'
 import type { AdminProduct, Category } from '@/features/products'
 import type { RolesMatrix } from '@/features/roles'
 import type { SystemSetting } from '@/features/settings'
-import type { Sale, SaleDraft, SaleProductOption, SaleSummary } from '@/features/sales'
+import type { Sale, SaleDraft, SaleProductOption, SaleSummary, StoreInfo } from '@/features/sales'
 import type { CatalogCategory, CatalogProduct } from '@/features/catalog'
 import type { Paged } from '@/shared/api/types'
 
@@ -60,6 +60,7 @@ export function adminProduct(overrides: Partial<AdminProduct> = {}): AdminProduc
     stockOnHand: 120,
     onOrder: 0,
     tracksExpiry: false,
+    seniorPwdDiscount: true,
     createdAt: '2026-01-01T00:00:00Z',
     updatedAt: '2026-01-01T00:00:00Z',
     ...overrides,
@@ -126,7 +127,15 @@ export function sale(overrides: Partial<Sale> = {}): Sale {
     voidedAt: null,
     voidedBy: null,
     voidReason: null,
-    lines: [{ productId: 'p1', productName: 'Digital BP Monitor', quantity: 1, unitPrice: 1200, lineTotal: 1200 }],
+    lines: [
+      { productId: 'p1', productName: 'Digital BP Monitor', quantity: 1, unitPrice: 1200, lineTotal: 1200, vatRemoved: 0, discountAmount: 0 },
+    ],
+    discountType: null,
+    discountName: null,
+    discountIdNumber: null,
+    invoiceNumber: null,
+    vatRemoved: 0,
+    discountAmount: 0,
     ...overrides,
   }
 }
@@ -143,20 +152,25 @@ export function saleSummary(overrides: Partial<SaleSummary> = {}): SaleSummary {
     units: 3,
     soldAt: '2026-12-23T02:00:00Z',
     soldBy: 'Test Staff',
+    discountType: null,
     ...overrides,
   }
 }
 
+export function storeInfo(overrides: Partial<StoreInfo> = {}): StoreInfo {
+  return { storeName: 'Medical Depot', storeAddress: '12 Rizal St., Cebu City', storeTin: '123-456-789-000', vatRegistered: true, ...overrides }
+}
+
 export function saleProductOption(overrides: Partial<SaleProductOption> = {}): SaleProductOption {
-  return { id: 'p1', name: 'Paracetamol 500mg', sku: 'PCM-500', price: 4.5, available: 10, ...overrides }
+  return { id: 'p1', name: 'Paracetamol 500mg', sku: 'PCM-500', price: 4.5, available: 10, discountEligible: true, ...overrides }
 }
 
 /** A draft with two lines: one in stock, one asked for more than is on hand. */
 export function saleDraft(overrides: Partial<SaleDraft> = {}): SaleDraft {
   return {
     items: [
-      { inquiryItemId: 'ii1', productId: 'p1', productName: 'Digital BP Monitor', quantity: 1, unitPrice: 1200, onHand: 5 },
-      { inquiryItemId: 'ii2', productId: 'p2', productName: 'Amoxicillin 500mg', quantity: 2, unitPrice: 12.5, onHand: 1 },
+      { inquiryItemId: 'ii1', productId: 'p1', productName: 'Digital BP Monitor', quantity: 1, unitPrice: 1200, onHand: 5, discountEligible: false },
+      { inquiryItemId: 'ii2', productId: 'p2', productName: 'Amoxicillin 500mg', quantity: 2, unitPrice: 12.5, onHand: 1, discountEligible: true },
     ],
     ...overrides,
   }

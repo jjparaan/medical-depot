@@ -26,6 +26,7 @@ interface FormValues {
   isPrescriptionOnly: boolean
   isPublished: boolean
   tracksExpiry: boolean
+  seniorPwdDiscount: boolean
 }
 
 const emptyValues: FormValues = {
@@ -43,6 +44,7 @@ const emptyValues: FormValues = {
   isPrescriptionOnly: false,
   isPublished: false,
   tracksExpiry: true,
+  seniorPwdDiscount: true,
 }
 
 const fromProduct = (p: AdminProduct): FormValues => ({
@@ -60,6 +62,7 @@ const fromProduct = (p: AdminProduct): FormValues => ({
   isPrescriptionOnly: p.isPrescriptionOnly,
   isPublished: p.isPublished,
   tracksExpiry: p.tracksExpiry,
+  seniorPwdDiscount: p.seniorPwdDiscount,
 })
 
 const blankToNull = (text: string) => text.trim() || null
@@ -104,6 +107,7 @@ const toInput = (v: FormValues): ProductInput => ({
   imageUrl: blankToNull(v.imageUrl),
   reorderLevel: Number(v.reorderLevel),
   tracksExpiry: v.tracksExpiry,
+  seniorPwdDiscount: v.seniorPwdDiscount,
 })
 
 export function ProductFormPage() {
@@ -249,6 +253,8 @@ function ProductForm({ product }: { product?: AdminProduct }) {
                 isPrescriptionOnly: productType === 'Pharmacy' ? current.isPrescriptionOnly : false,
                 // A new medicine tracks expiry by default and new equipment does not; an existing product keeps its choice.
                 tracksExpiry: product ? current.tracksExpiry : productType === 'Pharmacy',
+                // The same for the discount: medicines get it, equipment does not.
+                seniorPwdDiscount: product ? current.seniorPwdDiscount : productType === 'Pharmacy',
               }))
             }}
           >
@@ -315,6 +321,12 @@ function ProductForm({ product }: { product?: AdminProduct }) {
         label="Tracks expiry (lot numbers and expiry dates)"
         checked={values.tracksExpiry}
         onChange={(checked) => set('tracksExpiry', checked)}
+      />
+      <CheckField
+        id="seniorPwdDiscount"
+        label="Senior/PWD discount"
+        checked={values.seniorPwdDiscount}
+        onChange={(checked) => set('seniorPwdDiscount', checked)}
       />
       <CheckField
         id="isPublished"
