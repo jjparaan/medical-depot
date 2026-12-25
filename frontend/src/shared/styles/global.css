@@ -496,6 +496,12 @@ input[type='checkbox']:disabled { opacity: 0.55; cursor: not-allowed; }
   /* A total row's cell with nothing in it only holds the column; as a card line it would be a gap. */
   .report-table tfoot td:empty { display: none; }
 }
+/* The daily sales tables have up to eight columns: narrower cells keep them inside their card on a tablet or in a small window. */
+@media screen and (min-width: 720px) and (max-width: 1199px) {
+  .daily-report .report-table { font-size: 0.875rem; }
+  .daily-report .report-table th, .daily-report .report-table td { padding: 0.5rem 0.375rem; }
+  .daily-report .report-table .sort-button { padding-inline: 0.375rem; }
+}
 
 /* Inquiry volume: a one-sentence reading, three key numbers, then the days as columns (the busiest highlighted, a zero a thin tick)
    and the weekdays as a small column chart. The bars are decoration: every column carries its text in aria-label and title. */
