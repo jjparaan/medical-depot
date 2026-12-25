@@ -380,6 +380,32 @@ describe('MarkSoldModal, payment', () => {
     expect(api.callsTo(RECORD)[0].body).toMatchObject({ paymentMethod: 'BankTransfer', paymentReference: 'BT-9' })
   })
 
+  it('works out no change while a row is not valid or nothing is sold', async () => {
+    const user = userEvent.setup()
+    setup()
+    await open(user)
+    await user.type(screen.getByLabelText('Cash received (optional)'), '100000')
+    expect(screen.getByRole('status')).toHaveTextContent('Change')
+
+    await enter(user, quantity('Digital BP Monitor'), '1.5')
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
+
+    for (const input of screen.getAllByLabelText(/^Quantity for /)) await enter(user, input, '0')
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
+  })
+
+  it('keeps the alert while cash received is typed', async () => {
+    const user = userEvent.setup()
+    setup(() => jsonResponse(409, { title: 'This inquiry is already sold.' }))
+    await open(user)
+    await user.click(recordButton())
+    expect(await screen.findByRole('alert')).toHaveTextContent('This inquiry is already sold.')
+
+    await user.type(screen.getByLabelText('Cash received (optional)'), '50')
+
+    expect(screen.getByRole('alert')).toHaveTextContent('This inquiry is already sold.')
+  })
+
   it('shows a server error on the method', async () => {
     const user = userEvent.setup()
     setup(() => jsonResponse(400, { errors: { paymentMethod: ['Choose how it was paid.'] } }))

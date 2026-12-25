@@ -241,6 +241,7 @@ export function NewSalePage() {
   const chosen = discount.type !== ''
   const amounts = rows.map((row) => previewLine(rowTotal(row), chosen && row.product.discountEligible, vatRegistered))
   const totals = sumAmounts(amounts)
+  const complete = rows.length > 0 && rows.every((row) => rowQuantity(row) !== null && parsePrice(row.unitPrice) !== null)
 
   return (
     <form ref={form} className="stack" onSubmit={onSubmit} noValidate>
@@ -377,12 +378,12 @@ export function NewSalePage() {
         <PaymentFields
           idPrefix="sale"
           form={payment}
-          total={totals.net}
+          total={complete ? totals.net : null}
           errors={errors.fields}
           readOnly={record.isPending}
           onChange={(patch, key) => {
             setPayment((current) => ({ ...current, ...patch }))
-            clearField(key)
+            if (key) clearField(key)
           }}
         />
       </div>

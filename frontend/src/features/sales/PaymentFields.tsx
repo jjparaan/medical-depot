@@ -1,5 +1,5 @@
 import { paymentLabels } from './labels'
-import { changeDue, paymentErrorKeys } from './payment'
+import { changeDue, paymentErrorKeys, receivedHint } from './payment'
 import type { PaymentForm } from './payment'
 import type { PaymentMethod } from './types'
 import { Field, firstError } from '@/shared/components/Field'
@@ -10,12 +10,12 @@ const [METHOD_KEY, REFERENCE_KEY] = paymentErrorKeys
 
 interface PaymentFieldsProps {
   form: PaymentForm
-  /** The amount to pay, for the change; left out where no cash is being taken. */
-  total?: number
+  /** The amount to pay, for the change: null while it is not complete, left out where no cash is being taken. */
+  total?: number | null
   errors: Record<string, string[]>
   readOnly: boolean
-  /** `key` is the server's name for the field that changed, so its message can be taken away. */
-  onChange: (patch: Partial<PaymentForm>, key: string) => void
+  /** `key` is the server's name for the field that changed, so its message can be taken away; cash received has none. */
+  onChange: (patch: Partial<PaymentForm>, key?: string) => void
   /** Keeps the ids, and the radios' group, apart from those of another form on the page. */
   idPrefix: string
 }
@@ -63,14 +63,14 @@ export function PaymentFields({ form, total, errors, readOnly, onChange, idPrefi
       </fieldset>
       {form.method === 'Cash' && total !== undefined && (
         <div className="row row--end">
-          <Field id={`${idPrefix}-received`} label="Cash received (optional)">
+          <Field id={`${idPrefix}-received`} label="Cash received (optional)" hint={receivedHint(form.received)}>
             <input
               id={`${idPrefix}-received`}
               inputMode="decimal"
               autoComplete="off"
               readOnly={readOnly}
               value={form.received}
-              onChange={(event) => onChange({ received: event.target.value }, 'received')}
+              onChange={(event) => onChange({ received: event.target.value })}
             />
           </Field>
           <p role="status" className="payment-change">

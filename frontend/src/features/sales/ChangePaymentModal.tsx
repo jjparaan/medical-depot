@@ -33,6 +33,15 @@ export function ChangePaymentModal({ sale, onClose, returnFocusTo }: ChangePayme
   const [formMessage, setFormMessage] = useState<string | null>(null)
   const form = useRef<HTMLFormElement>(null)
 
+  /** Rendered at once, so that the first field marked invalid can be found. */
+  function showErrors(errors: Record<string, string[]>, message: string | null = null) {
+    flushSync(() => {
+      setFieldErrors(errors)
+      setFormMessage(message)
+    })
+    form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
+  }
+
   const change = useMutation({
     mutationFn: () => salesApi.changePayment(sale.id, paymentClaim(payment)),
     onSuccess: async () => {
@@ -50,8 +59,7 @@ export function ChangePaymentModal({ sale, onClose, returnFocusTo }: ChangePayme
         return
       }
       const split = splitErrors(error, paymentErrorKeys, FALLBACK_MESSAGE)
-      setFieldErrors(split.fieldErrors)
-      setFormMessage(split.formMessage)
+      showErrors(split.fieldErrors, split.formMessage)
     },
   })
 
@@ -66,13 +74,8 @@ export function ChangePaymentModal({ sale, onClose, returnFocusTo }: ChangePayme
           event.preventDefault()
           if (change.isPending) return
           const problems = checkPayment(payment)
-          // Rendered at once, so that the field marked invalid can be found.
-          flushSync(() => {
-            setFieldErrors(problems)
-            setFormMessage(null)
-          })
-          if (Object.keys(problems).length > 0) form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
-          else change.mutate()
+          showErrors(problems)
+          if (Object.keys(problems).length === 0) change.mutate()
         }}
       >
         <PaymentFields
@@ -82,7 +85,7 @@ export function ChangePaymentModal({ sale, onClose, returnFocusTo }: ChangePayme
           readOnly={change.isPending}
           onChange={(patch, key) => {
             setPayment((current) => ({ ...current, ...patch }))
-            setFieldErrors((current) => ({ ...current, [key]: [] }))
+            if (key) setFieldErrors((current) => ({ ...current, [key]: [] }))
             setFormMessage(null)
           }}
         />

@@ -604,6 +604,85 @@ describe('NewSalePage, payment', () => {
     expect(Object.keys(api.callsTo(CREATE)[0].body as object).sort()).toEqual(['customerName', 'discount', 'id', 'lines', 'paymentMethod', 'source'])
   })
 
+  it('works out no change while the total is not complete', async () => {
+    const user = userEvent.setup()
+    mockApi(routes())
+    renderApp(NEW)
+    await screen.findByLabelText('Add a product')
+    await user.click(method('Cash'))
+    const received = screen.getByLabelText('Cash received (optional)')
+    const change = () => screen.getByRole('status')
+
+    // No lines yet.
+    await user.type(received, '100')
+    expect(change()).toBeEmptyDOMElement()
+
+    await addProduct(user, /Gauze/)
+    await addProduct(user, /Paracetamol/)
+    expect(change()).toHaveTextContent('Change')
+
+    const quantity = within(line('Gauze')).getByLabelText('Quantity')
+    for (const bad of ['', '0', '1.5']) {
+      await retype(user, quantity, bad)
+      expect(change()).toBeEmptyDOMElement()
+    }
+    await retype(user, quantity, '1')
+    await retype(user, within(line('Gauze')).getByLabelText('Unit price'), '12.')
+    expect(change()).toBeEmptyDOMElement()
+    // Too little for the part that can be added up is not said either.
+    await retype(user, received, '1')
+    expect(change()).toBeEmptyDOMElement()
+  })
+
+  it('takes commas and a peso sign in cash received, and asks for an amount otherwise, without blocking', async () => {
+    const user = userEvent.setup()
+    const api = mockApi(routes())
+    renderApp(NEW)
+    await addProduct(user, /Gauze/)
+    await user.click(method('Cash'))
+    const received = screen.getByLabelText('Cash received (optional)')
+
+    await retype(user, received, '₱1,000.50')
+    expect(screen.getByRole('status')).toHaveTextContent('Change ₱988.50')
+    expect(received).not.toHaveAccessibleDescription()
+
+    await retype(user, received, '10 pesos')
+    expect(received).toHaveAccessibleDescription('Enter an amount.')
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
+    await press(user)
+    await waitFor(() => expect(api.callsTo(CREATE)).toHaveLength(1))
+  })
+
+  it('keeps the messages on screen while cash received is typed', async () => {
+    const user = userEvent.setup()
+    mockApi({ ...routes(), [CREATE]: () => jsonResponse(409, { title: 'Not enough stock for Gauze Pad. On hand: 0.' }) })
+    renderApp(NEW)
+    await addProduct(user, /Gauze/)
+    await record(user)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Not enough stock')
+
+    await user.type(screen.getByLabelText('Cash received (optional)'), '50')
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Not enough stock')
+  })
+
+  it('keeps the chosen method while the sale is being sent', async () => {
+    const user = userEvent.setup()
+    let answer: (response: Response) => void = () => {}
+    mockApi({ ...routes(), [CREATE]: () => new Promise<Response>((resolve) => (answer = resolve)) })
+    renderApp(NEW)
+    await addProduct(user, /Gauze/)
+    await record(user)
+
+    await user.click(method('GCash'))
+
+    expect(method('Cash')).toBeChecked()
+    expect(method('GCash')).not.toBeChecked()
+    expect(method('GCash')).toHaveAttribute('aria-disabled', 'true')
+    answer(jsonResponse(409, { title: 'Not enough stock for Gauze Pad. On hand: 0.' }))
+    await screen.findByRole('alert')
+  })
+
   it('takes a reference for other methods, and forgets what no longer applies', async () => {
     const user = userEvent.setup()
     const api = mockApi(routes())

@@ -80,6 +80,7 @@ describe('ChangePaymentModal', () => {
       ),
     )
     expect(dialog.queryByRole('alert')).not.toBeInTheDocument()
+    expect(dialog.getByLabelText('Reference number (optional)')).toHaveFocus()
   })
 
   it('shows the sentence of a conflict and reads the sale again', async () => {

@@ -233,11 +233,12 @@ function SaleForm({ inquiryId, customerName, draft, onClose }: SaleFormProps) {
       <PaymentFields
         idPrefix="sold"
         form={payment}
-        total={totals.net}
+        total={valid && anySold ? totals.net : null}
         errors={serverErrors}
         readOnly={record.isPending}
         onChange={(patch, key) => {
           setPayment((current) => ({ ...current, ...patch }))
+          if (!key) return
           setFormMessage(null)
           setServerErrors((current) => ({ ...current, [key]: [] }))
         }}
