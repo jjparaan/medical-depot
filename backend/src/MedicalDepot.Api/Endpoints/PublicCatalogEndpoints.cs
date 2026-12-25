@@ -26,11 +26,12 @@ public static class PublicCatalogEndpoints
     private static async Task<IResult> GetProduct(string slug, GetPublicProduct getPublicProduct) =>
         (await getPublicProduct.ExecuteAsync(slug)).ToOk();
 
-    // The address carries the photo's version (?v=), so what it returns never changes.
-    private static async Task<IResult> GetPhoto(Guid id, HttpResponse response, GetProductPhoto getProductPhoto) =>
+    // An address that carries the photo's version (?v=) always returns the same picture and may be cached for good.
+    // Without one the picture can change, so it must be asked for again.
+    private static async Task<IResult> GetPhoto(Guid id, string? v, HttpResponse response, GetProductPhoto getProductPhoto) =>
         (await getProductPhoto.ExecuteAsync(id)).ToHttp(photo =>
         {
-            response.Headers.CacheControl = "public, max-age=31536000, immutable";
+            response.Headers.CacheControl = string.IsNullOrEmpty(v) ? "no-cache" : "public, max-age=31536000, immutable";
             response.Headers.XContentTypeOptions = "nosniff";
             return Results.Bytes(photo.Content, photo.ContentType);
         });

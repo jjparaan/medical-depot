@@ -115,7 +115,7 @@ Product photos live in `Catalog/` and add one table (`ProductPhotos`: `ProductId
 - **Routes.** `PUT /api/admin/products/{id}/photo` (the body is the picture itself) and `DELETE` on the same address need `products` and return the product; `GET /api/catalog/products/{id}/photo` is public and not rate limited.
 - **Checks.** JPEG, PNG or WebP, decided from the first bytes (`PhotoFormat.Detect`), never from the declared type; at most 1,048,576 bytes, and the endpoint never reads more than one byte over that into memory. The server does not resize: the browser does.
 - **One address rule.** Every DTO's `imageUrl` is `PhotoAddress.For`: `/api/catalog/products/{id}/photo?v=<PhotoUpdatedAt ticks>` when there is a photo, else the old `ImageUrl` link, else null. The product form no longer takes or changes `imageUrl`. Removal clears the photo and the old link.
-- **Caching.** The photo is served with `Cache-Control: public, max-age=31536000, immutable` (a new photo has a new address) and `X-Content-Type-Options: nosniff`.
+- **Caching.** With a `v` in the address the photo is served with `Cache-Control: public, max-age=31536000, immutable` (a new photo has a new address), without one with `no-cache`; always with `X-Content-Type-Options: nosniff`.
 - **Writes.** Both run under the product row lock in a transaction and record one audit entry (`product.photo_uploaded`, `product.photo_removed`), without the image. Removing when there is nothing to remove records nothing.
 
 Purchasing lives in `Purchasing/` and adds three tables (`Suppliers`, `PurchaseOrders`, `PurchaseOrderLines`), a sequence for order numbers and `StockMovements.PurchaseOrderLineId`, through the `AddPurchasing` migration, which also grants `purchasing` to Owner and Staff once:
@@ -246,7 +246,7 @@ The database provider (Npgsql) and any raw SQL stay out.
 2. **Binding (Api).** Minimal APIs bind the JSON body to `ProductRequest` (an Application record) and resolve the
    `CreateProduct` use case from DI. A malformed body is turned into a field-keyed 400 by `BadRequestExceptionHandler`.
 3. **Use case (Application).** `CreateProduct.ExecuteAsync` validates with `ProductRules` (SKU unique, lengths, price range
-   from `ISystemSettings`, category exists, https image URL, ...), builds the `Product` entity (Domain), picks a unique slug
+   from `ISystemSettings`, category exists, ...), builds the `Product` entity (Domain), picks a unique slug
    with `Slugger`, and saves through `IAppDbContext`. A unique violation on save (`DbErrors.IsUniqueViolation`) is retried
    with a fresh slug or reported as `sku: SKU already exists.`. It returns `Result<AdminProductDto>`.
 4. **Persistence (Infrastructure).** `IAppDbContext` is the `AppDbContext`; EF Core and Npgsql write the row.

@@ -42,7 +42,7 @@ The front end's `ProductImage` needs no change: it already shows `imageUrl` and 
 - **Accepted:** JPEG, PNG or WebP, decided from the file's first bytes, never from its name or declared type. Anything
   else is a 400 on `photo`.
 - **Size:** at most 1 MB. A larger body is refused without being read into memory.
-- **Caching:** the versioned address is served with `Cache-Control: public, max-age=31536000, immutable`, plus
+- **Caching:** the versioned address is served with `Cache-Control: public, max-age=31536000, immutable` (without `?v=`, `no-cache`), plus
   `X-Content-Type-Options: nosniff`.
 - The public route is not covered by the inquiry or sign-in rate limits.
 - Upload and removal each write one audit entry, without the image.

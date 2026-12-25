@@ -1,8 +1,9 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
 import { render, screen, waitFor, within } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
+import userEvent, { type UserEvent } from '@testing-library/user-event'
 import { Toaster } from 'sonner'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { productsApi } from './api'
 import { PhotoSection } from './PhotoSection'
 import { shrinkPhoto, UnreadablePhoto } from './shrinkPhoto'
 import { adminProduct } from '@/shared/test/fixtures'
@@ -88,7 +89,7 @@ describe('PhotoSection', () => {
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['catalog'] })
   })
 
-  it('disables the buttons, which read "Uploading…", while the photo is sent', async () => {
+  it('disables both buttons while the photo is sent; only Replace reads "Uploading…"', async () => {
     const user = userEvent.setup({ delay: null })
     let answer: (value: unknown) => void = () => {}
     mockApi({ [`PUT ${URL}`]: () => new Promise((resolve) => (answer = resolve)) })
@@ -96,9 +97,8 @@ describe('PhotoSection', () => {
 
     await user.upload(screen.getByLabelText('Photo file'), picked())
 
-    const busy = await screen.findAllByRole('button', { name: 'Uploading…' })
-    expect(busy).toHaveLength(2)
-    busy.forEach((button) => expect(button).toBeDisabled())
+    expect(await screen.findByRole('button', { name: 'Uploading…' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Remove' })).toBeDisabled()
 
     answer(adminProduct({ imageUrl: PHOTO }))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Replace photo' })).toBeEnabled())
@@ -163,6 +163,51 @@ describe('PhotoSection', () => {
     expect(await screen.findByText('Photo removed.')).toBeInTheDocument()
     expect(api.callsTo(`DELETE ${URL}`)).toHaveLength(1)
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
+  it.each([
+    ['Cancel', async (user: UserEvent) => user.click(screen.getByRole('button', { name: 'Cancel' }))],
+    ['Escape', async (user: UserEvent) => user.keyboard('{Escape}')],
+  ])('returns focus to Remove when the dialog is closed with %s', async (_name, close) => {
+    const user = userEvent.setup({ delay: null })
+    show(adminProduct({ imageUrl: PHOTO }))
+    const remove = screen.getByRole('button', { name: 'Remove' })
+
+    await user.click(remove)
+    await close(user)
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(remove).toHaveFocus()
+  })
+
+  it('moves focus to Choose photo once the photo is removed and Remove is gone', async () => {
+    const user = userEvent.setup({ delay: null })
+    const product = adminProduct({ imageUrl: PHOTO })
+    let stored = product
+    mockApi({
+      [`GET /api/admin/products/${product.id}`]: () => stored,
+      [`DELETE ${URL}`]: () => (stored = adminProduct()),
+    })
+    // Reads the product as the edit page does, so the removal's refresh takes the Remove button away.
+    function Page() {
+      const { data } = useQuery({
+        queryKey: ['admin', 'product', product.id],
+        queryFn: () => productsApi.product(product.id),
+      })
+      return data ? <PhotoSection product={data} /> : null
+    }
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <Page />
+      </QueryClientProvider>,
+    )
+
+    await user.click(await screen.findByRole('button', { name: 'Remove' }))
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remove photo' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(screen.queryByRole('button', { name: 'Remove' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Choose photo' })).toHaveFocus()
   })
 
   it('shows a message when the removal fails', async () => {

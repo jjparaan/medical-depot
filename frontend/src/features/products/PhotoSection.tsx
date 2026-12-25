@@ -26,6 +26,8 @@ function Photo({ product }: { product: AdminProduct }) {
   const input = useRef<HTMLInputElement>(null)
   const choose = useRef<HTMLButtonElement>(null)
   const [confirming, setConfirming] = useState(false)
+  // Where focus goes when the dialog closes: back to Remove, or to Choose photo once there is nothing left to remove.
+  const afterDialog = useRef<HTMLButtonElement | null>(null)
 
   const refresh = () =>
     Promise.all([
@@ -90,14 +92,27 @@ function Photo({ product }: { product: AdminProduct }) {
           {upload.isPending ? 'Uploading…' : hasPhoto ? 'Replace photo' : 'Choose photo'}
         </button>
         {hasPhoto && (
-          <button type="button" className="btn btn-danger" disabled={busy} onClick={() => setConfirming(true)}>
-            {upload.isPending ? 'Uploading…' : 'Remove'}
+          <button
+            type="button"
+            className="btn btn-danger"
+            disabled={busy}
+            onClick={(event) => {
+              afterDialog.current = event.currentTarget
+              setConfirming(true)
+            }}
+          >
+            Remove
           </button>
         )}
       </div>
 
       {confirming && (
-        <Modal labelledBy={REMOVE_TITLE_ID} onClose={() => setConfirming(false)} returnFocusTo={choose}>
+        <Modal
+          labelledBy={REMOVE_TITLE_ID}
+          // Not while removing: the buttons behind are disabled then and could not take the focus back.
+          onClose={() => !remove.isPending && setConfirming(false)}
+          returnFocusTo={afterDialog}
+        >
           <div className="stack">
             <h2 id={REMOVE_TITLE_ID}>Remove photo</h2>
             <p>The shop will show the drawing for {product.name} instead.</p>
@@ -109,7 +124,14 @@ function Photo({ product }: { product: AdminProduct }) {
                 type="button"
                 className="btn btn-danger"
                 disabled={remove.isPending}
-                onClick={() => remove.mutate(undefined, { onSettled: () => setConfirming(false) })}
+                onClick={() =>
+                  remove.mutate(undefined, {
+                    onSuccess: () => {
+                      afterDialog.current = choose.current
+                    },
+                    onSettled: () => setConfirming(false),
+                  })
+                }
               >
                 Remove photo
               </button>

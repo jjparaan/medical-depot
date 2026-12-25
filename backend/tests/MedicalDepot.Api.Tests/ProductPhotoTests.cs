@@ -5,7 +5,11 @@ using MedicalDepot.Application.Catalog;
 using MedicalDepot.Application.Common;
 using MedicalDepot.Domain.Audit;
 using MedicalDepot.Domain.Auth;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MedicalDepot.Api.Tests;
 
@@ -108,6 +112,79 @@ public class ProductPhotoTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal(0, await PhotoRowsAsync(product.Id));
         Assert.Empty(await PhotoEntriesAsync(product.Id));
         Assert.Null((await (await staff.GetAsync($"/api/admin/products/{product.Id}")).ReadAsAsync<AdminProductDto>()).ImageUrl);
+    }
+
+    /// <summary>A body that cannot say how long it is, so it is sent without <c>Content-Length</c>.</summary>
+    private sealed class UnsizedContent(byte[] bytes) : HttpContent
+    {
+        protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) =>
+            stream.WriteAsync(bytes).AsTask();
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = 0;
+            return false;
+        }
+    }
+
+    /// <summary>Notes the <c>Content-Length</c> the server received with each upload.</summary>
+    private sealed class DeclaredLengthFilter(List<long?> seen) : IStartupFilter
+    {
+        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
+        {
+            app.Use((context, proceed) =>
+            {
+                if (HttpMethods.IsPut(context.Request.Method)) seen.Add(context.Request.ContentLength);
+                return proceed(context);
+            });
+            next(app);
+        };
+    }
+
+    [Fact]
+    public async Task A_body_over_one_megabyte_with_no_declared_length_is_refused_and_stores_nothing()
+    {
+        var (staff, product) = await ArrangeAsync();
+        var declared = new List<long?>();
+        using var host = factory.WithWebHostBuilder(b => b.ConfigureServices(s =>
+            s.AddSingleton<IStartupFilter>(new DeclaredLengthFilter(declared))));
+        // The server's own client: the factory's redirect handler buffers bodies, which would give them a length.
+        var client = host.Server.CreateClient();
+        client.DefaultRequestHeaders.Authorization = staff.DefaultRequestHeaders.Authorization;
+
+        var response = await client.PutAsync(AdminUrl(product.Id), new UnsizedContent(JpegOfSize(MaxBytes + 4096)));
+
+        Assert.Null(Assert.Single(declared));
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("\"photo\"", await response.Content.ReadAsStringAsync());
+        Assert.Equal(0, await PhotoRowsAsync(product.Id));
+    }
+
+    [Fact]
+    public async Task Two_first_uploads_at_once_both_succeed_and_leave_one_row()
+    {
+        var (staff, product) = await ArrangeAsync();
+
+        var responses = await Task.WhenAll(new[] { Jpeg, Png }
+            .Select(bytes => staff.PutAsync(AdminUrl(product.Id), Body(bytes))));
+
+        Assert.All(responses, r => Assert.Equal(HttpStatusCode.OK, r.StatusCode));
+        Assert.Equal(1, await PhotoRowsAsync(product.Id));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("?v=")]
+    public async Task An_address_without_a_version_must_not_be_cached(string query)
+    {
+        var (staff, product) = await ArrangeAsync();
+        await UploadAsync(staff, product.Id, Jpeg);
+
+        var photo = await (await factory.ClientAsync()).GetAsync(PublicUrl(product.Id) + query);
+
+        Assert.Equal(HttpStatusCode.OK, photo.StatusCode);
+        Assert.Equal("no-cache", photo.Headers.GetValues("Cache-Control").Single());
+        Assert.Equal("nosniff", photo.Headers.GetValues("X-Content-Type-Options").Single());
     }
 
     [Fact]
