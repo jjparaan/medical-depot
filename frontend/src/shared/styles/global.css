@@ -187,10 +187,12 @@ input[type='checkbox'].toggle, .field input[type='checkbox'].toggle {
   transform-origin: left center;
 }
 input[type='checkbox'].toggle:checked, .field input[type='checkbox'].toggle:checked { border-color: var(--color-primary); background: var(--color-primary); }
-.toggle:checked::before { background: #fff; transform: translateX(1.25rem); transform-origin: right center; }
-/* The squash: the knob is pressed wider, away from the edge it rests on. */
+.toggle:checked::before { background: #fff; transform: translateX(1.25rem); }
+.field input[type='checkbox'].toggle:hover:not(:disabled) { border-color: var(--color-primary); }
+/* The squash: the knob is pressed wider, away from the edge it rests on. Always measured from its left side, which when on
+   starts 4px further in: a side that changed with the state would make the knob jump on release. */
 .toggle:active:not(:disabled)::before { transform: scaleX(1.25); }
-.toggle:checked:active:not(:disabled)::before { transform: translateX(1.25rem) scaleX(1.25); }
+.toggle:checked:active:not(:disabled)::before { transform: translateX(1rem) scaleX(1.25); }
 @media (forced-colors: active) {
   .toggle::before { background: CanvasText; }
   input[type='checkbox'].toggle:checked, .field input[type='checkbox'].toggle:checked { border-color: Highlight; background: Highlight; }
