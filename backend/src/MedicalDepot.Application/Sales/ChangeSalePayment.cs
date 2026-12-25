@@ -38,8 +38,8 @@ public sealed class ChangeSalePayment(IAppDbContext db, IAuditLog audit)
             ? $"Changed the payment reference of {what}"
             : $"Changed the payment of {what} from {SalePayment.Label(sale.PaymentMethod)} to {SalePayment.Label(method)}";
         var changes = new ChangeSet()
-            .Add("paymentMethod", SalePayment.Label(sale.PaymentMethod), SalePayment.Label(method))
-            .Add("paymentReference", sale.PaymentReference, reference);
+            .Add("Payment", SalePayment.Label(sale.PaymentMethod), SalePayment.Label(method))
+            .Add("Reference no.", sale.PaymentReference, reference);
         sale.PaymentMethod = method;
         sale.PaymentReference = reference;
         audit.Record(new AuditRecord(

@@ -116,14 +116,14 @@ public class SalePaymentTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal((AuditAreas.Sales, "Changed the payment of the sale to Ana Cruz from Cash to GCash", "Sale", "Ana Cruz"),
             (entry.Area, entry.Summary, entry.TargetType, entry.TargetLabel));
         Assert.Equal(
-            [new AuditChange("paymentMethod", "Cash", "GCash"), new AuditChange("paymentReference", null, "REF-1")],
+            [new AuditChange("Payment", "Cash", "GCash"), new AuditChange("Reference no.", null, "REF-1")],
             entry.Changes);
 
         await owner.PutJsonAsync(PaymentUrl(sale.Id), new SalePaymentRequest("GCash", "REF-2"));
 
         var last = (await ChangesAsync(sale.Id))[^1];
         Assert.Equal("Changed the payment reference of the sale to Ana Cruz", last.Summary);
-        Assert.Equal([new AuditChange("paymentReference", "REF-1", "REF-2")], last.Changes);
+        Assert.Equal([new AuditChange("Reference no.", "REF-1", "REF-2")], last.Changes);
     }
 
     [Fact]
@@ -141,7 +141,7 @@ public class SalePaymentTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal(PaymentMethod.BankTransfer, (await response.ReadAsAsync<SaleDto>()).PaymentMethod);
         var entry = Assert.Single(await ChangesAsync(sale.Id));
         Assert.Equal("Changed the payment of a phone sale of ₱10.00 from Not recorded to Bank transfer", entry.Summary);
-        Assert.Equal([new AuditChange("paymentMethod", "Not recorded", "Bank transfer")], entry.Changes);
+        Assert.Equal([new AuditChange("Payment", "Not recorded", "Bank transfer")], entry.Changes);
     }
 
     [Fact]

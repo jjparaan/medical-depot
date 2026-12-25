@@ -113,21 +113,21 @@ public sealed class SaveCashCount(IAppDbContext db, TimeProvider clock, IAuditLo
         var changes = new ChangeSet();
         if (before is not null)
             changes
-                .Add("bills1000", before.Bills1000, after.Bills1000)
-                .Add("bills500", before.Bills500, after.Bills500)
-                .Add("bills200", before.Bills200, after.Bills200)
-                .Add("bills100", before.Bills100, after.Bills100)
-                .Add("bills50", before.Bills50, after.Bills50)
-                .Add("bills20", before.Bills20, after.Bills20)
-                .Add("coins", Money(before.Coins), Money(after.Coins))
-                .Add("startingCash", Money(before.StartingCash), Money(after.StartingCash))
-                .Add("cashOut", Money(before.CashOut), Money(after.CashOut))
-                .Add("cashOutReason", before.CashOutReason, after.CashOutReason)
-                .Add("cashSales", Money(before.CashSales), Money(after.CashSales))
-                .Add("refunds", Money(before.Refunds), Money(after.Refunds))
-                .Add("expected", Money(before.Expected), Money(after.Expected))
-                .Add("counted", Money(before.Counted), Money(after.Counted))
-                .Add("difference", Money(before.Difference), Money(after.Difference));
+                .Add("₱1,000 bills", before.Bills1000, after.Bills1000)
+                .Add("₱500 bills", before.Bills500, after.Bills500)
+                .Add("₱200 bills", before.Bills200, after.Bills200)
+                .Add("₱100 bills", before.Bills100, after.Bills100)
+                .Add("₱50 bills", before.Bills50, after.Bills50)
+                .Add("₱20 bills", before.Bills20, after.Bills20)
+                .Add("Coins", Money(before.Coins), Money(after.Coins))
+                .Add("Starting cash", Money(before.StartingCash), Money(after.StartingCash))
+                .Add("Cash taken out", Money(before.CashOut), Money(after.CashOut))
+                .Add("Reason", before.CashOutReason, after.CashOutReason)
+                .Add("Cash sales", Money(before.CashSales), Money(after.CashSales))
+                .Add("Refunds", Money(before.Refunds), Money(after.Refunds))
+                .Add("Expected", Money(before.Expected), Money(after.Expected))
+                .Add("Counted", Money(before.Counted), Money(after.Counted))
+                .Add("Difference", Money(before.Difference), Money(after.Difference));
 
         audit.Record(new AuditRecord(
             AuditAreas.Sales,

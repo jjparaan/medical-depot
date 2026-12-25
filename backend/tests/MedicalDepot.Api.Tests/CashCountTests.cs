@@ -369,9 +369,9 @@ public class CashCountTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.All(entries, e => Assert.Equal((AuditAreas.Sales, "CashCount"), (e.Area, e.TargetType)));
         Assert.Equal(
             [
-                new AuditChange("coins", "₱5.00", "₱25.00"),
-                new AuditChange("counted", "₱105.00", "₱125.00"),
-                new AuditChange("difference", "-₱20.00", "₱0.00"),
+                new AuditChange("Coins", "₱5.00", "₱25.00"),
+                new AuditChange("Counted", "₱105.00", "₱125.00"),
+                new AuditChange("Difference", "-₱20.00", "₱0.00"),
             ],
             entries[1].Changes);
     }
