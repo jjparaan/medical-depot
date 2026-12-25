@@ -1,4 +1,6 @@
 import type {
+  CashCount,
+  CashCountInput,
   Discount,
   PaymentClaim,
   RecordSaleLine,
@@ -10,6 +12,7 @@ import type {
   SalesSummary,
   SaleSummary,
   StoreInfo,
+  TodaysCashCount,
 } from './types'
 import { api } from '@/shared/api/client'
 import type { Paged } from '@/shared/api/types'
@@ -27,7 +30,18 @@ interface SalesQuery {
   dir?: string
 }
 
+interface CashCountsQuery {
+  from?: string
+  to?: string
+  page: number
+  sort?: string
+  dir?: string
+}
+
 export const salesApi = {
+  todaysCashCount: () => api<TodaysCashCount>('/admin/cash-counts/today'),
+  saveCashCount: (count: CashCountInput) => api<CashCount>('/admin/cash-counts/today', { method: 'PUT', body: count }),
+  cashCounts: (query: CashCountsQuery) => api<Paged<CashCount>>('/admin/cash-counts', { query: { ...query } }),
   draft: (inquiryId: string) => api<SaleDraft>(`/admin/inquiries/${inquiryId}/sale-draft`),
   record: (inquiryId: string, lines: RecordSaleLine[], claim: PaymentClaim & { discount?: Discount; invoiceNumber?: string }) =>
     api<Sale>(`/admin/inquiries/${inquiryId}/sale`, { method: 'POST', body: { lines, ...claim } }),

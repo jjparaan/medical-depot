@@ -52,6 +52,10 @@ function renderAdmin(role: Role, url = '/admin', fullName?: string, routes: Para
               <Route path="dashboard" element={<p>Dashboard page</p>} />
               <Route path="products" element={<p>Products page</p>} />
               <Route path="inquiries" element={<p>Inquiries page</p>} />
+              <Route path="sales" element={<p>Sales page</p>} />
+              <Route path="sales/new" element={<p>New sale page</p>} />
+              <Route path="sales/cash-count" element={<p>Cash count page</p>} />
+              <Route path="sales/:id" element={<p>Sale page</p>} />
               <Route path="users" element={<p>Users page</p>} />
             </Route>
           </Route>
@@ -75,9 +79,9 @@ const sidebar = () => document.getElementById('admin-sidebar')!
 
 describe('admin sidebar on a wide screen', () => {
   it.each([
-    ['SuperAdmin', ['Dashboard', 'Products', 'Purchasing', 'Inquiries', 'Sales', 'Reports', 'Users', 'System Config', 'Roles', 'Audit log', 'View shop']],
-    ['Owner', ['Dashboard', 'Products', 'Purchasing', 'Inquiries', 'Sales', 'Reports', 'Users', 'Audit log', 'View shop']],
-    ['Staff', ['Products', 'Purchasing', 'Inquiries', 'Sales', 'View shop']],
+    ['SuperAdmin', ['Dashboard', 'Products', 'Purchasing', 'Inquiries', 'Sales list', 'Cash count', 'Reports', 'Users', 'System Config', 'Roles', 'Audit log', 'View shop']],
+    ['Owner', ['Dashboard', 'Products', 'Purchasing', 'Inquiries', 'Sales list', 'Cash count', 'Reports', 'Users', 'Audit log', 'View shop']],
+    ['Staff', ['Products', 'Purchasing', 'Inquiries', 'Sales list', 'Cash count', 'View shop']],
     ['Investor', ['Dashboard', 'Reports', 'View shop']],
   ] as const)('shows exactly the links a %s may use, in order, and a Sign out button', async (role, expected) => {
     const user = userEvent.setup()
@@ -210,6 +214,22 @@ describe('collapsible menu groups', () => {
     expect(groupButton(nav, 'Inventory')).toHaveAttribute('aria-expanded', 'true')
   })
 
+  it.each([
+    ['/admin/sales', 'Sales list'],
+    ['/admin/sales/new', 'Sales list'],
+    ['/admin/sales/s1', 'Sales list'],
+    ['/admin/sales/cash-count', 'Cash count'],
+  ])('opens Sales on %s and marks only %s', async (url, current) => {
+    stubViewport('desktop')
+    renderAdmin('Staff', url)
+    const nav = await adminNav()
+
+    expect(groupButton(nav, 'Sales')).toHaveAttribute('aria-expanded', 'true')
+    const marked = within(nav).getAllByRole('link').filter((link) => link.getAttribute('aria-current') === 'page')
+    expect(marked.map((link) => link.textContent)).toEqual([current])
+    expect(within(nav).getByRole('link', { name: 'Cash count' })).toHaveAttribute('href', '/admin/sales/cash-count')
+  })
+
   it('leaves an opened group open while moving between pages', async () => {
     const user = userEvent.setup()
     stubViewport('desktop')
@@ -239,7 +259,7 @@ describe('collapsible menu groups', () => {
     renderAdmin('Investor')
     const nav = await adminNav()
 
-    expect(within(nav).queryByRole('button', { name: /Inventory|Administration/ })).not.toBeInTheDocument()
+    expect(within(nav).queryByRole('button', { name: /Inventory|Administration|Sales/ })).not.toBeInTheDocument()
   })
 
   it('keeps the drawer open when a group is opened on a narrow screen', async () => {
@@ -342,7 +362,7 @@ describe('admin menu drawer on a narrow screen', () => {
     expect(sidebar()).not.toHaveAttribute('hidden')
     expect(sidebar()).toHaveAttribute('data-open', 'true')
     const nav = screen.getByRole('navigation', { name: 'Admin' })
-    expect(linkNames(nav)).toEqual(['Inquiries', 'Sales', 'View shop'])
+    expect(linkNames(nav)).toEqual(['Inquiries', 'View shop'])
     expect(within(nav).getByRole('button', { name: 'Sign out' })).toBeInTheDocument()
     expect(groupButton(nav, 'Inventory')).toHaveFocus()
     expect(document.body.style.overflow).toBe('hidden')

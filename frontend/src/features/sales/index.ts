@@ -1,4 +1,7 @@
 // Public API of the sales slice (recording, listing, voiding and summarising sales).
+export { differenceLabel } from './cashCount'
+export { CashCountPage } from './CashCountPage'
+export { CashCountResult } from './CashCountResult'
 export { storeInfoQuery } from './discount'
 export { customerLabel, discountLabels, paymentLabel, paymentLabels, sourceLabels } from './labels'
 export { MarkSoldModal } from './MarkSoldModal'
@@ -7,4 +10,4 @@ export { SaleDetails } from './SaleDetails'
 export { SalePage } from './SalePage'
 export { SalesPage } from './SalesPage'
 export { SalesSummarySection } from './SalesSummary'
-export type { PaymentMethod, Sale, SaleDraft, SaleLine, SaleProductOption, SalesPeriod, SalesSummary, SaleSummary, StoreInfo } from './types'
+export type { CashCount, PaymentMethod, Sale, SaleDraft, SaleLine, SaleProductOption, SalesPeriod, SalesSummary, SaleSummary, StoreInfo } from './types'

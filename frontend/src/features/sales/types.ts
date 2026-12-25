@@ -134,3 +134,55 @@ export interface SalesSummary {
   margin: number | null
   salesCount: number
 }
+
+/** A saved count of the cash drawer, with the sum it was compared with. */
+export interface CashCount {
+  date: string
+  /** 1 for the first count of the day; a recount adds one. */
+  attempt: number
+  bills1000: number
+  bills500: number
+  bills200: number
+  bills100: number
+  bills50: number
+  bills20: number
+  coins: number
+  startingCash: number
+  cashOut: number
+  cashOutReason: string | null
+  /** As compared with when counted, like the refunds, expected amount and difference. */
+  cashSales: number
+  refunds: number
+  expected: number
+  counted: number
+  difference: number
+  countedBy: string
+  countedAt: string
+  /** The day's cash sales or refunds differ now from those compared with. */
+  salesChanged: boolean
+  differenceNow: number
+}
+
+/** What the cash count page starts from; no expected amount until the day is counted. */
+export interface TodaysCashCount {
+  date: string
+  defaultStartingCash: number
+  count: CashCount | null
+}
+
+/** What is sent to save a count. */
+export interface CashCountInput {
+  date: string
+  /** The attempt a recount replaces; null for the first count of the day. */
+  replaces: number | null
+  bills1000: number
+  bills500: number
+  bills200: number
+  bills100: number
+  bills50: number
+  bills20: number
+  coins: number
+  startingCash: number
+  cashOut: number
+  cashOutReason: string | null
+}

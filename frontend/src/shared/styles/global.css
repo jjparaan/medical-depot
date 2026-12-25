@@ -668,6 +668,23 @@ input[type='checkbox']:disabled { opacity: 0.55; cursor: not-allowed; }
 .discount-figures dt { color: var(--color-muted); }
 .discount-figures dd { margin: 0; overflow-wrap: anywhere; }
 
+/* ---- cash count: bills and coins beside the other amounts from 700px, and the sum of a saved count ---- */
+.cash-count__columns { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem 2rem; align-items: start; }
+@media (min-width: 700px) { .cash-count__columns { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.cash-line { display: flex; align-items: flex-start; gap: 0.75rem; }
+.cash-line .cash-line__field { flex: 1; min-width: 0; display: grid; grid-template-columns: 4rem minmax(0, 1fr); align-items: center; column-gap: 0.5rem; }
+.cash-line__field .field-error { grid-column: 2; }
+.cash-line__total { flex: 0 0 6.5rem; line-height: 44px; text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.cash-count__total { display: flex; justify-content: space-between; align-items: baseline; gap: 0.75rem; padding-top: 0.75rem; border-top: 1px solid var(--color-border); font-size: 1.2rem; font-weight: 700; }
+.cash-result { max-width: 28rem; }
+.cash-sum { margin: 0; }
+.cash-sum > div { display: flex; justify-content: space-between; gap: 1rem; padding: 0.25rem 0; border-bottom: 1px solid var(--color-border); }
+.cash-sum dt { font-weight: 600; }
+.cash-sum dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.cash-sum--bills dt { font-weight: 400; color: var(--color-muted); }
+.cash-sum__note { display: block; }
+.cash-result__verdict { font-weight: 700; }
+
 /* ---- daily sales report, printed or saved as PDF. Every rule is scoped to .daily-report, so the sales slip prints as before. ---- */
 .print-only { display: none; }
 @media print {

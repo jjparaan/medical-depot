@@ -1,7 +1,7 @@
 import type { PermissionKey } from './types'
 
 /** A sidebar heading that folds related modules away. Its modules must sit next to each other in `modulePaths`. */
-export type ModuleGroup = 'Inventory' | 'Administration'
+export type ModuleGroup = 'Inventory' | 'Sales' | 'Administration'
 
 export interface ModuleLink {
   permission: PermissionKey
@@ -16,7 +16,8 @@ export const modulePaths: ModuleLink[] = [
   { permission: 'products', path: '/admin/products', label: 'Products', group: 'Inventory' },
   { permission: 'purchasing', path: '/admin/purchasing', label: 'Purchasing', group: 'Inventory' },
   { permission: 'inquiries', path: '/admin/inquiries', label: 'Inquiries' },
-  { permission: 'record_sales', path: '/admin/sales', label: 'Sales' },
+  { permission: 'record_sales', path: '/admin/sales', label: 'Sales list', group: 'Sales' },
+  { permission: 'record_sales', path: '/admin/sales/cash-count', label: 'Cash count', group: 'Sales' },
   { permission: 'reports', path: '/admin/reports', label: 'Reports' },
   { permission: 'users', path: '/admin/users', label: 'Users', group: 'Administration' },
   { permission: 'system_config', path: '/admin/system-config', label: 'System Config', group: 'Administration' },
