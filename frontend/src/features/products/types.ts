@@ -43,7 +43,6 @@ export interface ProductInput {
   costPrice: number
   isPrescriptionOnly: boolean
   isPublished: boolean
-  imageUrl: string | null
   reorderLevel: number
   tracksExpiry: boolean
   seniorPwdDiscount: boolean

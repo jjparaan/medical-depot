@@ -21,6 +21,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
 {
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<Product> Products => Set<Product>();
+    public DbSet<ProductPhoto> ProductPhotos => Set<ProductPhoto>();
     public DbSet<StockMovement> StockMovements => Set<StockMovement>();
     public DbSet<StockBatch> StockBatches => Set<StockBatch>();
     public DbSet<Inquiry> Inquiries => Set<Inquiry>();
@@ -91,6 +92,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             e.HasIndex(p => p.Slug).IsUnique();
             e.HasIndex(p => p.CategoryId);
             e.HasOne(p => p.Category).WithMany().HasForeignKey(p => p.CategoryId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<ProductPhoto>(e =>
+        {
+            e.HasKey(p => p.ProductId);
+            e.Property(p => p.ContentType).HasMaxLength(20).IsRequired();
+            e.HasOne<Product>().WithOne().HasForeignKey<ProductPhoto>(p => p.ProductId).OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<StockMovement>(e =>

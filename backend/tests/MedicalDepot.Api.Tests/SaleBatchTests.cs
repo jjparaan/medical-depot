@@ -36,7 +36,7 @@ public class SaleBatchTests(ApiFactory factory) : IClassFixture<ApiFactory>
         await TestData.AddStockAsync(factory, product.Id, 5);
         var request = new MedicalDepot.Application.Catalog.ProductRequest(
             product.Sku, product.Name, product.GenericName, product.Manufacturer, product.Description, product.CategoryId, product.ProductType,
-            product.Price, product.CostPrice, product.IsPrescriptionOnly, product.IsPublished, product.ImageUrl, product.ReorderLevel, true);
+            product.Price, product.CostPrice, product.IsPrescriptionOnly, product.IsPublished, product.ReorderLevel, true);
         await staff.PutJsonAsync($"/api/admin/products/{product.Id}", request); // creates the OPENING batch (5, no expiry)
         await BatchSupport.ReceiveAsync(staff, product.Id, 5, "DATED", Today.AddDays(300));
         var (inquiryId, itemId) = await BatchSupport.InquiryForAsync(factory, product.Id, 3);
@@ -109,7 +109,7 @@ public class SaleBatchTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var sale = await (await BatchSupport.SellAsync(staff, inquiryId, itemId, 4)).ReadAsAsync<SaleDto>(); // 6 left, no batches
         var request = new MedicalDepot.Application.Catalog.ProductRequest(
             product.Sku, product.Name, product.GenericName, product.Manufacturer, product.Description, product.CategoryId, product.ProductType,
-            product.Price, product.CostPrice, product.IsPrescriptionOnly, product.IsPublished, product.ImageUrl, product.ReorderLevel, true);
+            product.Price, product.CostPrice, product.IsPrescriptionOnly, product.IsPublished, product.ReorderLevel, true);
         await staff.PutJsonAsync($"/api/admin/products/{product.Id}", request); // OPENING holds 6
 
         await owner.PostJsonAsync($"/api/admin/sales/{sale.Id}/void", new VoidSaleRequest("Mistake"));
@@ -128,7 +128,7 @@ public class SaleBatchTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var sale = await (await BatchSupport.SellAsync(staff, inquiryId, itemId, 4)).ReadAsAsync<SaleDto>(); // 0 left
         var request = new MedicalDepot.Application.Catalog.ProductRequest(
             product.Sku, product.Name, product.GenericName, product.Manufacturer, product.Description, product.CategoryId, product.ProductType,
-            product.Price, product.CostPrice, product.IsPrescriptionOnly, product.IsPublished, product.ImageUrl, product.ReorderLevel, true);
+            product.Price, product.CostPrice, product.IsPrescriptionOnly, product.IsPublished, product.ReorderLevel, true);
         await staff.PutJsonAsync($"/api/admin/products/{product.Id}", request); // no stock, so no OPENING batch yet
         Assert.Empty(await BatchSupport.BalancesAsync(factory, product.Id));
 
@@ -162,7 +162,7 @@ public class SaleBatchTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var sale = await sold.ReadAsAsync<SaleDto>(); // 0 left, two lines, no allocations
         var request = new MedicalDepot.Application.Catalog.ProductRequest(
             product.Sku, product.Name, product.GenericName, product.Manufacturer, product.Description, product.CategoryId, product.ProductType,
-            product.Price, product.CostPrice, product.IsPrescriptionOnly, product.IsPublished, product.ImageUrl, product.ReorderLevel, true);
+            product.Price, product.CostPrice, product.IsPrescriptionOnly, product.IsPublished, product.ReorderLevel, true);
         await staff.PutJsonAsync($"/api/admin/products/{product.Id}", request);
 
         var voided = await owner.PostJsonAsync($"/api/admin/sales/{sale.Id}/void", new VoidSaleRequest("Mistake"));

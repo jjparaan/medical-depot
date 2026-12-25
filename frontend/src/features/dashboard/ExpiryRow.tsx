@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import type { ExpiryListItem } from './types'
 import { productsApi } from '@/features/products'
 import { ApiError } from '@/shared/api/client'
+import { Modal } from '@/shared/components/Modal'
 import { formatExpiryDate } from '@/shared/lib/format'
 import { notify } from '@/shared/lib/notify'
 
@@ -20,10 +21,12 @@ function writeOffMessage(error: unknown): string {
   return 'Could not write off this lot.'
 }
 
-/** One flagged lot on the dashboard. An expired lot can be written off here, after an inline confirmation. */
+/** One flagged lot on the dashboard. An expired lot can be written off here, after a confirmation dialog. */
 export function ExpiryRow({ item, canWriteOff }: { item: ExpiryListItem; canWriteOff: boolean }) {
   const queryClient = useQueryClient()
   const [confirming, setConfirming] = useState(false)
+  const opener = useRef<HTMLButtonElement>(null)
+  const titleId = useId()
   const expired = item.daysLeft < 0
 
   const writeOff = useMutation({
@@ -68,32 +71,36 @@ export function ExpiryRow({ item, canWriteOff }: { item: ExpiryListItem; canWrit
         </span>
       </div>
 
-      {expired && canWriteOff && !confirming && (
+      {expired && canWriteOff && (
         <div>
-          <button type="button" className="btn btn-danger" onClick={() => setConfirming(true)} aria-label={`Write off lot ${item.lotNumber} of ${item.productName}`}>
+          <button ref={opener} type="button" className="btn btn-danger" onClick={() => setConfirming(true)} aria-label={`Write off lot ${item.lotNumber} of ${item.productName}`}>
             Write off
           </button>
         </div>
       )}
 
       {confirming && (
-        <div role="group" aria-label={`Write off lot ${item.lotNumber} of ${item.productName}`} className="row expiry-row__confirm">
-          <span>
-            Write off {item.quantity} units of lot {item.lotNumber}?
-          </span>
-          <button type="button" className="btn btn-danger" onClick={() => writeOff.mutate()} disabled={writeOff.isPending}>
-            Confirm
-          </button>
-          <button type="button" className="btn" onClick={close} disabled={writeOff.isPending}>
-            Cancel
-          </button>
-        </div>
-      )}
-
-      {writeOff.isError && (
-        <div role="alert" className="alert alert--error">
-          {writeOffMessage(writeOff.error)}
-        </div>
+        <Modal labelledBy={titleId} returnFocusTo={opener} onClose={() => !writeOff.isPending && close()}>
+          <div className="stack">
+            <h2 id={titleId}>
+              Write off lot {item.lotNumber} of {item.productName}?
+            </h2>
+            <p>This takes {plural(item.quantity, 'unit')} out of stock as expired. It cannot be undone from here.</p>
+            {writeOff.isError && (
+              <div role="alert" className="alert alert--error">
+                {writeOffMessage(writeOff.error)}
+              </div>
+            )}
+            <div className="row row--actions">
+              <button type="button" className="btn" onClick={close} disabled={writeOff.isPending}>
+                Cancel
+              </button>
+              <button type="button" className="btn btn-danger" onClick={() => writeOff.mutate()} disabled={writeOff.isPending}>
+                Write off {plural(item.quantity, 'unit')}
+              </button>
+            </div>
+          </div>
+        </Modal>
       )}
     </li>
   )

@@ -42,6 +42,9 @@ public static class DependencyInjection
         services.AddScoped<GetProduct>();
         services.AddScoped<CreateProduct>();
         services.AddScoped<UpdateProduct>();
+        services.AddScoped<SetProductPhoto>();
+        services.AddScoped<RemoveProductPhoto>();
+        services.AddScoped<GetProductPhoto>();
 
         // Inventory
         services.AddScoped<ListStockMovements>();

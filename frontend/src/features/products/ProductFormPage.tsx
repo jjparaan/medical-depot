@@ -8,6 +8,7 @@ import type { AdminProduct, ProductInput } from './types'
 import type { ProductType } from '@/shared/api/types'
 import { CheckField, Field, firstError } from '@/shared/components/Field'
 import { splitErrors } from '@/shared/lib/formErrors'
+import { PhotoSection } from './PhotoSection'
 import { StockPanel } from './StockPanel'
 import { notify } from '@/shared/lib/notify'
 
@@ -22,7 +23,6 @@ interface FormValues {
   price: string
   costPrice: string
   reorderLevel: string
-  imageUrl: string
   isPrescriptionOnly: boolean
   isPublished: boolean
   tracksExpiry: boolean
@@ -40,7 +40,6 @@ const emptyValues: FormValues = {
   price: '',
   costPrice: '',
   reorderLevel: '0',
-  imageUrl: '',
   isPrescriptionOnly: false,
   isPublished: false,
   tracksExpiry: true,
@@ -58,7 +57,6 @@ const fromProduct = (p: AdminProduct): FormValues => ({
   price: String(p.price),
   costPrice: String(p.costPrice),
   reorderLevel: String(p.reorderLevel),
-  imageUrl: p.imageUrl ?? '',
   isPrescriptionOnly: p.isPrescriptionOnly,
   isPublished: p.isPublished,
   tracksExpiry: p.tracksExpiry,
@@ -70,7 +68,7 @@ const blankToNull = (text: string) => text.trim() || null
 /** Keys the form renders next to a field; any other server error becomes a form-level alert. */
 const fieldKeys = [
   'sku', 'name', 'genericName', 'manufacturer', 'description', 'categoryId', 'productType',
-  'price', 'costPrice', 'reorderLevel', 'imageUrl', 'isPrescriptionOnly',
+  'price', 'costPrice', 'reorderLevel', 'isPrescriptionOnly',
 ]
 
 /** Client-side checks that mirror the server's, so common mistakes get a message at the field without a round trip. */
@@ -104,7 +102,6 @@ const toInput = (v: FormValues): ProductInput => ({
   costPrice: Number(v.costPrice),
   isPrescriptionOnly: v.productType === 'Pharmacy' && v.isPrescriptionOnly,
   isPublished: v.isPublished,
-  imageUrl: blankToNull(v.imageUrl),
   reorderLevel: Number(v.reorderLevel),
   tracksExpiry: v.tracksExpiry,
   seniorPwdDiscount: v.seniorPwdDiscount,
@@ -116,6 +113,8 @@ export function ProductFormPage() {
     <EditProduct key={id} id={id} />
   ) : (
     <div className="stack">
+      <h1>New product</h1>
+      <PhotoSection />
       <ProductForm />
     </div>
   )
@@ -147,6 +146,9 @@ function EditProduct({ id }: { id: string }) {
 
   return (
     <div className="stack">
+      <h1>Edit product</h1>
+      {/* The latest read, so a new photo shows while the form below keeps what has been typed. */}
+      <PhotoSection product={product.data ?? initial} />
       <ProductForm product={initial} />
       <StockPanel product={product.data ?? initial} />
     </div>
@@ -212,7 +214,6 @@ function ProductForm({ product }: { product?: AdminProduct }) {
 
   return (
     <form className="stack" onSubmit={onSubmit} noValidate>
-      <h1>{product ? 'Edit product' : 'New product'}</h1>
       {error('form') && <div role="alert" className="alert alert--error">{error('form')}</div>}
 
       <div className="form-grid form-grid--2">
@@ -298,9 +299,6 @@ function ProductForm({ product }: { product?: AdminProduct }) {
         </Field>
         <Field id="reorderLevel" label="Reorder level" error={error('reorderLevel')}>
           <input id="reorderLevel" type="number" step="1" min="0" inputMode="numeric" value={values.reorderLevel} onChange={(e) => set('reorderLevel', e.target.value)} />
-        </Field>
-        <Field id="imageUrl" label="Image URL" error={error('imageUrl')}>
-          <input id="imageUrl" type="url" inputMode="url" value={values.imageUrl} onChange={(e) => set('imageUrl', e.target.value)} />
         </Field>
       </div>
 

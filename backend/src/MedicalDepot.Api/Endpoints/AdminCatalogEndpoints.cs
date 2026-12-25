@@ -16,6 +16,8 @@ public static class AdminCatalogEndpoints
         group.MapGet("/products/{id:guid}", GetProduct);
         group.MapPost("/products", CreateProduct);
         group.MapPut("/products/{id:guid}", UpdateProduct);
+        group.MapPut("/products/{id:guid}/photo", SetPhoto);
+        group.MapDelete("/products/{id:guid}/photo", RemovePhoto);
         return app;
     }
 
@@ -42,4 +44,20 @@ public static class AdminCatalogEndpoints
 
     private static async Task<IResult> UpdateProduct(Guid id, ProductRequest request, ClaimsPrincipal user, UpdateProduct updateProduct) =>
         (await updateProduct.ExecuteAsync(id, request, user.ToCurrentUser())).ToOk();
+
+    // ---- photos ----
+
+    /// <summary>The request body is the picture itself. At most one byte over the limit is ever read into memory.</summary>
+    private static async Task<IResult> SetPhoto(Guid id, HttpRequest request, ClaimsPrincipal user, SetProductPhoto setProductPhoto)
+    {
+        if (request.ContentLength > PhotoFormat.MaxBytes) return PhotoFormat.TooLarge().ToProblem();
+
+        var buffer = new byte[PhotoFormat.MaxBytes + 1];
+        var length = await request.Body.ReadAtLeastAsync(
+            buffer, buffer.Length, throwOnEndOfStream: false, request.HttpContext.RequestAborted);
+        return (await setProductPhoto.ExecuteAsync(id, buffer[..length], user.ToCurrentUser())).ToOk();
+    }
+
+    private static async Task<IResult> RemovePhoto(Guid id, ClaimsPrincipal user, RemoveProductPhoto removeProductPhoto) =>
+        (await removeProductPhoto.ExecuteAsync(id, user.ToCurrentUser())).ToOk();
 }

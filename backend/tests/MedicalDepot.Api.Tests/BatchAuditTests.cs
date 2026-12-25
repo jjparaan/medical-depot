@@ -23,7 +23,7 @@ public class BatchAuditTests(ApiFactory factory) : IClassFixture<ApiFactory>
 
     private static ProductRequest AsRequest(AdminProductDto p, bool tracks) => new(
         p.Sku, p.Name, p.GenericName, p.Manufacturer, p.Description, p.CategoryId, p.ProductType, p.Price, p.CostPrice,
-        p.IsPrescriptionOnly, p.IsPublished, p.ImageUrl, p.ReorderLevel, tracks);
+        p.IsPrescriptionOnly, p.IsPublished, p.ReorderLevel, tracks);
 
     [Fact]
     public async Task Editing_a_batch_writes_one_stock_entry_with_the_lot_and_expiry_changes()
