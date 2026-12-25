@@ -13,6 +13,8 @@ import { SortSelect } from '@/shared/components/SortSelect'
 import { formatDateTime, formatExpiryDate, formatMoney } from '@/shared/lib/format'
 import { notify } from '@/shared/lib/notify'
 import { sortRows, type Sort, type SortColumn } from '@/shared/lib/sorting'
+import { Loading } from '@/shared/components/Loading'
+import { useReveal } from '@/shared/lib/useSlow'
 
 type LineSortKey = 'product' | 'ordered' | 'received' | 'outstanding' | 'unitCost' | 'lineTotal'
 
@@ -51,6 +53,7 @@ export function OrderPage() {
 function OrderView({ id }: { id: string }) {
   const order = useQuery({ queryKey: ['admin', 'purchase-order', id], queryFn: () => purchasingApi.order(id) })
 
+  const reveal = useReveal(!order.data && !order.isError)
   if (!order.data) {
     if (order.isError) {
       const missing = order.error instanceof ApiError && order.error.status === 404
@@ -65,9 +68,13 @@ function OrderView({ id }: { id: string }) {
         </div>
       )
     }
-    return <p role="status">Loading order…</p>
+    return <Loading label="Loading order…" shape="form" />
   }
-  return <OrderDetails order={order.data} />
+  return (
+    <div className={reveal}>
+      <OrderDetails order={order.data} />
+    </div>
+  )
 }
 
 function OrderDetails({ order }: { order: Order }) {

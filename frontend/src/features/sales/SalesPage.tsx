@@ -13,6 +13,8 @@ import { SortSelect } from '@/shared/components/SortSelect'
 import { formatDateTime, formatMoney } from '@/shared/lib/format'
 import { sortParams, type Sort, type SortColumn } from '@/shared/lib/sorting'
 import { useDebouncedSearch } from '@/shared/lib/useDebouncedSearch'
+import { Loading } from '@/shared/components/Loading'
+import { useReveal } from '@/shared/lib/useSlow'
 
 const sourceOptions = [
   { value: '', label: 'All sources' },
@@ -67,6 +69,8 @@ export function SalesPage() {
     queryFn: () => salesApi.list(params),
     placeholderData: keepPreviousData,
   })
+
+  const reveal = useReveal(sales.isPending)
 
   return (
     <div className="stack">
@@ -123,7 +127,7 @@ export function SalesPage() {
         <SortSelect id="sales-sort" columns={columns} sort={sort} onSort={changeSort} phoneOnly />
       </FilterBar>
 
-      {sales.isPending && <p role="status">Loading sales…</p>}
+      {sales.isPending && <Loading label="Loading sales…" shape="table" />}
       {sales.isError && (
         <div role="alert" className="alert alert--error">
           Could not load the sales. Please try again.
@@ -131,7 +135,7 @@ export function SalesPage() {
       )}
       {sales.data && sales.data.items.length === 0 && <p>No sales found.</p>}
       {sales.data && sales.data.items.length > 0 && (
-        <>
+        <div className={reveal ? 'stack reveal' : 'stack'}>
           {/* The roles restate the table semantics, which the phone's card layout would otherwise drop. */}
           <table className="report-table" role="table" aria-label="Sales">
             <thead role="rowgroup">
@@ -163,7 +167,7 @@ export function SalesPage() {
             </tbody>
           </table>
           <Pagination page={page} pageSize={sales.data.pageSize} total={sales.data.total} onChange={setPage} />
-        </>
+        </div>
       )}
     </div>
   )

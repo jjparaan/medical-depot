@@ -7,6 +7,8 @@ import { ApiError } from '@/shared/api/client'
 import { useInquiryCart } from '@/features/inquiry-cart'
 import { formatMoney } from '@/shared/lib/format'
 import { ProductImage } from './ProductImage'
+import { Loading } from '@/shared/components/Loading'
+import { useReveal } from '@/shared/lib/useSlow'
 
 export function ProductDetailPage() {
   const { slug = '' } = useParams()
@@ -16,7 +18,8 @@ export function ProductDetailPage() {
   const [added, setAdded] = useState(false)
   const query = useQuery({ queryKey: ['catalog', 'product', slug], queryFn: () => catalogApi.product(slug) })
 
-  if (query.isPending) return <p role="status">Loading product…</p>
+  const reveal = useReveal(query.isPending)
+  if (query.isPending) return <Loading label="Loading product…" shape="form" />
 
   if (query.isError) {
     if (query.error instanceof ApiError && query.error.status === 404) {
@@ -45,7 +48,7 @@ export function ProductDetailPage() {
   }
 
   return (
-    <div className="stack">
+    <div className={reveal ? 'stack reveal' : 'stack'}>
       <nav aria-label="Back" className="row">
         {listSearch && (
           <Link to={{ pathname: '/', search: listSearch }} className="tap-link">

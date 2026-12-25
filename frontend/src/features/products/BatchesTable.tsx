@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { productsApi } from './api'
 import { ApiError } from '@/shared/api/client'
 import type { AdminProduct, Batch, BatchStatus } from './types'
-import { CheckField, Field, firstError } from '@/shared/components/Field'
+import { ToggleField, Field, firstError } from '@/shared/components/Field'
 import { SortableHeader } from '@/shared/components/SortableHeader'
 import { SortSelect } from '@/shared/components/SortSelect'
 import { formatExpiryDate } from '@/shared/lib/format'
@@ -98,7 +98,7 @@ export function BatchesTable({ product }: { product: AdminProduct }) {
         </div>
       )}
       {batches.data && hasEmpty && (
-        <CheckField id="batches-show-empty" label="Show empty batches" checked={showEmpty} onChange={setShowEmpty} />
+        <ToggleField id="batches-show-empty" label="Show empty batches" checked={showEmpty} onChange={setShowEmpty} />
       )}
       {batches.data && shown.length === 0 && <p className="muted">No batches with stock.</p>}
       {shown.length > 0 && (

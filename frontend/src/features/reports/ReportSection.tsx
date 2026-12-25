@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react'
 import type { UseQueryResult } from '@tanstack/react-query'
+import { Loading } from '@/shared/components/Loading'
+import { useReveal } from '@/shared/lib/useSlow'
 
 interface Props<T> {
   /** Used to link the heading to the region. */
@@ -24,6 +26,8 @@ export function ReportSection<T>({ id, title, intro, query, isEmpty, emptyText, 
   const data = query.isSuccess ? query.data : undefined
   const exportable = data !== undefined && !isEmpty(data)
 
+  const reveal = useReveal(query.isPending)
+
   return (
     <section aria-labelledby={headingId} className="card stack report">
       <div className="row row--between">
@@ -36,7 +40,7 @@ export function ReportSection<T>({ id, title, intro, query, isEmpty, emptyText, 
       </div>
       {intro && <p className="muted">{intro}</p>}
       {query.isPending ? (
-        <p role="status">Loading…</p>
+        <Loading label="Loading…" shape="table" />
       ) : query.isError ? (
         <div role="alert" className="alert alert--error stack">
           <p>Could not load this report.</p>
@@ -47,7 +51,7 @@ export function ReportSection<T>({ id, title, intro, query, isEmpty, emptyText, 
       ) : isEmpty(query.data) ? (
         <p>{emptyText}</p>
       ) : (
-        children(query.data)
+        <div className={reveal ? 'stack reveal' : 'stack'}>{children(query.data)}</div>
       )}
     </section>
   )

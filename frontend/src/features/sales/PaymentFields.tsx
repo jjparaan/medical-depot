@@ -4,6 +4,7 @@ import type { PaymentForm } from './payment'
 import type { PaymentMethod } from './types'
 import { Field, firstError } from '@/shared/components/Field'
 import { formatMoney } from '@/shared/lib/format'
+import { useGlide } from '@/shared/lib/useGlide'
 
 const MAX_REFERENCE_LENGTH = 60
 const [METHOD_KEY, REFERENCE_KEY] = paymentErrorKeys
@@ -25,6 +26,7 @@ export function PaymentFields({ form, total, errors, readOnly, onChange, idPrefi
   const error = firstError(errors, METHOD_KEY)
   const errorId = `${idPrefix}-method-error`
   const change = total === undefined ? null : changeDue(form.received, total)
+  const chips = useGlide<HTMLDivElement>(form.method || null)
 
   function choose(method: PaymentMethod) {
     if (readOnly) return
@@ -37,7 +39,7 @@ export function PaymentFields({ form, total, errors, readOnly, onChange, idPrefi
     <div className="stack">
       <fieldset className="choice-group">
         <legend>Paid by</legend>
-        <div className="chips">
+        <div ref={chips} className="chips glide">
           {(Object.keys(paymentLabels) as PaymentMethod[]).map((method) => (
             <label key={method} className="chip chip--choice">
               <input

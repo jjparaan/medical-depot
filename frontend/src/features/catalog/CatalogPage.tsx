@@ -5,7 +5,10 @@ import { useSearchParams } from 'react-router-dom'
 import { catalogApi } from './api'
 import type { ProductType } from '@/shared/api/types'
 import { Pagination } from '@/shared/components/Pagination'
+import { useGlide } from '@/shared/lib/useGlide'
 import { ProductCard } from './ProductCard'
+import { Loading } from '@/shared/components/Loading'
+import { useReveal } from '@/shared/lib/useSlow'
 
 export function CatalogPage() {
   const [params, setParams] = useSearchParams()
@@ -14,6 +17,7 @@ export function CatalogPage() {
   const type = params.get('type') ?? ''
   const page = Math.max(1, Number(params.get('page')) || 1)
   const [search, setSearch] = useState(q)
+  const chips = useGlide<HTMLDivElement>(categoryId)
 
   const categories = useQuery({ queryKey: ['catalog', 'categories'], queryFn: catalogApi.categories })
   const products = useQuery({
@@ -36,6 +40,8 @@ export function CatalogPage() {
     event.preventDefault()
     update({ q: search.trim() || null })
   }
+
+  const reveal = useReveal(products.isPending)
 
   return (
     <div className="stack">
@@ -69,7 +75,7 @@ export function CatalogPage() {
         </div>
       </div>
 
-      <div className="chips" role="group" aria-label="Categories">
+      <div ref={chips} className="chips glide" role="group" aria-label="Categories">
         <button type="button" className="chip" aria-pressed={!categoryId} onClick={() => update({ category: null })}>
           All
         </button>
@@ -86,7 +92,7 @@ export function CatalogPage() {
         ))}
       </div>
 
-      {products.isPending && <p role="status">Loading products…</p>}
+      {products.isPending && <Loading label="Loading products…" shape="products" />}
       {products.isError && (
         <div role="alert" className="alert alert--error">
           Could not load products. Please try again.
@@ -94,7 +100,7 @@ export function CatalogPage() {
       )}
       {products.data && products.data.items.length === 0 && <p>No products found.</p>}
       {products.data && products.data.items.length > 0 && (
-        <>
+        <div className={reveal ? 'stack reveal' : 'stack'}>
           <ul className="grid" aria-label="Products">
             {products.data.items.map((product) => (
               <li key={product.id}>
@@ -108,7 +114,7 @@ export function CatalogPage() {
             total={products.data.total}
             onChange={(next) => update({ page: String(next) })}
           />
-        </>
+        </div>
       )}
     </div>
   )

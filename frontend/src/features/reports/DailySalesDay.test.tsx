@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { signedIn } from '@/shared/test/auth'
@@ -22,5 +22,18 @@ describe('Daily sales, one day', () => {
     expect(paidBy()).toEqual(['Cash', 'Maya', 'Not recorded'])
     await user.click(header)
     expect(paidBy()).toEqual(['Maya', 'Cash', 'Not recorded'])
+  })
+
+  it('fades the day in after its loading shapes were seen', async () => {
+    let answer: (day: unknown) => void = () => {}
+    const day = new Promise((resolve) => (answer = resolve))
+    mockApi({ ...signedIn('Owner'), ...reportsServer({ [ROUTES.salesDay]: () => day }) })
+    renderApp('/admin/reports?report=sales&from=2026-12-22&to=2026-12-24&day=2026-12-24')
+    await waitFor(() => expect(document.querySelector('.daily-report .skeleton')).not.toBeNull())
+
+    answer(salesDay())
+
+    // The class goes 500 ms after the data came, so wait for it directly: a search by role can be slower than that.
+    await waitFor(() => expect(document.querySelector('.daily-report .reveal table')).not.toBeNull())
   })
 })

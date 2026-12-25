@@ -4,11 +4,10 @@ import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/features/auth'
 import { NotificationBell } from '@/features/notifications'
 import { AdminNavList } from './AdminNavList'
+import { DESKTOP_QUERY } from './desktopQuery'
 import { lockBodyScroll } from '@/shared/lib/scrollLock'
 import { useMediaQuery } from '@/shared/lib/useMediaQuery'
 
-/** Must match the breakpoint of the admin layout section in styles/global.css. */
-const DESKTOP_QUERY = '(min-width: 900px)'
 const SIDEBAR_ID = 'admin-sidebar'
 const focusable = 'a[href], button:not([disabled])'
 

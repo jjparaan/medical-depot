@@ -1,5 +1,6 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import type { ReactNode, RefObject } from 'react'
+import { openingShift } from '@/shared/lib/openFrom'
 import { lockBodyScroll } from '@/shared/lib/scrollLock'
 
 const focusable = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
@@ -43,6 +44,24 @@ export function Modal({ labelledBy, onClose, returnFocusTo, children }: ModalPro
   useEffect(() => {
     onCloseRef.current = onClose
   })
+
+  // Once, before the first paint and before focus moves in: the window starts a little towards the button that opened it.
+  // Without a button to be seen it only fades (see "motion" in global.css).
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current
+    const opener = returnFocusTo?.current ?? document.activeElement
+    // Focus on the page itself means no button opened it.
+    if (!dialog || !opener || opener === document.body) return
+    const shift = openingShift(opener.getBoundingClientRect(), dialog.getBoundingClientRect(), {
+      width: window.innerWidth,
+      height: window.innerHeight,
+    })
+    if (!shift) return
+    dialog.style.setProperty('--open-x', `${shift.x}px`)
+    dialog.style.setProperty('--open-y', `${shift.y}px`)
+    dialog.dataset.opensFrom = 'button'
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when it opens
+  }, [])
 
   useEffect(() => {
     const dialog = dialogRef.current

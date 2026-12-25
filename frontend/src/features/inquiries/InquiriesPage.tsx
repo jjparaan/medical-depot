@@ -6,11 +6,14 @@ import { CustomerCard } from './CustomerCard'
 import { InquiryRow } from './InquiryRow'
 import type { InquiryStatus } from './types'
 import { ApiError } from '@/shared/api/client'
-import { CheckField } from '@/shared/components/Field'
+import { ToggleField } from '@/shared/components/Field'
 import { FilterBar, TextFilter } from '@/shared/components/FilterBar'
 import { Pagination } from '@/shared/components/Pagination'
 import { notify } from '@/shared/lib/notify'
 import { useDebouncedSearch } from '@/shared/lib/useDebouncedSearch'
+import { useGlide } from '@/shared/lib/useGlide'
+import { Loading } from '@/shared/components/Loading'
+import { useReveal } from '@/shared/lib/useSlow'
 
 const filters: { label: string; value: InquiryStatus | '' }[] = [
   { label: 'All', value: '' },
@@ -34,6 +37,7 @@ export function InquiriesPage() {
     else next.delete('followUp')
     setSearchParams(next, { replace: true })
   }
+  const chips = useGlide<HTMLDivElement>(dueOnly ? 'due' : status)
   const [grouped, setGrouped] = useState(true)
   const [page, setPage] = useState(1)
   const { input: searchInput, setInput: setSearchInput, term: search, clear: clearSearch } = useDebouncedSearch(() => setPage(1), linkedCustomer)
@@ -110,12 +114,14 @@ export function InquiriesPage() {
   const busy = update.isPending || bulk.isPending
   const changeStatus = (id: string, to: InquiryStatus) => update.mutate({ id, to })
 
+  const reveal = useReveal(current.isPending)
+
   return (
     <div className="stack">
       <h1>Inquiries</h1>
 
       <FilterBar label="Filter inquiries">
-        <div className="chips" role="group" aria-label="Filter by status">
+        <div ref={chips} className="chips glide" role="group" aria-label="Filter by status">
           {filters.map((filter) => (
             <button
               key={filter.label}
@@ -150,7 +156,7 @@ export function InquiriesPage() {
           value={searchInput}
           onChange={setSearchInput}
         />
-        <CheckField
+        <ToggleField
           id="inquiries-grouped"
           label="Group by customer"
           checked={grouped}
@@ -161,7 +167,7 @@ export function InquiriesPage() {
         />
       </FilterBar>
 
-      {current.isPending && <p role="status">Loading inquiries…</p>}
+      {current.isPending && <Loading label="Loading inquiries…" shape="list" />}
       {current.isError && (
         <div role="alert" className="alert alert--error">
           Could not load inquiries. Please try again.
@@ -169,7 +175,7 @@ export function InquiriesPage() {
       )}
       {data && data.items.length === 0 && <p>No inquiries in this view.</p>}
       {data && data.items.length > 0 && (
-        <>
+        <div className={reveal ? 'stack reveal' : 'stack'}>
           {grouped && customers.data && (
             <ul className="stack" aria-label="Customers">
               {customers.data.items.map((customer) => {
@@ -201,7 +207,7 @@ export function InquiriesPage() {
             </ul>
           )}
           <Pagination page={page} pageSize={data.pageSize} total={data.total} onChange={setPage} />
-        </>
+        </div>
       )}
     </div>
   )

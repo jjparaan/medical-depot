@@ -11,6 +11,9 @@ import { SortSelect } from '@/shared/components/SortSelect'
 import { formatExpiryDate, formatMoney } from '@/shared/lib/format'
 import { sortParams, type Sort, type SortColumn } from '@/shared/lib/sorting'
 import { useDebouncedSearch } from '@/shared/lib/useDebouncedSearch'
+import { useGlide } from '@/shared/lib/useGlide'
+import { Loading } from '@/shared/components/Loading'
+import { useReveal } from '@/shared/lib/useSlow'
 
 const filters: { label: string; value: PurchaseOrderStatus | '' }[] = [
   { label: 'All', value: '' },
@@ -34,6 +37,7 @@ export function OrdersPage() {
   const [status, setStatus] = useState<PurchaseOrderStatus | ''>('')
   const [page, setPage] = useState(1)
   const [sort, setSort] = useState(newestFirst)
+  const chips = useGlide<HTMLDivElement>(status)
   const { input, setInput, term } = useDebouncedSearch(() => setPage(1))
 
   const orders = useQuery({
@@ -41,6 +45,8 @@ export function OrdersPage() {
     queryFn: () => purchasingApi.orders({ status: status || undefined, search: term, page, ...sortParams(sort, newestFirst) }),
     placeholderData: keepPreviousData,
   })
+
+  const reveal = useReveal(orders.isPending)
 
   return (
     <div className="stack">
@@ -53,7 +59,7 @@ export function OrdersPage() {
       <PurchasingTabs />
 
       <FilterBar label="Filter orders">
-        <div className="chips" role="group" aria-label="Filter by status">
+        <div ref={chips} className="chips glide" role="group" aria-label="Filter by status">
           {filters.map((filter) => (
             <button
               key={filter.label}
@@ -81,7 +87,7 @@ export function OrdersPage() {
         />
       </FilterBar>
 
-      {orders.isPending && <p role="status">Loading orders…</p>}
+      {orders.isPending && <Loading label="Loading orders…" shape="cards" />}
       {orders.isError && (
         <div role="alert" className="alert alert--error">
           Could not load purchase orders. Please try again.
@@ -89,7 +95,7 @@ export function OrdersPage() {
       )}
       {orders.data && orders.data.items.length === 0 && <p>No purchase orders found.</p>}
       {orders.data && orders.data.items.length > 0 && (
-        <>
+        <div className={reveal ? 'stack reveal' : 'stack'}>
           <ul className="list-grid" aria-label="Purchase orders">
             {orders.data.items.map((order) => {
               const badge = statusBadge(order.status, order.closedShort)
@@ -111,7 +117,7 @@ export function OrdersPage() {
             })}
           </ul>
           <Pagination page={page} pageSize={orders.data.pageSize} total={orders.data.total} onChange={setPage} />
-        </>
+        </div>
       )}
     </div>
   )

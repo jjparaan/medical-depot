@@ -5,6 +5,8 @@ import { PeriodChips } from './PeriodChips'
 import type { SalesPeriod } from './types'
 import { useAuth } from '@/features/auth'
 import { formatMoney } from '@/shared/lib/format'
+import { Loading } from '@/shared/components/Loading'
+import { useReveal } from '@/shared/lib/useSlow'
 
 function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
@@ -35,20 +37,22 @@ function Cards() {
     placeholderData: keepPreviousData,
   })
 
+  const reveal = useReveal(summary.isPending)
+
   return (
     <div className="stack">
       <h2>Sales</h2>
 
       <PeriodChips label="Sales period" value={period} onChange={setPeriod} />
 
-      {summary.isPending && <p role="status">Loading sales…</p>}
+      {summary.isPending && <Loading label="Loading sales…" shape="stats" items={3} />}
       {summary.isError && (
         <div role="alert" className="alert alert--error">
           Could not load sales figures.
         </div>
       )}
       {summary.data && (
-        <div className="grid grid--stats">
+        <div className={reveal ? 'grid grid--stats reveal' : 'grid grid--stats'}>
           <Stat label="Revenue" value={formatMoney(summary.data.revenue)} />
           <Stat
             label="Profit"

@@ -13,6 +13,13 @@
   --color-success-bg: #dcf5ea;
   --color-success-text: #0b5a3c;
   --radius: 10px;
+  /* Motion: every time and the one curve are here (see "motion" below). */
+  --motion-ease: cubic-bezier(0.2, 0, 0, 1);
+  --motion-toggle: 160ms;
+  --motion-glide: 180ms;
+  --motion-reveal: 150ms;
+  --motion-panel: 140ms;
+  --motion-window: 180ms;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   color: var(--color-text);
   background: var(--color-bg);
@@ -101,16 +108,28 @@ ul { margin: 0; padding: 0; list-style: none; }
 .badge--good { background: var(--color-success-bg); color: var(--color-success-text); }
 .chips { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .chip { flex: none; min-height: 44px; padding: 0.4rem 0.9rem; border: 1px solid var(--color-border); border-radius: 999px; background: var(--color-surface); font: inherit; cursor: pointer; }
-.chip[aria-pressed='true'] { border-color: var(--color-primary); background: var(--color-primary); color: #fff; }
+.chip[aria-pressed='true'] { border-color: var(--color-primary); color: #fff; }
 /* A pill that is a radio button: the input is hidden from sight only, and the label shows its state. */
 .choice-group { min-width: 0; margin: 0; padding: 0; border: 0; }
 .choice-group legend { margin-bottom: 0.25rem; padding: 0; font-weight: 600; }
 .chip--choice { position: relative; display: inline-flex; align-items: center; }
 .chip--choice input { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; }
-.chip--choice:has(input:checked) { border-color: var(--color-primary); background: var(--color-primary); color: #fff; }
+.chip--choice:has(input:checked) { border-color: var(--color-primary); color: #fff; }
 .chip--choice:has(input:focus-visible) { outline: 3px solid var(--color-primary); outline-offset: 2px; }
 .chip--choice:has(input[aria-disabled='true']) { opacity: 0.55; cursor: not-allowed; }
 @media (forced-colors: active) { .chip--choice:has(input:checked) { border: 3px solid Highlight; } }
+/* One choice of several. The chosen item's highlight is its ::after and the surface of every pill its ::before, both below the
+   words: a highlight on its way (see "motion") passes over the surfaces and under the words of the pills in between. */
+.glide { isolation: isolate; }
+.glide > .chip, .glide > .btn { position: relative; background: none; }
+.glide > .chip::before, .glide > .btn::before { content: ''; position: absolute; inset: 0; z-index: -2; border-radius: inherit; background: var(--color-surface); }
+.glide > .chip[aria-pressed='true']::after, .glide > .btn[aria-pressed='true']::after { content: ''; position: absolute; inset: -1px; z-index: -1; border-radius: inherit; background: var(--color-primary); }
+/* On its own: a browser without :has() would drop the whole rule, and a chosen pill would be white on white. */
+.glide > .chip--choice:has(input:checked)::after { content: ''; position: absolute; inset: -1px; z-index: -1; border-radius: inherit; background: var(--color-primary); }
+.glide > .btn[aria-pressed='true'] { border-color: var(--color-primary); color: #fff; }
+.glide > .btn[aria-pressed='true']:hover::after { background: var(--color-primary-dark); }
+/* A border, not a background: high-contrast mode keeps it. */
+.tabs a[aria-current='page']::after { content: ''; position: absolute; right: 0; bottom: 0; left: 0; border-bottom: 3px solid var(--color-primary); }
 .payment-change { display: flex; align-items: center; min-height: 44px; margin: 0; font-weight: 600; }
 .pagination { display: flex; align-items: center; justify-content: center; gap: 1rem; margin-top: 1rem; }
 
@@ -149,9 +168,42 @@ input[type='checkbox']:focus-visible { outline: 3px solid var(--color-primary); 
 input[type='checkbox']:disabled { opacity: 0.55; cursor: not-allowed; }
 @media (forced-colors: active) { input[type='checkbox']:checked { background-color: CanvasText; border-color: CanvasText; } }
 
-/* A checkbox with its label beside it, in a 44px-high touch row (the label is the click target, so it is the same colour and weight as other labels). */
-.field--check, .check-row { display: flex; flex-direction: row; align-items: center; gap: 0.625rem; min-height: 44px; }
-.field--check label, .check-row label { display: flex; flex: 1; align-items: center; min-height: 44px; margin: 0; font-weight: 600; cursor: pointer; }
+/* On or off: a checkbox drawn as a track with a knob. The place of the knob tells the state, not only the colour. */
+input[type='checkbox'].toggle, .field input[type='checkbox'].toggle {
+  position: relative;
+  width: 2.75rem;
+  height: 1.5rem;
+  border-color: var(--color-muted);
+  border-radius: 999px;
+  background: #fff;
+}
+.toggle::before {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 999px;
+  background: var(--color-muted);
+  transform-origin: left center;
+}
+input[type='checkbox'].toggle:checked, .field input[type='checkbox'].toggle:checked { border-color: var(--color-primary); background: var(--color-primary); }
+.toggle:checked::before { background: #fff; transform: translateX(1.25rem); }
+.field input[type='checkbox'].toggle:hover:not(:disabled):not(:checked) { border-color: var(--color-primary); }
+/* The squash: the knob is pressed wider, away from the edge it rests on. Always measured from its left side, which when on
+   starts 4px further in: a side that changed with the state would make the knob jump on release. */
+.toggle:active:not(:disabled)::before { transform: scaleX(1.25); }
+.toggle:checked:active:not(:disabled)::before { transform: translateX(1rem) scaleX(1.25); }
+@media (forced-colors: active) {
+  .toggle::before { background: CanvasText; }
+  input[type='checkbox'].toggle:checked, .field input[type='checkbox'].toggle:checked { border-color: Highlight; background: Highlight; }
+  .toggle:checked::before { background: HighlightText; }
+}
+
+/* A toggle with its label beside it, in a 44px-high touch row (the label is the click target, so it is the same colour and weight as other labels). */
+.toggle-row { display: flex; flex-direction: row; align-items: center; gap: 0.625rem; min-height: 44px; }
+.toggle-row label { display: flex; flex: 1; align-items: center; min-height: 44px; margin: 0; font-weight: 600; cursor: pointer; }
 .field-error { color: var(--color-danger); font-size: 0.875rem; }
 .form-grid { display: grid; gap: 0.75rem; }
 @media (min-width: 640px) { .form-grid--2 { grid-template-columns: 1fr 1fr; } }
@@ -224,11 +276,10 @@ input[type='checkbox']:disabled { opacity: 0.55; cursor: not-allowed; }
 .filters__date .datepicker__popup { position: absolute; top: calc(100% + 0.25rem); left: 0; z-index: 30; box-sizing: border-box; width: 21rem; max-width: calc(100vw - 2rem); }
 .filters__date--end .datepicker__popup { left: auto; right: 0; }
 .filters__clear { flex: none; width: 44px; padding: 0; }
-.filters .field--check { padding-bottom: 0; }
 /* The filter row of an admin list (FilterBar): fields sized to what they hold, never stretched over the row, so the filters fit on
    one line on a wide screen and wrap on a narrower one. On a phone every field takes the full width. */
 .filter-bar .filters__search, .filter-bar .filters__select { flex: 1 1 13rem; max-width: 16rem; }
-.filter-bar .field--check { flex: none; }
+.filter-bar .field:where(:has(> .toggle-row)) { flex: none; }
 /* Pills take a row of their own, above the fields: they have no label, so beside them they would sit out of line. */
 .filter-bar .chips { flex: 1 0 100%; min-width: 0; max-width: 100%; }
 @media (max-width: 719px) {
@@ -346,6 +397,32 @@ input[type='checkbox']:disabled { opacity: 0.55; cursor: not-allowed; }
 
 /* Text for screen readers only (e.g. a column header that is just buttons). */
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* ---- loading shapes: the page's own layout classes with grey blocks in place of the words ---- */
+.skeleton-area { position: relative; }
+.skeleton__line { display: block; border-radius: 6px; background: #e1e7ec; }
+.skeleton__line--title { width: 60%; height: 1.125rem; }
+.skeleton__line--text { width: 85%; height: 0.875rem; }
+.skeleton__line--input { width: 100%; height: 44px; border-radius: 8px; }
+/* Square, like the product card's photo (.product-image). */
+.skeleton__line--image { width: 100%; height: auto; aspect-ratio: 1; border-radius: 8px; }
+.skeleton__line--heading { width: min(12rem, 60%); height: 1.75rem; }
+/* A line in the height of a menu link. */
+.skeleton__menu { display: flex; align-items: center; min-height: 44px; padding: 0 0.75rem; }
+.skeleton__field { display: grid; gap: 0.375rem; }
+.skeleton__field .skeleton__line--text { width: 8rem; }
+.skeleton__table { border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-surface); }
+.skeleton__row { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 1rem; align-items: center; min-height: 3.5rem; padding: 0.5rem 0.75rem; }
+.skeleton__row + .skeleton__row { border-top: 1px solid var(--color-border); }
+/* Below 720px the tables are cards (see WIDE_TABLE), so their shapes are too. */
+@media (max-width: 719px) {
+  .skeleton__table { display: grid; gap: 0.75rem; border: 0; background: none; }
+  .skeleton__row { grid-template-columns: minmax(0, 1fr); gap: 0.75rem; padding: 1rem; border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-surface); }
+}
+@media (forced-colors: active) { .skeleton__line { border: 1px solid GrayText; } }
+/* A form inside a window is not a second box in it. */
+.modal .skeleton.card { padding: 0; border: 0; }
+/* Nor does the last shape touch the buttons under it. */
+.modal .skeleton { margin-bottom: 0.75rem; }
 /* Dialog buttons: Cancel then the main action, at the right. */
 .row--actions { justify-content: flex-end; }
 
@@ -643,8 +720,8 @@ input[type='checkbox']:disabled { opacity: 0.55; cursor: not-allowed; }
 
 /* ---- purchasing: the tabs, the product picker and the order's lines ---- */
 .tabs { display: flex; flex-wrap: wrap; column-gap: 1.5rem; border-bottom: 1px solid var(--color-border); }
-.tabs a { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; border-bottom: 3px solid transparent; color: var(--color-muted); font-weight: 600; text-decoration: none; }
-.tabs a[aria-current='page'] { border-bottom-color: var(--color-primary); color: var(--color-primary); }
+.tabs a { display: inline-flex; align-items: center; justify-content: center; position: relative; min-width: 44px; min-height: 44px; padding-bottom: 3px; color: var(--color-muted); font-weight: 600; text-decoration: none; }
+.tabs a[aria-current='page'] { color: var(--color-primary); }
 .order-card__supplier { display: block; overflow-wrap: anywhere; }
 .suppliers-table th, .suppliers-table td { overflow-wrap: anywhere; }
 .picker { max-height: 18rem; overflow-y: auto; border: 1px solid var(--color-border); border-radius: 8px; }
@@ -693,6 +770,50 @@ input[type='checkbox']:disabled { opacity: 0.55; cursor: not-allowed; }
 .cash-sum--bills dt { font-weight: 400; color: var(--color-muted); }
 .cash-sum__note { display: block; }
 .cash-result__verdict { font-weight: 700; }
+
+/* ---- motion. Only transform and opacity move (and the text colour of pills and tabs); times are on :root. ---- */
+.toggle::before { transition: transform var(--motion-toggle) var(--motion-ease); }
+.glide > .chip, .glide > .btn, .tabs a { transition: color var(--motion-glide) var(--motion-ease); }
+.glide > [data-glide]::after { transform-origin: left center; }
+.glide > [data-glide='move']::after { animation: glide-move var(--motion-glide) var(--motion-ease); }
+.glide > [data-glide='fade']::after { animation: fade-in var(--motion-glide) var(--motion-ease); }
+@keyframes glide-move { from { transform: translateX(var(--glide-x)) scaleX(var(--glide-scale)); } }
+@keyframes fade-in { from { opacity: 0; } }
+.reveal { animation: fade-in var(--motion-reveal) var(--motion-ease); }
+/* Panels grow from their button; windows fade in with the page behind them and settle from a little towards their button.
+   All of them close at once. */
+.datepicker__popup, .bell__panel { transform-origin: top left; animation: panel-in var(--motion-panel) var(--motion-ease); }
+.bell__panel { transform-origin: top right; }
+/* On phones the notification panel spans the screen. */
+@media (max-width: 639px) {
+  .bell__panel { transform-origin: top; }
+}
+.filters__date--end .datepicker__popup { transform-origin: top right; }
+.modal-backdrop { animation: fade-in var(--motion-window) var(--motion-ease); }
+@media (min-width: 720px) {
+  .modal[data-opens-from] { animation: window-in var(--motion-window) var(--motion-ease); }
+}
+@media (max-width: 719px) {
+  .filters__date--end .datepicker__popup { transform-origin: top left; }
+}
+@supports (appearance: base-select) {
+  .field select::picker(select) { transform-origin: top; animation: panel-in var(--motion-panel) var(--motion-ease); }
+}
+@keyframes panel-in { from { opacity: 0; transform: scale(0.96); } }
+@keyframes window-in { from { transform: translate(var(--open-x), var(--open-y)) scale(0.96); } }
+
+/* Someone who asked their device for less motion gets every final state at once. Keep this last in the section. */
+@media (prefers-reduced-motion: reduce) {
+  .toggle::before { transition: none; }
+  .glide > .chip, .glide > .btn, .tabs a { transition: none; }
+  .glide > [data-glide='move']::after, .glide > [data-glide='fade']::after { animation: none; }
+  .reveal { animation: none; }
+  .datepicker__popup, .bell__panel, .modal-backdrop, .modal[data-opens-from] { animation: none; }
+  /* On its own: a browser that does not know this selector would drop a whole rule that shared it. */
+  @supports (appearance: base-select) {
+    .field select::picker(select) { animation: none; }
+  }
+}
 
 /* ---- daily sales report, printed or saved as PDF. Every rule is scoped to .daily-report, so the sales slip prints as before. ---- */
 .print-only { display: none; }

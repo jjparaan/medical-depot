@@ -10,6 +10,9 @@ import { RangeSelector } from './RangeSelector'
 import { TopInquiredReport } from './TopInquiredReport'
 import type { RangeValue } from './types'
 import { useAuth } from '@/features/auth'
+import { useGlide } from '@/shared/lib/useGlide'
+import { Loading } from '@/shared/components/Loading'
+import { useReveal } from '@/shared/lib/useSlow'
 
 /** One tab per report. The first is shown when the address names none. */
 const TABS = [
@@ -33,45 +36,57 @@ export function ReportsPage() {
   const { can } = useAuth()
   const tabs = TABS.filter((item) => item.key !== 'sales' || can('sales'))
   const tab = tabs.find((item) => item.key === params.get('report'))?.key ?? TABS[0].key
+  const tabLinks = useGlide<HTMLElement>(tab)
 
-  if (options.isPending) return <p role="status">Loading reports…</p>
+  const reveal = useReveal(options.isPending)
+
   if (options.isError) {
     return (
-      <div role="alert" className="alert alert--error stack">
-        <p>Could not load the reports.</p>
-        <button type="button" className="btn" onClick={() => void options.refetch()}>
-          Retry
-        </button>
+      <div className="stack">
+        <h1 className="page-intro">Reports</h1>
+        <div role="alert" className="alert alert--error stack">
+          <p>Could not load the reports.</p>
+          <button type="button" className="btn" onClick={() => void options.refetch()}>
+            Retry
+          </button>
+        </div>
       </div>
     )
   }
 
-  const range = chosen ?? options.data.defaultDays
+  const range = chosen ?? options.data?.defaultDays
+  // The heading is on screen from the start; the rest needs the period choices.
   return (
     <div className="stack">
       <h1 className="page-intro">Reports</h1>
-      <p className="muted page-intro">
-        {tab === 'sales'
-          ? 'What was sold, by day in Philippine time. Voided sales are left out of totals.'
-          : 'Where customer interest is. An inquiry is interest, not a sale, so these figures are demand, not revenue.'}
-      </p>
-      <nav className="tabs" aria-label="Reports">
-        {tabs.map((item) => (
-          <Link
-            key={item.key}
-            to={{ search: item.key === TABS[0].key ? '' : `?report=${item.key}` }}
-            aria-current={item.key === tab ? 'page' : undefined}
-          >
-            {item.label}
-          </Link>
-        ))}
-      </nav>
-      {tab !== 'open' && tab !== 'sales' && <RangeSelector rangeDays={options.data.rangeDays} value={range} onChange={setChosen} />}
-      {tab === 'top' && <TopInquiredReport range={range} />}
-      {tab === 'demand' && <DemandVsStockReport range={range} />}
-      {tab === 'volume' && <InquiryVolumeReport range={range} />}
-      {tab === 'open' && <OpenInquiriesReport />}
-      {tab === 'sales' && <DailySalesReport />}
+      {options.data && range !== undefined ? (
+        <div className={reveal ? 'stack reveal' : 'stack'}>
+          <p className="muted page-intro">
+            {tab === 'sales'
+              ? 'What was sold, by day in Philippine time. Voided sales are left out of totals.'
+              : 'Where customer interest is. An inquiry is interest, not a sale, so these figures are demand, not revenue.'}
+          </p>
+          <nav ref={tabLinks} className="tabs glide" aria-label="Reports">
+            {tabs.map((item) => (
+              <Link
+                key={item.key}
+                to={{ search: item.key === TABS[0].key ? '' : `?report=${item.key}` }}
+                aria-current={item.key === tab ? 'page' : undefined}
+              >
+                {item.label}
+              </Link>
+            ))}
+          </nav>
+          {tab !== 'open' && tab !== 'sales' && <RangeSelector rangeDays={options.data.rangeDays} value={range} onChange={setChosen} />}
+          {tab === 'top' && <TopInquiredReport range={range} />}
+          {tab === 'demand' && <DemandVsStockReport range={range} />}
+          {tab === 'volume' && <InquiryVolumeReport range={range} />}
+          {tab === 'open' && <OpenInquiriesReport />}
+          {tab === 'sales' && <DailySalesReport />}
+        </div>
+      ) : (
+        <Loading label="Loading reports…" shape="table" />
+      )}
     </div>
   )
 }

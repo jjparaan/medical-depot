@@ -1,4 +1,5 @@
 import type { SalesPeriod } from './types'
+import { useGlide } from '@/shared/lib/useGlide'
 
 const periods: { label: string; value: SalesPeriod }[] = [
   { label: 'Today', value: 'today' },
@@ -15,8 +16,10 @@ interface Props {
 }
 
 export function PeriodChips({ label, value, onChange }: Props) {
+  const chips = useGlide<HTMLDivElement>(value)
+
   return (
-    <div className="chips" role="group" aria-label={label}>
+    <div ref={chips} className="chips glide" role="group" aria-label={label}>
       {periods.map((option) => (
         <button
           key={option.value}

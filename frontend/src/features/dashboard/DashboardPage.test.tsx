@@ -336,6 +336,22 @@ describe('DashboardPage', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not load the dashboard')
   })
 
+  it('keeps its title while loading and when loading fails', async () => {
+    let answer: (response: unknown) => void = () => {}
+    const pending = new Promise((resolve) => (answer = resolve))
+    mockApi({ ...signedIn('Owner'), [SUMMARY]: () => pending, [SALES]: salesSummary })
+
+    renderApp('/admin/dashboard')
+
+    expect(await screen.findByText('Loading dashboard…')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
+
+    answer(jsonResponse(500, {}))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load the dashboard')
+    expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
+  })
+
   it('is closed to staff', async () => {
     mockApi({ ...signedIn('Staff') })
 

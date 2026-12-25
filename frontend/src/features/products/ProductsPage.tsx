@@ -2,13 +2,15 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { productsApi } from './api'
-import { CheckField } from '@/shared/components/Field'
+import { ToggleField } from '@/shared/components/Field'
 import { FilterBar, SelectFilter, TextFilter } from '@/shared/components/FilterBar'
 import { Pagination } from '@/shared/components/Pagination'
 import { SortSelect } from '@/shared/components/SortSelect'
 import { formatMoney } from '@/shared/lib/format'
 import { sortParams, type Sort, type SortColumn } from '@/shared/lib/sorting'
 import { useDebouncedSearch } from '@/shared/lib/useDebouncedSearch'
+import { Loading } from '@/shared/components/Loading'
+import { useReveal } from '@/shared/lib/useSlow'
 
 /** The keys are the names the API sorts by. The list is cards, so it has a dropdown and no column headers. */
 type SortKey = 'name' | 'sku' | 'category' | 'price' | 'stock'
@@ -56,6 +58,8 @@ export function ProductsPage() {
     placeholderData: keepPreviousData,
   })
 
+  const reveal = useReveal(products.isPending)
+
   return (
     <div className="stack">
       <div className="row row--between">
@@ -97,7 +101,7 @@ export function ProductsPage() {
             { value: 'soon', label: 'Expiring soon' },
           ]}
         />
-        <CheckField
+        <ToggleField
           id="low-stock-only"
           label="Low stock only"
           checked={lowStockOnly}
@@ -114,7 +118,7 @@ export function ProductsPage() {
         />
       </FilterBar>
 
-      {products.isPending && <p role="status">Loading products…</p>}
+      {products.isPending && <Loading label="Loading products…" shape="cards" />}
       {products.isError && (
         <div role="alert" className="alert alert--error">
           Could not load products. Please try again.
@@ -122,7 +126,7 @@ export function ProductsPage() {
       )}
       {products.data && products.data.items.length === 0 && <p>No products found.</p>}
       {products.data && products.data.items.length > 0 && (
-        <>
+        <div className={reveal ? 'stack reveal' : 'stack'}>
           <ul className="list-grid" aria-label="Products">
             {products.data.items.map((product) => {
               const low = product.stockOnHand <= product.reorderLevel
@@ -154,7 +158,7 @@ export function ProductsPage() {
             total={products.data.total}
             onChange={setPage}
           />
-        </>
+        </div>
       )}
     </div>
   )

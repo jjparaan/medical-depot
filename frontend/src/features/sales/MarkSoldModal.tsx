@@ -28,6 +28,8 @@ import { Modal } from '@/shared/components/Modal'
 import { formatMoney } from '@/shared/lib/format'
 import { splitErrors } from '@/shared/lib/formErrors'
 import { notify } from '@/shared/lib/notify'
+import { Loading } from '@/shared/components/Loading'
+import { useReveal } from '@/shared/lib/useSlow'
 
 const TITLE_ID = 'mark-sold-title'
 const QUANTITY_MESSAGE = `Enter a whole number from 0 to ${MAX_QUANTITY}.`
@@ -47,16 +49,22 @@ type Row = { quantity: string; unitPrice: string }
 export function MarkSoldModal({ inquiryId, customerName, onClose, returnFocusTo }: MarkSoldModalProps) {
   const draft = useQuery({ queryKey: ['admin', 'sales', 'draft', inquiryId], queryFn: () => salesApi.draft(inquiryId), staleTime: 0, gcTime: 0 })
 
+  const reveal = useReveal(draft.isPending)
+
   return (
     <Modal labelledBy={TITLE_ID} onClose={onClose} returnFocusTo={returnFocusTo}>
       <h2 id={TITLE_ID}>Mark as sold: {customerName}</h2>
-      {draft.isPending && <p role="status">Loading…</p>}
+      {draft.isPending && <Loading label="Loading…" shape="form" items={3} />}
       {draft.isError && (
         <div role="alert" className="alert alert--error">
           Could not load the sale details.
         </div>
       )}
-      {draft.data && <SaleForm inquiryId={inquiryId} customerName={customerName} draft={draft.data} onClose={onClose} />}
+      {draft.data && (
+        <div className={reveal}>
+          <SaleForm inquiryId={inquiryId} customerName={customerName} draft={draft.data} onClose={onClose} />
+        </div>
+      )}
       {!draft.data && (
         <div className="row row--actions">
           <button type="button" className="btn" onClick={onClose}>

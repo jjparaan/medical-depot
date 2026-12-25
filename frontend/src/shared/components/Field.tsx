@@ -44,25 +44,48 @@ export function Field({ id, label, error, hint, children, className }: FieldProp
   )
 }
 
-interface CheckFieldProps {
+interface ToggleFieldProps {
   id: string
   label: string
   checked: boolean
   onChange: (checked: boolean) => void
   disabled?: boolean
+  hint?: string
+  error?: string
 }
 
-export function CheckField({ id, label, checked, onChange, disabled }: CheckFieldProps) {
+/**
+ * One thing that is on or off, with its label beside it. It is a real checkbox underneath, so forms, the keyboard and
+ * screen readers work as usual. For ticking several items from a list use plain checkboxes instead.
+ */
+export function ToggleField({ id, label, checked, onChange, disabled, hint, error }: ToggleFieldProps) {
+  const describedBy = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ')
   return (
-    <div className="field field--check">
-      <input
-        id={id}
-        type="checkbox"
-        checked={checked}
-        disabled={disabled}
-        onChange={(event) => onChange(event.target.checked)}
-      />
-      <label htmlFor={id}>{label}</label>
+    <div className="field">
+      <div className="toggle-row">
+        <input
+          id={id}
+          type="checkbox"
+          role="switch"
+          className="toggle"
+          checked={checked}
+          disabled={disabled}
+          aria-describedby={describedBy || undefined}
+          aria-invalid={error ? true : undefined}
+          onChange={(event) => onChange(event.target.checked)}
+        />
+        <label htmlFor={id}>{label}</label>
+      </div>
+      {hint && (
+        <span id={`${id}-hint`} className="field-hint">
+          {hint}
+        </span>
+      )}
+      {error && (
+        <span id={`${id}-error`} className="field-error">
+          {error}
+        </span>
+      )}
     </div>
   )
 }

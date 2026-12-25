@@ -12,6 +12,8 @@ import { useAuth } from '@/features/auth'
 import { formatExpiryDate } from '@/shared/lib/format'
 import { newId } from '@/shared/lib/newId'
 import { notify } from '@/shared/lib/notify'
+import { Loading } from '@/shared/components/Loading'
+import { useReveal } from '@/shared/lib/useSlow'
 
 /** Under 'admin', so that recording or voiding a sale makes it out of date. */
 const TODAY_KEY = ['admin', 'sales', 'cash-count', 'today']
@@ -112,6 +114,7 @@ export function CashCountPage() {
   }
 
   const count = data?.count
+  const reveal = useReveal(form === undefined && !todays.isError)
 
   return (
     <div className="stack">
@@ -120,7 +123,7 @@ export function CashCountPage() {
         {data && <p className="muted">{formatExpiryDate(form?.date ?? data.date)}</p>}
       </div>
 
-      {form === undefined && !todays.isError && <p role="status">Loading…</p>}
+      {form === undefined && !todays.isError && <Loading label="Loading…" shape="form" />}
       {form === undefined && todays.isError && (
         <div role="alert" className="alert alert--error row row--between">
           <span>Could not load the cash count.</span>
@@ -129,35 +132,38 @@ export function CashCountPage() {
           </button>
         </div>
       )}
-      {form && (
-        <CashCountForm
-          key={form.id}
-          date={form.date}
-          replaces={form.replaces}
-          initial={form.initial}
-          message={message}
-          onSaved={saved}
-          onConflict={conflict}
-          onCancel={form.replaces === null ? undefined : cancel}
-        />
+      {form === null && count && message && (
+        <div role="alert" className="alert alert--error">
+          {message}
+        </div>
       )}
-      {form === null && count && (
-        <>
-          {message && (
-            <div role="alert" className="alert alert--error">
-              {message}
-            </div>
+      {/* One wrapper for the form and the result, so that going from one to the other does not fade again. */}
+      {form !== undefined && (
+        <div className={reveal ? 'stack reveal' : 'stack'}>
+          {form && (
+            <CashCountForm
+              key={form.id}
+              date={form.date}
+              replaces={form.replaces}
+              initial={form.initial}
+              message={message}
+              onSaved={saved}
+              onConflict={conflict}
+              onCancel={form.replaces === null ? undefined : cancel}
+            />
           )}
-          <section ref={takeFocus} tabIndex={-1} className="card stack" aria-labelledby="todays-count">
-            <h2 id="todays-count">Today's count</h2>
-            <CashCountResult count={count} />
-            <div className="row row--actions">
-              <button ref={again} type="button" className="btn" onClick={() => countAgain(count)}>
-                Count again
-              </button>
-            </div>
-          </section>
-        </>
+          {form === null && count && (
+            <section ref={takeFocus} tabIndex={-1} className="card stack" aria-labelledby="todays-count">
+              <h2 id="todays-count">Today's count</h2>
+              <CashCountResult count={count} />
+              <div className="row row--actions">
+                <button ref={again} type="button" className="btn" onClick={() => countAgain(count)}>
+                  Count again
+                </button>
+              </div>
+            </section>
+          )}
+        </div>
       )}
 
       {can('sales') && <CashCountHistory />}

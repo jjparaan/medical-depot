@@ -6,11 +6,13 @@ import { productsApi } from './api'
 import { ApiError } from '@/shared/api/client'
 import type { AdminProduct, ProductInput } from './types'
 import type { ProductType } from '@/shared/api/types'
-import { CheckField, Field, firstError } from '@/shared/components/Field'
+import { ToggleField, Field, firstError } from '@/shared/components/Field'
 import { splitErrors } from '@/shared/lib/formErrors'
 import { PhotoSection } from './PhotoSection'
 import { StockPanel } from './StockPanel'
 import { notify } from '@/shared/lib/notify'
+import { Loading } from '@/shared/components/Loading'
+import { useReveal } from '@/shared/lib/useSlow'
 
 interface FormValues {
   sku: string
@@ -131,6 +133,7 @@ function EditProduct({ id }: { id: string }) {
   const [initial, setInitial] = useState<AdminProduct | null>(null)
   if (!initial && product.isFetchedAfterMount && product.isSuccess) setInitial(product.data)
 
+  const reveal = useReveal(!initial && !(product.isError && !product.isFetching))
   if (!initial) {
     if (product.isError && !product.isFetching) {
       return (
@@ -141,11 +144,11 @@ function EditProduct({ id }: { id: string }) {
         </div>
       )
     }
-    return <p role="status">Loading product…</p>
+    return <Loading label="Loading product…" shape="form" />
   }
 
   return (
-    <div className="stack">
+    <div className={reveal ? 'stack reveal' : 'stack'}>
       <h1>Edit product</h1>
       {/* The latest read, so a new photo shows while the form below keeps what has been typed. */}
       <PhotoSection product={product.data ?? initial} />
@@ -306,27 +309,27 @@ function ProductForm({ product }: { product?: AdminProduct }) {
         <textarea id="description" value={values.description} onChange={(e) => set('description', e.target.value)} />
       </Field>
 
-      <CheckField
+      <ToggleField
         id="isPrescriptionOnly"
         label="Prescription only"
         checked={values.isPrescriptionOnly}
         disabled={values.productType !== 'Pharmacy'}
         onChange={(checked) => set('isPrescriptionOnly', checked)}
+        error={error('isPrescriptionOnly')}
       />
-      {error('isPrescriptionOnly') && <span className="field-error">{error('isPrescriptionOnly')}</span>}
-      <CheckField
+      <ToggleField
         id="tracksExpiry"
         label="Tracks expiry (lot numbers and expiry dates)"
         checked={values.tracksExpiry}
         onChange={(checked) => set('tracksExpiry', checked)}
       />
-      <CheckField
+      <ToggleField
         id="seniorPwdDiscount"
         label="Senior/PWD discount"
         checked={values.seniorPwdDiscount}
         onChange={(checked) => set('seniorPwdDiscount', checked)}
       />
-      <CheckField
+      <ToggleField
         id="isPublished"
         label="Published (visible in the shop)"
         checked={values.isPublished}
