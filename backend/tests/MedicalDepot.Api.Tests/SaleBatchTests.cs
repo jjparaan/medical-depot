@@ -157,7 +157,7 @@ public class SaleBatchTests(ApiFactory factory) : IClassFixture<ApiFactory>
         });
         var items = inquiry.Items;
         var sold = await staff.PostJsonAsync($"/api/admin/inquiries/{inquiry.Id}/sale",
-            new RecordSaleRequest(items.Select(i => new SaleLineRequest(i.Id, i.Quantity, 6.00m)).ToList()));
+            new RecordSaleRequest(items.Select(i => new SaleLineRequest(i.Id, i.Quantity, 6.00m)).ToList(), PaymentMethod: "Cash"));
         Assert.Equal(HttpStatusCode.Created, sold.StatusCode);
         var sale = await sold.ReadAsAsync<SaleDto>(); // 0 left, two lines, no allocations
         var request = new MedicalDepot.Application.Catalog.ProductRequest(

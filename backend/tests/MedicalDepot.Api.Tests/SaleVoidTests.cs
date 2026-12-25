@@ -27,7 +27,7 @@ public class SaleVoidTests(ApiFactory factory) : IClassFixture<ApiFactory>
     {
         var (inquiryId, lines) = await SalesSupport.ArrangeAsync(factory, new SaleLineSpec(Asked: 2, Stock: 10));
         var response = await staff.PostJsonAsync(SaleUrl(inquiryId),
-            new RecordSaleRequest([new SaleLineRequest(lines[0].ItemId, quantity, 6.00m)]));
+            new RecordSaleRequest([new SaleLineRequest(lines[0].ItemId, quantity, 6.00m)], PaymentMethod: "Cash"));
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return (inquiryId, lines[0].ItemId, lines[0].Product.Id, await response.ReadAsAsync<SaleDto>());
     }
@@ -85,7 +85,7 @@ public class SaleVoidTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var reopened = await staff.PutJsonAsync(StatusUrl(inquiryId), new UpdateInquiryStatusRequest(InquiryStatus.New));
         Assert.Equal(HttpStatusCode.OK, reopened.StatusCode);
         var again = await staff.PostJsonAsync(SaleUrl(inquiryId),
-            new RecordSaleRequest([new SaleLineRequest(itemId, 1, 6.00m)]));
+            new RecordSaleRequest([new SaleLineRequest(itemId, 1, 6.00m)], PaymentMethod: "Cash"));
 
         Assert.Equal(HttpStatusCode.Created, again.StatusCode);
         Assert.Equal(9, await SalesSupport.OnHandAsync(staff, productId));
@@ -190,7 +190,7 @@ public class SaleVoidTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var (inquiryId, lines) = await SalesSupport.ArrangeAsync(factory,
             new SaleLineSpec(Asked: 3, Stock: 10), new SaleLineSpec(Asked: 4, Stock: 7));
         var recorded = await staff.PostJsonAsync(SaleUrl(inquiryId),
-            new RecordSaleRequest([new SaleLineRequest(lines[0].ItemId, 3, 6.00m), new SaleLineRequest(lines[1].ItemId, 4, 9.00m)]));
+            new RecordSaleRequest([new SaleLineRequest(lines[0].ItemId, 3, 6.00m), new SaleLineRequest(lines[1].ItemId, 4, 9.00m)], PaymentMethod: "Cash"));
         Assert.Equal(HttpStatusCode.Created, recorded.StatusCode);
         var sale = await recorded.ReadAsAsync<SaleDto>();
         Assert.Equal(7, await SalesSupport.OnHandAsync(staff, lines[0].Product.Id));

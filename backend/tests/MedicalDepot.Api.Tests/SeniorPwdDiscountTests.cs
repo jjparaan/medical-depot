@@ -167,11 +167,11 @@ public class SeniorPwdDiscountTests(ApiFactory factory) : IClassFixture<ApiFacto
         Assert.True(Assert.Single(draft.Items).DiscountEligible);
 
         var bad = await SettingsApi.ErrorsAsync(await staff.PostJsonAsync(url,
-            new RecordSaleRequest([new SaleLineRequest(lines[0].ItemId, 1, 112m)], new DiscountRequest("Senior", "", ""), new string('i', 41))));
+            new RecordSaleRequest([new SaleLineRequest(lines[0].ItemId, 1, 112m)], new DiscountRequest("Senior", "", ""), new string('i', 41), PaymentMethod: "Cash")));
         Assert.Equal(["discount.idNumber", "discount.name", "invoiceNumber"], bad.Keys.Order());
 
         var response = await staff.PostJsonAsync(url,
-            new RecordSaleRequest([new SaleLineRequest(lines[0].ItemId, 1, 112m)], Senior, "INV-1"));
+            new RecordSaleRequest([new SaleLineRequest(lines[0].ItemId, 1, 112m)], Senior, "INV-1", PaymentMethod: "Cash"));
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var sale = await response.ReadAsAsync<SaleDto>();
@@ -190,7 +190,7 @@ public class SeniorPwdDiscountTests(ApiFactory factory) : IClassFixture<ApiFacto
         var staff = await factory.ClientAsync(Roles.Staff);
         var owner = await factory.ClientAsync(Roles.Owner);
         var response = await staff.PostJsonAsync($"/api/admin/inquiries/{inquiryId}/sale",
-            new RecordSaleRequest([new SaleLineRequest(lines[0].ItemId, 1, 112m)], Senior with { IdNumber = oldIdNumber }));
+            new RecordSaleRequest([new SaleLineRequest(lines[0].ItemId, 1, 112m)], Senior with { IdNumber = oldIdNumber }, PaymentMethod: "Cash"));
         var sale = await response.ReadAsAsync<SaleDto>();
 
         async Task<string?> OnInquiryAsync(HttpClient client) =>
@@ -233,7 +233,7 @@ public class SeniorPwdDiscountTests(ApiFactory factory) : IClassFixture<ApiFacto
             await db.LockProductAsync(product.Id);
             var sending = fromInquiry
                 ? staff.PostJsonAsync($"/api/admin/inquiries/{inquiryId}/sale",
-                    new RecordSaleRequest([new SaleLineRequest(lines[0].ItemId, 1, 112m)], Senior))
+                    new RecordSaleRequest([new SaleLineRequest(lines[0].ItemId, 1, 112m)], Senior, PaymentMethod: "Cash"))
                 : staff.PostJsonAsync(Url, Sale(Senior, (product, 1)));
             for (var tries = 0; !await IsWaitingForALockAsync(); tries++)
             {

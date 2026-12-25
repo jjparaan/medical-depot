@@ -20,7 +20,7 @@ public class SalesListTests(ApiFactory factory) : IClassFixture<ApiFactory>
     {
         var (inquiryId, lines) = await SalesSupport.ArrangeAsync(factory, new SaleLineSpec(Asked: 2, Stock: 5));
         var response = await staff.PostJsonAsync($"/api/admin/inquiries/{inquiryId}/sale",
-            new RecordSaleRequest([new SaleLineRequest(lines[0].ItemId, 2, 5.50m)]));
+            new RecordSaleRequest([new SaleLineRequest(lines[0].ItemId, 2, 5.50m)], PaymentMethod: "Cash"));
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return await response.ReadAsAsync<SaleDto>();
     }

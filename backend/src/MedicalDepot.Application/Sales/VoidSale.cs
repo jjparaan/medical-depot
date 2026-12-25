@@ -59,10 +59,7 @@ public sealed class VoidSale(IAppDbContext db, TimeProvider clock, IAuditLog aud
         sale.VoidReason = reason;
         var inquiryCustomer = await SaleQueries.InquiryCustomerAsync(db, sale);
         var customer = inquiryCustomer ?? sale.CustomerName;
-        // Without a customer name the source and amount say which sale it was.
-        var what = customer is not null
-            ? $"the sale to {customer}"
-            : $"{SaleSources.Phrase(sale.Source)} of {AuditText.Money(sale.Lines.Sum(l => l.Net))}";
+        var what = SaleSources.Describe(sale, customer);
         audit.Record(new AuditRecord(
             AuditAreas.Sales, "sale.voided", $"Voided {what}: {reason}", "Sale", sale.Id.ToString(), customer), user);
         await db.SaveChangesAsync();

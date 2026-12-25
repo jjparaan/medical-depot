@@ -41,6 +41,12 @@ public class Sale
     /// <summary>The number of the BIR invoice the store issued for this sale, when staff noted it.</summary>
     public string? InvoiceNumber { get; set; }
 
+    /// <summary>How it was paid; null on a sale recorded before this was asked.</summary>
+    public PaymentMethod? PaymentMethod { get; set; }
+
+    /// <summary>The reference number of a payment, when staff noted one; never set for cash.</summary>
+    public string? PaymentReference { get; set; }
+
     public SaleStatus Status { get; set; } = SaleStatus.Completed;
     public DateTimeOffset SoldAt { get; set; }
     public string SoldBy { get; set; } = "";

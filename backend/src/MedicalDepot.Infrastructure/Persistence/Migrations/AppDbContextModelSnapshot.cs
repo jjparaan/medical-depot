@@ -17,7 +17,7 @@ namespace MedicalDepot.Infrastructure.Persistence.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.15")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -614,6 +614,14 @@ namespace MedicalDepot.Infrastructure.Persistence.Migrations
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)");
 
+                    b.Property<string>("PaymentMethod")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("PaymentReference")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
                     b.Property<DateTimeOffset>("SoldAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -656,6 +664,8 @@ namespace MedicalDepot.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_Sales_Discount", "(\"DiscountType\" IS NULL) = (\"DiscountName\" IS NULL) AND (\"DiscountType\" IS NULL) = (\"DiscountIdNumber\" IS NULL)");
 
                             t.HasCheckConstraint("CK_Sales_InquiryId_Source", "(\"InquiryId\" IS NULL) = (\"Source\" <> 'Inquiry')");
+
+                            t.HasCheckConstraint("CK_Sales_PaymentReference", "\"PaymentReference\" IS NULL OR (\"PaymentMethod\" IS NOT NULL AND \"PaymentMethod\" <> 'Cash')");
                         });
                 });
 

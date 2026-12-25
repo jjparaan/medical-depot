@@ -21,13 +21,14 @@ public static class SalesEndpoints
         var manage = app.MapGroup("/api/admin/sales").RequirePermission(Permissions.Sales);
         manage.MapGet("/summary", Summary);
         manage.MapPost("/{id:guid}/void", Void);
+        manage.MapPut("/{id:guid}/payment", ChangePayment);
         return app;
     }
 
     private static async Task<IResult> List(
         ListSales listSales, ClaimsPrincipal user, string? period, string? source, string? search, int page = 1, int pageSize = 20,
-        string? sort = null, string? dir = null, string? discount = null) =>
-        (await listSales.ExecuteAsync(new SalesQuery(period, source, search, page, pageSize, sort, dir, discount), user.ToCurrentUser())).ToOk();
+        string? sort = null, string? dir = null, string? discount = null, string? payment = null) =>
+        (await listSales.ExecuteAsync(new SalesQuery(period, source, search, page, pageSize, sort, dir, discount, payment), user.ToCurrentUser())).ToOk();
 
     private static async Task<IResult> StoreInfo(GetStoreInfo getStoreInfo) =>
         (await getStoreInfo.ExecuteAsync()).ToOk();
@@ -45,6 +46,9 @@ public static class SalesEndpoints
 
     private static async Task<IResult> Void(Guid id, VoidSaleRequest request, ClaimsPrincipal user, VoidSale voidSale) =>
         (await voidSale.ExecuteAsync(id, request, user.ToCurrentUser())).ToOk();
+
+    private static async Task<IResult> ChangePayment(Guid id, SalePaymentRequest request, ClaimsPrincipal user, ChangeSalePayment changeSalePayment) =>
+        (await changeSalePayment.ExecuteAsync(id, request, user.ToCurrentUser())).ToOk();
 
     private static async Task<IResult> Summary(GetSalesSummary getSalesSummary, string? period) =>
         (await getSalesSummary.ExecuteAsync(period)).ToOk();
