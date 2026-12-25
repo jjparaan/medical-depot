@@ -30,8 +30,12 @@ public class ReportsSalesTests(ApiFactory factory) : IClassFixture<ApiFactory>
 
     private sealed record Line(Product Product, int Quantity, decimal Price, decimal Cost, decimal VatRemoved = 0, decimal Discount = 0, string? Name = null);
 
-    /// <summary>Every test starts with no sales, so it sees only its own in the class's shared database (lines cascade).</summary>
-    private Task ClearSalesAsync() => factory.WithDbAsync(db => db.Sales.ExecuteDeleteAsync());
+    /// <summary>Every test starts with no sales or cash counts, so it sees only its own in the class's shared database (lines cascade).</summary>
+    private Task ClearSalesAsync() => factory.WithDbAsync(async db =>
+    {
+        await db.Sales.ExecuteDeleteAsync();
+        await db.CashCounts.ExecuteDeleteAsync();
+    });
 
     private Task<Product> ProductAsync(string name = "Sold thing") => ReportsSupport.AddProductAsync(factory, name);
 
@@ -61,6 +65,19 @@ public class ReportsSalesTests(ApiFactory factory) : IClassFixture<ApiFactory>
         sale.VoidedBy = "test";
         sale.VoidReason = "test";
     }
+
+    private static Action<Sale> Paid(PaymentMethod method, string? reference = null) => sale =>
+    {
+        sale.PaymentMethod = method;
+        sale.PaymentReference = reference;
+    };
+
+    /// <summary>A count of coins only, compared with <paramref name="cashSales"/> and no starting cash, refunds or cash out.</summary>
+    private Task AddCountAsync(DateOnly day, decimal coins, decimal cashSales) => factory.WithDbAsync(async db =>
+    {
+        db.CashCounts.Add(new CashCount { Date = day, Coins = coins, CashSales = cashSales, CountedBy = "test", CountedAt = Noon(day) });
+        await db.SaveChangesAsync();
+    });
 
     private static Action<Sale> Claim(DiscountType type, string name = "Claimant", string id = "ID-1") => sale =>
     {
@@ -117,9 +134,9 @@ public class ReportsSalesTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal((Day, Day.AddDays(2)), (report.From, report.To));
         Assert.Equal(
             [
-                new DailySalesRow(Day.AddDays(2), 0, 0m, 0m, 0m, 0m, 0m),
-                new DailySalesRow(Day.AddDays(1), 2, 100m, 0m, 0m, 60m, 40m),
-                new DailySalesRow(Day, 0, 0m, 0m, 0m, 0m, 0m),
+                new DailySalesRow(Day.AddDays(2), 0, 0m, 0m, 0m, 0m, 0m, null),
+                new DailySalesRow(Day.AddDays(1), 2, 100m, 0m, 0m, 60m, 40m, null),
+                new DailySalesRow(Day, 0, 0m, 0m, 0m, 0m, 0m, null),
             ],
             report.Days);
         Assert.Equal(new SalesTotals(2, 100m, 0m, 0m, 60m, 40m), report.Total);
@@ -237,6 +254,98 @@ public class ReportsSalesTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var day = await DayAsync(owner, Day);
 
         Assert.Equal([("Inquiry Person", "Inquiry"), ("Counter Person", "WalkIn")], day.Sales.Select(s => (s.CustomerName!, s.Source)));
+    }
+
+    [Fact]
+    public async Task Payments_are_summed_per_method_in_a_fixed_order_leaving_out_voided_sales()
+    {
+        await ClearSalesAsync();
+        var product = await ProductAsync();
+        await AddSaleAsync(Noon(Day), new Line(product, 1, 1m, 0m)); // no method recorded
+        await AddSaleAsync(Noon(Day), Paid(PaymentMethod.Other), new Line(product, 1, 2m, 0m));
+        await AddSaleAsync(Noon(Day), Paid(PaymentMethod.BankTransfer), new Line(product, 1, 3m, 0m));
+        await AddSaleAsync(Noon(Day), Paid(PaymentMethod.Maya), new Line(product, 1, 4m, 0m));
+        await AddSaleAsync(Noon(Day), Paid(PaymentMethod.GCash), new Line(product, 1, 5m, 0m));
+        await AddSaleAsync(Noon(Day), Paid(PaymentMethod.Cash), new Line(product, 1, 112m, 0m, 12m, 20m));
+        await AddSaleAsync(Noon(Day), sale => { Paid(PaymentMethod.Card)(sale); Void(sale); }, new Line(product, 1, 99m, 0m));
+        await AddSaleAsync(Noon(Day), sale => { Paid(PaymentMethod.Cash)(sale); Void(sale); }, new Line(product, 1, 99m, 0m));
+        await AddSaleAsync(Noon(Day.AddDays(1)), Paid(PaymentMethod.Cash), new Line(product, 2, 10m, 0m));
+        var (host, owner) = await OwnerAsync();
+        using var scope = host;
+
+        var one = await DayAsync(owner, Day);
+        var range = await RangeAsync(owner, Day, Day.AddDays(1));
+
+        PaymentRow[] others =
+        [
+            new("GCash", 1, 5m), new("Maya", 1, 4m), new("BankTransfer", 1, 3m), new("Other", 1, 2m), new(null, 1, 1m),
+        ];
+        Assert.Equal([new PaymentRow("Cash", 1, 80m), .. others], one.Payments);
+        Assert.Equal([new PaymentRow("Cash", 2, 100m), .. others], range.Payments);
+        Assert.Equal(one.Total.Revenue, one.Payments.Sum(p => p.Total));
+        Assert.Equal(range.Total.Revenue, range.Payments.Sum(p => p.Total));
+    }
+
+    [Fact]
+    public async Task Each_day_carries_its_cash_count_as_it_stands()
+    {
+        await ClearSalesAsync();
+        var product = await ProductAsync();
+        foreach (var (day, price) in new[] { (Day, 100m), (Day.AddDays(1), 50m), (Day.AddDays(2), 50m), (Today, 10m) })
+            await AddSaleAsync(Noon(day), Paid(PaymentMethod.Cash), new Line(product, 1, price, 0m));
+        await AddCountAsync(Day, coins: 80m, cashSales: 100m); // short
+        await AddCountAsync(Day.AddDays(1), coins: 50m, cashSales: 50m); // matches
+        await AddCountAsync(Day.AddDays(2), coins: 30m, cashSales: 30m); // matched, then 20.00 more was sold for cash
+        var (host, owner) = await OwnerAsync();
+        using var scope = host;
+
+        var range = await RangeAsync(owner, Day, Today);
+        var changed = await DayAsync(owner, Day.AddDays(2));
+        var uncounted = await DayAsync(owner, Today);
+
+        Assert.Equal(
+            [null, new DayCashDto(0m, -20m, true), new DayCashDto(0m, 0m, false), new DayCashDto(-20m, -20m, false)],
+            range.Days.Select(d => d.Cash));
+        var count = changed.CashCount!;
+        Assert.Equal((Day.AddDays(2), 30m, 30m, 0m, -20m, true),
+            (count.Date, count.Counted, count.CashSales, count.Difference, count.DifferenceNow, count.SalesChanged));
+        Assert.Null(uncounted.CashCount);
+    }
+
+    [Fact]
+    public async Task A_day_counted_without_sales_still_shows_its_count()
+    {
+        await ClearSalesAsync();
+        await AddCountAsync(Day, coins: 5m, cashSales: 0m);
+        var (host, owner) = await OwnerAsync();
+        using var scope = host;
+
+        var range = await RangeAsync(owner, Day, Day);
+        var one = await DayAsync(owner, Day);
+
+        Assert.Equal(new DayCashDto(5m, 5m, false), Assert.Single(range.Days).Cash);
+        Assert.Empty(range.Payments);
+        Assert.Empty(one.Payments);
+        Assert.Equal((5m, 5m, false), (one.CashCount!.Difference, one.CashCount.DifferenceNow, one.CashCount.SalesChanged));
+    }
+
+    [Fact]
+    public async Task The_days_sales_carry_how_they_were_paid()
+    {
+        await ClearSalesAsync();
+        var product = await ProductAsync();
+        await AddSaleAsync(Noon(Day), Paid(PaymentMethod.BankTransfer, "REF-1"), new Line(product, 1, 10m, 4m));
+        await AddSaleAsync(Noon(Day).AddMinutes(1), sale => { Paid(PaymentMethod.GCash, "REF-2")(sale); Void(sale); },
+            new Line(product, 1, 10m, 4m));
+        await AddSaleAsync(Noon(Day).AddMinutes(2), new Line(product, 1, 10m, 4m));
+        var (host, owner) = await OwnerAsync();
+        using var scope = host;
+
+        var day = await DayAsync(owner, Day);
+
+        Assert.Equal(
+            [("BankTransfer", "REF-1"), ("GCash", "REF-2"), (null, null)],
+            day.Sales.Select(s => (s.PaymentMethod, s.PaymentReference)));
     }
 
     public static TheoryData<string, string> BadRequests => new()

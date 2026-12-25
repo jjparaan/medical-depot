@@ -1,12 +1,14 @@
 using MedicalDepot.Application.Abstractions;
 using MedicalDepot.Application.Common;
+using MedicalDepot.Application.Sales;
 using MedicalDepot.Domain.Sales;
 using Microsoft.EntityFrameworkCore;
 
 namespace MedicalDepot.Application.Reports;
 
 /// <summary>
-/// One Philippine day's sales: totals, every sale (a voided one is marked and counted nowhere), items and discounts.
+/// One Philippine day's sales: totals, every sale (a voided one is marked and counted nowhere), items, discounts, payments and
+/// the cash count.
 /// The claimant's name and ID number are not read into the result.
 /// </summary>
 public sealed class GetSalesDay(IAppDbContext db, TimeProvider clock)
@@ -36,7 +38,7 @@ public sealed class GetSalesDay(IAppDbContext db, TimeProvider clock)
             s.Id, s.SoldAt,
             s.InquiryId is { } inquiryId ? inquiryNames.GetValueOrDefault(inquiryId) : s.CustomerName,
             s.Source.ToString(), s.DiscountType?.ToString(), s.Status == SaleStatus.Voided,
-            s.Lines.Sum(l => l.Net), s.SoldBy)).ToList();
+            s.Lines.Sum(l => l.Net), s.SoldBy, s.PaymentMethod?.ToString(), s.PaymentReference)).ToList();
 
         // The lines are still in the order they were sold, so the last of a group carries the product's latest name.
         var items = completed.SelectMany(s => s.Lines)
@@ -57,6 +59,9 @@ public sealed class GetSalesDay(IAppDbContext db, TimeProvider clock)
             return new DayDiscountRow(type.ToString(), totals.SalesCount, totals.VatRemoved, totals.Discount);
         }).ToList();
 
-        return new SalesDayDto(day, SalesDays.Totals(completed), rows, items, discounts);
+        var count = await db.CashCounts.AsNoTracking().FirstOrDefaultAsync(c => c.Date == day);
+        var cashCount = count is null ? null : CashCountDto.From(count, (await CashLedger.ByDayAsync(db, day, day)).GetValueOrDefault(day));
+
+        return new SalesDayDto(day, SalesDays.Totals(completed), rows, items, discounts, SalesDays.Payments(completed), cashCount);
     }
 }

@@ -275,6 +275,35 @@ public class CashCountTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal(AlreadyCounted,
             await WalkInSupport.ConflictTitleAsync(responses.Single(r => r.StatusCode == HttpStatusCode.Conflict)));
         Assert.Equal(1, await RowsAsync());
+        await AssertOnlyTheWinnerWasAuditedAsync("cash.counted", responses);
+    }
+
+    [Fact]
+    public async Task Two_recounts_at_once_replace_the_count_once()
+    {
+        var (host, owner) = await StartAsync();
+        using var scope = host;
+        await SaveAsync(owner, Count(coins: 1m));
+        await factory.WithDbAsync(db => db.AuditEntries.Where(a => a.Action.StartsWith("cash.")).ExecuteDeleteAsync());
+
+        var responses = await Task.WhenAll(
+            owner.PutJsonAsync(TodayUrl, Count(replaces: 1, coins: 2m)), owner.PutJsonAsync(TodayUrl, Count(replaces: 1, coins: 3m)));
+
+        Assert.Equal([HttpStatusCode.OK, HttpStatusCode.Conflict], responses.Select(r => r.StatusCode).Order());
+        Assert.Equal(AlreadyCounted,
+            await WalkInSupport.ConflictTitleAsync(responses.Single(r => r.StatusCode == HttpStatusCode.Conflict)));
+        Assert.Equal(2, await factory.WithDbAsync(async db => (await db.CashCounts.SingleAsync()).Attempt));
+        await AssertOnlyTheWinnerWasAuditedAsync("cash.recounted", responses);
+    }
+
+    /// <summary>One <c>cash.*</c> entry, naming the amount of the request that was saved.</summary>
+    private async Task AssertOnlyTheWinnerWasAuditedAsync(string action, HttpResponseMessage[] responses)
+    {
+        var winner = await responses.Single(r => r.StatusCode == HttpStatusCode.OK).ReadAsAsync<CashCountDto>();
+        var entry = Assert.Single(await factory.WithDbAsync(db => db.AuditEntries.AsNoTracking()
+            .Where(a => a.Action.StartsWith("cash.")).ToListAsync()));
+        Assert.Equal(action, entry.Action);
+        Assert.Contains($"₱{winner.Counted:0.00} cash", entry.Summary);
     }
 
     [Fact]
@@ -353,17 +382,22 @@ public class CashCountTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var (host, owner) = await StartAsync();
         using var scope = host;
         // Label: A is three days ago, B two days ago, C yesterday. Today is never listed.
+        // C is all bills and every kind of expected amount; A and B are just above and below it in coins and starting cash only.
+        // So a wrong factor or sign in the database's sums moves C past one of them.
         await factory.WithDbAsync(async db =>
         {
-            CashCount Row(int daysAgo, decimal coins, decimal starting, string by) => new()
+            CashCount Row(int daysAgo, string by, decimal coins = 0, decimal starting = 0) => new()
             {
                 Date = Today.AddDays(-daysAgo), Coins = coins, StartingCash = starting, CountedBy = by, CountedAt = Noon(Today.AddDays(-daysAgo)),
             };
+            var bills = Row(1, "al", starting: 100m); // counted 3,370, expected 130, difference 3,240
+            (bills.Bills1000, bills.Bills500, bills.Bills200, bills.Bills100, bills.Bills50, bills.Bills20) = (1, 2, 3, 4, 5, 6);
+            (bills.CashSales, bills.Refunds, bills.CashOut) = (40m, 7m, 3m);
             db.CashCounts.AddRange(
-                Row(3, coins: 50m, starting: 10m, "bea"), // expected 10, difference 40
-                Row(2, coins: 10m, starting: 30m, "Carl"), // expected 30, difference -20
-                Row(1, coins: 20m, starting: 20m, "al"), // expected 20, difference 0
-                Row(0, coins: 1m, starting: 1m, "zed"));
+                Row(3, "bea", coins: 3370.50m, starting: 129.50m), // expected 129.50, difference 3,241
+                Row(2, "Carl", coins: 3369.50m, starting: 130.50m), // expected 130.50, difference 3,239
+                bills,
+                Row(0, "zed", coins: 1m, starting: 1m));
             await db.SaveChangesAsync();
         });
         await AddSaleAsync(await ProductAsync(), Noon(Today.AddDays(-1)), 7m);
@@ -395,7 +429,7 @@ public class CashCountTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal("B", await Order($"&from={Iso(Today.AddDays(-2))}&to={Iso(Today.AddDays(-2))}"));
 
         var yesterday = (await ReportsSupport.GetAsync<PagedResult<CashCountDto>>(owner, Url)).Items[0];
-        Assert.Equal((true, 0m, -7m, "al"), (yesterday.SalesChanged, yesterday.Difference, yesterday.DifferenceNow, yesterday.CountedBy));
+        Assert.Equal((true, 3240m, 3266m, "al"), (yesterday.SalesChanged, yesterday.Difference, yesterday.DifferenceNow, yesterday.CountedBy));
     }
 
     [Theory]
