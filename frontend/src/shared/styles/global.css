@@ -478,6 +478,7 @@ input[type='checkbox']:disabled { opacity: 0.55; cursor: not-allowed; }
 .report-table tbody th { font-weight: 600; overflow-wrap: anywhere; }
 .report-table tfoot th, .report-table tfoot td { font-weight: 700; border-bottom: 0; }
 .report-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.report-table__note { display: block; font-size: 0.8125rem; font-weight: 400; }
 .change { white-space: nowrap; }
 .change--up { color: var(--color-success-text); }
 .change--down { color: var(--color-danger); }
@@ -492,6 +493,8 @@ input[type='checkbox']:disabled { opacity: 0.55; cursor: not-allowed; }
   .report-table th, .report-table td { border-bottom: 0; }
   .report-table td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 0.25rem; font-size: 0.875rem; font-weight: 600; color: var(--color-muted); }
   .report-table .num { text-align: left; }
+  /* A total row's cell with nothing in it only holds the column; as a card line it would be a gap. */
+  .report-table tfoot td:empty { display: none; }
 }
 
 /* Inquiry volume: a one-sentence reading, three key numbers, then the days as columns (the busiest highlighted, a zero a thin tick)
@@ -711,6 +714,10 @@ input[type='checkbox']:disabled { opacity: 0.55; cursor: not-allowed; }
   .daily-report .report-table tr { break-inside: avoid; }
   /* A long name with no spaces must not push the columns after it off the paper. */
   .daily-report .report-table td { overflow-wrap: anywhere; }
+  /* An amount broken in two reads as two numbers; the note under one may still wrap. */
+  .daily-report .report-table td.num { white-space: nowrap; }
+  .daily-report .report-table__note { white-space: normal; }
+  .daily-report .cash-sum > div { break-inside: avoid; }
 }
 
 /* ---- sales slip: on the page only while printing, and then the only thing printed (A4 or an 80 mm receipt printer) ---- */

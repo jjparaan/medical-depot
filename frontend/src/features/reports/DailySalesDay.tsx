@@ -1,21 +1,22 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, type UseQueryResult } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { reportsApi } from './api'
 import { BackToDays } from './BackToDays'
 import { downloadCsv } from './csv'
+import { PaymentsTable } from './PaymentsTable'
 import { PrintButton, PrintHeader } from './PrintParts'
 import { ReportSection } from './ReportSection'
-import { itemRows, saleRows } from './salesCsv'
-import type { DayItemRow, DaySaleRow, SalesTotals } from './types'
+import { itemRows, paymentRows, saleRows } from './salesCsv'
+import type { DayItemRow, DaySaleRow, SalesDay, SalesTotals } from './types'
 import { useAuth } from '@/features/auth'
-import { customerLabel, discountLabels, sourceLabels } from '@/features/sales'
+import { CashCountResult, customerLabel, discountLabels, paymentLabel, sourceLabels } from '@/features/sales'
 import { SortableHeader } from '@/shared/components/SortableHeader'
 import { SortSelect } from '@/shared/components/SortSelect'
 import { formatDateTime, formatExpiryDate, formatMoney } from '@/shared/lib/format'
 import { sortRows, type Sort, type SortColumn } from '@/shared/lib/sorting'
 
-type SaleKey = 'time' | 'customer' | 'source' | 'discount' | 'total' | 'soldBy'
+type SaleKey = 'time' | 'customer' | 'source' | 'discount' | 'total' | 'soldBy' | 'paidBy'
 type ItemKey = 'product' | 'quantity' | 'revenue' | 'cost' | 'profit'
 
 const saleColumns: SortColumn<SaleKey>[] = [
@@ -25,6 +26,7 @@ const saleColumns: SortColumn<SaleKey>[] = [
   { key: 'discount', label: 'Discount' },
   { key: 'total', label: 'Total', className: 'num' },
   { key: 'soldBy', label: 'Sold by' },
+  { key: 'paidBy', label: 'Paid by' },
 ]
 const saleValues: Record<SaleKey, (row: DaySaleRow) => string | number | null> = {
   time: (row) => Date.parse(row.soldAt),
@@ -33,6 +35,7 @@ const saleValues: Record<SaleKey, (row: DaySaleRow) => string | number | null> =
   discount: (row) => (row.discountType ? discountLabels[row.discountType] : null),
   total: (row) => row.total,
   soldBy: (row) => row.soldBy,
+  paidBy: (row) => paymentLabel(row.paymentMethod),
 }
 
 const itemColumns: SortColumn<ItemKey>[] = [
@@ -59,14 +62,23 @@ const stats = (t: SalesTotals): [label: string, value: string][] => [
   ['Profit', formatMoney(t.profit)],
 ]
 
-/** One day: its totals, every sale, what was sold and the senior/PWD discounts. Nothing is paged. */
+function CashCountSection({ query }: { query: UseQueryResult<SalesDay> }) {
+  return (
+    <ReportSection id="day-cash" title="Cash count" query={query} isEmpty={() => false} emptyText="">
+      {(data) => (data.cashCount ? <CashCountResult count={data.cashCount} /> : <p>Not counted.</p>)}
+    </ReportSection>
+  )
+}
+
+/** One day: its totals, every sale, what was sold, the senior/PWD discounts, the payments and the cash count. Nothing is paged. */
 export function DailySalesDay({ day }: { day: string }) {
   const { can } = useAuth()
   const [saleSort, setSaleSort] = useState<Sort<SaleKey>>({ by: 'time', dir: 'asc' })
   const [itemSort, setItemSort] = useState<Sort<ItemKey>>({ by: 'revenue', dir: 'desc' })
   const query = useQuery({ queryKey: ['admin', 'reports', 'sales-day', day], queryFn: () => reportsApi.salesDay(day) })
 
-  // Loading, a failure and a day without sales are one card; the four sections only appear when there is something in them.
+  // Loading, a failure and a day without sales are one card (with the day's count under it, if it was counted); the other
+  // sections only appear when there are sales to put in them.
   if (!query.data || query.data.sales.length === 0) {
     return (
       <div className="daily-report stack">
@@ -82,6 +94,7 @@ export function DailySalesDay({ day }: { day: string }) {
         >
           {() => null}
         </ReportSection>
+        {query.data?.cashCount && <CashCountSection query={query} />}
       </div>
     )
   }
@@ -145,6 +158,7 @@ export function DailySalesDay({ day }: { day: string }) {
                     <td role="cell" data-label="Discount">{sale.discountType ? discountLabels[sale.discountType] : '—'}</td>
                     <td role="cell" data-label="Total" className="num">{formatMoney(sale.total)}</td>
                     <td role="cell" data-label="Sold by">{sale.soldBy}</td>
+                    <td role="cell" data-label="Paid by">{paymentLabel(sale.paymentMethod)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -213,6 +227,21 @@ export function DailySalesDay({ day }: { day: string }) {
           </table>
         )}
       </ReportSection>
+
+      <ReportSection
+        id="day-payments"
+        title="Payments"
+        query={query}
+        // Voided sales are left out, so a day of only voided sales has none.
+        isEmpty={(data) => data.payments.length === 0}
+        emptyText="No payments on this day."
+        exportLabel="Export payments CSV"
+        onExport={(data) => downloadCsv(`payments-${day}.csv`, paymentRows(data.payments))}
+      >
+        {(data) => <PaymentsTable rows={data.payments} />}
+      </ReportSection>
+
+      <CashCountSection query={query} />
     </div>
   )
 }

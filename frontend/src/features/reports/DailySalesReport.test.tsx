@@ -7,7 +7,7 @@ import { pickDate } from '@/shared/test/datePicker'
 import { jsonResponse, mockApi } from '@/shared/test/mockApi'
 import { renderApp } from '@/shared/test/render'
 import { downloadCsv } from './csv'
-import { ROUTES, dailySales, reportsServer, salesDay } from './reportsFixtures'
+import { ROUTES, cashCount, dailySales, reportsServer, salesDay } from './reportsFixtures'
 
 vi.mock('./csv', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./csv')>()),
@@ -122,15 +122,62 @@ describe('Daily sales range', () => {
     const rows = bodyRows(table)
     expect(rows).toHaveLength(3)
     expect(within(rows[0]).getByRole('link', { name: formatExpiryDate('2026-12-24') })).toHaveAttribute('href', DAY)
-    expect(cellTexts(rows[0])).toEqual(['2', ...[1280, 12, 20, 700, 580].map(formatMoney)])
+    expect(cellTexts(rows[0])).toEqual(['2', ...[1280, 12, 20, 700, 580].map(formatMoney), `Short ${formatMoney(20)}`])
     const total = () => within(table).getAllByRole('row').slice(-1)[0]
     expect(within(total()).getByRole('rowheader')).toHaveTextContent('Total')
-    expect(cellTexts(total())).toEqual(['3', ...[1780, 12, 20, 1000, 780].map(formatMoney)])
+    expect(cellTexts(total())).toEqual(['3', ...[1780, 12, 20, 1000, 780].map(formatMoney), ''])
 
     await user.click(within(table).getByRole('button', { name: 'Revenue' }))
 
     expect(bodyRows(table).map((row) => cellTexts(row)[1])).toEqual([0, 500, 1280].map(formatMoney))
     expect(within(total()).getByRole('rowheader')).toHaveTextContent('Total')
+  })
+
+  it('shows each day\'s cash count, up to date, and says in words when sales changed after it', async () => {
+    serve()
+    renderApp(RANGE)
+    const rows = bodyRows(await screen.findByRole('table', { name: 'Daily sales' }))
+    const cashCells = () => rows.map((row) => cellTexts(row)[6])
+
+    expect(cashCells()).toEqual([`Short ${formatMoney(20)}`, 'Not counted', `Over ${formatMoney(50)}Sales changed after this count`])
+    expect(within(rows[1]).getByText('Not counted')).toHaveClass('muted')
+    expect(within(rows[2]).getByText('Sales changed after this count')).toHaveClass('muted')
+  })
+
+  it('sorts by the cash difference, with uncounted days last either way', async () => {
+    serve()
+    const user = userEvent.setup()
+    renderApp(RANGE)
+    const table = await screen.findByRole('table', { name: 'Daily sales' })
+    const dates = () => bodyRows(table).map((row) => within(row).getByRole('rowheader').textContent)
+    const [short, uncounted, over] = ['2026-12-24', '2026-12-23', '2026-12-22'].map(formatExpiryDate)
+
+    await user.click(within(table).getByRole('button', { name: 'Cash count' }))
+    expect(dates()).toEqual([short, over, uncounted])
+
+    await user.click(within(table).getByRole('button', { name: 'Cash count' }))
+    expect(dates()).toEqual([over, short, uncounted])
+  })
+
+  it('lists the payments of the range under the table', async () => {
+    serve()
+    renderApp(RANGE)
+
+    const table = await screen.findByRole('table', { name: 'Payments' })
+
+    const rows = bodyRows(table)
+    expect(rows.map((row) => within(row).getByRole('rowheader').textContent)).toEqual(['Cash', 'Bank transfer', 'Not recorded'])
+    expect(cellTexts(rows[1])).toEqual(['1', formatMoney(1200)])
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent).slice(-2)).toEqual(['Daily sales', 'Payments'])
+  })
+
+  it('says so when the range has no payments', async () => {
+    serve({ [ROUTES.dailySales]: () => ({ ...dailySales(), payments: [] }) })
+
+    renderApp(RANGE)
+
+    expect(await screen.findByText('No sales in these dates.')).toBeInTheDocument()
+    expect(screen.queryByRole('table', { name: 'Payments' })).not.toBeInTheDocument()
   })
 
   it('exports the day rows and the total', async () => {
@@ -141,11 +188,11 @@ describe('Daily sales range', () => {
     await user.click(await screen.findByRole('button', { name: 'Export CSV' }))
 
     expect(downloadCsv).toHaveBeenCalledExactlyOnceWith('daily-sales-2026-12-22-to-2026-12-24.csv', [
-      ['Date', 'Sales', 'Revenue', 'VAT removed', 'Discount', 'Cost', 'Profit'],
-      ['2026-12-24', 2, 1280, 12, 20, 700, 580],
-      ['2026-12-23', 0, 0, 0, 0, 0, 0],
-      ['2026-12-22', 1, 500, 0, 0, 300, 200],
-      ['Total', 3, 1780, 12, 20, 1000, 780],
+      ['Date', 'Sales', 'Revenue', 'VAT removed', 'Discount', 'Cost', 'Profit', 'Cash difference'],
+      ['2026-12-24', 2, 1280, 12, 20, 700, 580, -20],
+      ['2026-12-23', 0, 0, 0, 0, 0, 0, ''],
+      ['2026-12-22', 1, 500, 0, 0, 300, 200, 50],
+      ['Total', 3, 1780, 12, 20, 1000, 780, ''],
     ])
   })
 
@@ -184,7 +231,7 @@ describe('Daily sales day', () => {
     const totals = await screen.findByRole('region', { name: 'Totals' })
     expect(screen.getByRole('heading', { name: formatExpiryDate('2026-12-24') })).toBeInTheDocument()
     expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent).slice(1)).toEqual([
-      'Totals', 'Sales', 'Items sold', 'Discounts and VAT',
+      'Totals', 'Sales', 'Items sold', 'Discounts and VAT', 'Payments', 'Cash count',
     ])
     for (const [label, value] of [
       ['Sales', '2'],
@@ -200,7 +247,9 @@ describe('Daily sales day', () => {
     const sales = bodyRows(screen.getByRole('table', { name: 'Sales' }))
     expect(sales).toHaveLength(3)
     expect(within(sales[0]).getByRole('link', { name: formatDateTime('2026-12-24T01:15:00Z') })).toHaveAttribute('href', '/admin/sales/s1')
-    expect(cellTexts(sales[0])).toEqual(['Ana Reyes', 'Inquiry', 'Senior citizen', formatMoney(80), 'Olive Owner'])
+    expect(cellTexts(sales[0])).toEqual(['Ana Reyes', 'Inquiry', 'Senior citizen', formatMoney(80), 'Olive Owner', 'Cash'])
+    expect(cellTexts(sales[1])[5]).toBe('Not recorded')
+    expect(screen.queryByText('GC-778')).not.toBeInTheDocument()
     expect(within(sales[1]).getByText('Voided')).toHaveClass('badge')
     expect(cellTexts(sales[1])[0]).toContain('Walk-in customer')
     expect(within(sales[0]).queryByText('Voided')).not.toBeInTheDocument()
@@ -212,6 +261,39 @@ describe('Daily sales day', () => {
     const discounts = bodyRows(screen.getByRole('table', { name: 'Discounts and VAT' }))
     expect(discounts.map((row) => within(row).getByRole('rowheader').textContent)).toEqual(['Senior citizen', 'PWD'])
     expect(cellTexts(discounts[0])).toEqual(['1', formatMoney(12), formatMoney(20)])
+  })
+
+  it('shows the payments of the day, and that it was not counted', async () => {
+    serve()
+
+    renderApp(DAY)
+
+    const rows = bodyRows(await screen.findByRole('table', { name: 'Payments' }))
+    expect(rows.map((row) => within(row).getByRole('rowheader').textContent)).toEqual(['Cash', 'GCash'])
+    expect(cellTexts(rows[1])).toEqual(['1', formatMoney(1200)])
+    expect(within(screen.getByRole('region', { name: 'Cash count' })).getByText('Not counted.')).toBeInTheDocument()
+  })
+
+  it('shows the saved count of the day, and says when sales changed after it', async () => {
+    serve({ [ROUTES.salesDay]: () => ({ ...salesDay(), cashCount: cashCount({ salesChanged: true, differenceNow: 0 }) }) })
+
+    renderApp(DAY)
+
+    const count = await screen.findByRole('region', { name: 'Cash count' })
+    expect(within(count).getByText(`Short by ${formatMoney(20)}`)).toBeInTheDocument()
+    expect(within(count).getByText('Sales changed after this count. The count now matches.')).toBeInTheDocument()
+    expect(within(count).queryByText('Not counted.')).not.toBeInTheDocument()
+  })
+
+  it('shows the count of a day without sales', async () => {
+    serve({ [ROUTES.salesDay]: () => ({ ...salesDay(), sales: [], items: [], payments: [], cashCount: cashCount() }) })
+
+    renderApp(DAY)
+
+    const count = await screen.findByRole('region', { name: 'Cash count' })
+    expect(within(count).getByText(`Short by ${formatMoney(20)}`)).toBeInTheDocument()
+    expect(screen.getByText('No sales on this day.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Print / Save as PDF' })).toBeInTheDocument()
   })
 
   it('shows the time as plain text to someone who cannot open sales', async () => {
@@ -231,15 +313,16 @@ describe('Daily sales day', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Export sales CSV' }))
     await user.click(screen.getByRole('button', { name: 'Export items CSV' }))
+    await user.click(screen.getByRole('button', { name: 'Export payments CSV' }))
 
     expect(vi.mocked(downloadCsv).mock.calls).toEqual([
       [
         'sales-2026-12-24.csv',
         [
-          ['Time', 'Customer', 'Source', 'Discount', 'Status', 'Total', 'Sold by'],
-          [formatDateTime('2026-12-24T01:15:00Z'), 'Ana Reyes', 'Inquiry', 'Senior citizen', 'Completed', 80, 'Olive Owner'],
-          [formatDateTime('2026-12-24T03:30:00Z'), 'Walk-in customer', 'Walk-in', '', 'Voided', 999, 'Sam Staff'],
-          [formatDateTime('2026-12-24T06:45:00Z'), 'Ben Cruz', 'Phone', '', 'Completed', 1200, 'Sam Staff'],
+          ['Time', 'Customer', 'Source', 'Discount', 'Status', 'Total', 'Sold by', 'Paid by', 'Reference'],
+          [formatDateTime('2026-12-24T01:15:00Z'), 'Ana Reyes', 'Inquiry', 'Senior citizen', 'Completed', 80, 'Olive Owner', 'Cash', ''],
+          [formatDateTime('2026-12-24T03:30:00Z'), 'Walk-in customer', 'Walk-in', '', 'Voided', 999, 'Sam Staff', 'Not recorded', ''],
+          [formatDateTime('2026-12-24T06:45:00Z'), 'Ben Cruz', 'Phone', '', 'Completed', 1200, 'Sam Staff', 'GCash', 'GC-778'],
         ],
       ],
       [
@@ -250,15 +333,24 @@ describe('Daily sales day', () => {
           ['Paracetamol 500mg', 4, 80, 50, 30],
         ],
       ],
+      [
+        'payments-2026-12-24.csv',
+        [
+          ['Paid by', 'Sales', 'Total'],
+          ['Cash', 1, 80],
+          ['GCash', 1, 1200],
+        ],
+      ],
     ])
   })
 
   it('says so for a day with no sales', async () => {
-    serve({ [ROUTES.salesDay]: () => ({ ...salesDay(), sales: [], items: [] }) })
+    serve({ [ROUTES.salesDay]: () => ({ ...salesDay(), sales: [], items: [], payments: [] }) })
 
     renderApp(DAY)
 
     expect(await screen.findByText('No sales on this day.')).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Cash count' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Export/ })).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Back to all days' })).toBeInTheDocument()
   })

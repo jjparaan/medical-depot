@@ -4,10 +4,12 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { reportsApi } from './api'
 import { downloadCsv } from './csv'
 import { isDay } from './format'
+import { PaymentsTable } from './PaymentsTable'
 import { PrintButton, PrintHeader } from './PrintParts'
 import { ReportSection } from './ReportSection'
 import { dailyRows } from './salesCsv'
-import type { DailySales, DailySalesRow, SalesTotals } from './types'
+import type { DailySales, DailySalesRow, DayCash, SalesTotals } from './types'
+import { differenceLabel } from '@/features/sales'
 import { DatePicker } from '@/shared/components/DatePicker'
 import { FilterBar } from '@/shared/components/FilterBar'
 import { SortableHeader } from '@/shared/components/SortableHeader'
@@ -18,7 +20,7 @@ import { sortRows, type Sort, type SortColumn } from '@/shared/lib/sorting'
 /** The most days one range may cover, both ends included (the server enforces the same). */
 const MAX_DAYS = 92
 
-type SortKey = 'date' | 'sales' | 'revenue' | 'vatRemoved' | 'discount' | 'cost' | 'profit'
+type SortKey = 'date' | 'sales' | 'revenue' | 'vatRemoved' | 'discount' | 'cost' | 'profit' | 'cash'
 
 const columns: SortColumn<SortKey>[] = [
   { key: 'date', label: 'Date' },
@@ -28,8 +30,9 @@ const columns: SortColumn<SortKey>[] = [
   { key: 'discount', label: 'Discount', className: 'num' },
   { key: 'cost', label: 'Cost', className: 'num' },
   { key: 'profit', label: 'Profit', className: 'num' },
+  { key: 'cash', label: 'Cash count', className: 'num' },
 ]
-const sortValues: Record<SortKey, (row: DailySalesRow) => string | number> = {
+const sortValues: Record<SortKey, (row: DailySalesRow) => string | number | null> = {
   date: (row) => row.date,
   sales: (row) => row.salesCount,
   revenue: (row) => row.revenue,
@@ -37,6 +40,8 @@ const sortValues: Record<SortKey, (row: DailySalesRow) => string | number> = {
   discount: (row) => row.discount,
   cost: (row) => row.cost,
   profit: (row) => row.profit,
+  // Uncounted days have no difference, so they come last either way.
+  cash: (row) => row.cash?.differenceNow ?? null,
 }
 
 function Figures({ totals }: { totals: SalesTotals }) {
@@ -49,6 +54,16 @@ function Figures({ totals }: { totals: SalesTotals }) {
       <td role="cell" data-label="Cost" className="num">{formatMoney(totals.cost)}</td>
       <td role="cell" data-label="Profit" className="num">{formatMoney(totals.profit)}</td>
     </>
+  )
+}
+
+/** A day's difference against the sales on record now. */
+function CashCell({ cash }: { cash: DayCash | null }) {
+  return (
+    <td role="cell" data-label="Cash count" className="num">
+      {cash ? differenceLabel(cash.differenceNow) : <span className="muted">Not counted</span>}
+      {cash?.salesChanged && <span className="report-table__note muted">Sales changed after this count</span>}
+    </td>
   )
 }
 
@@ -143,6 +158,7 @@ export function DailySalesRange() {
                         <Link to={toDay(row.date)} className="tap-link">{formatExpiryDate(row.date)}</Link>
                       </th>
                       <Figures totals={row} />
+                      <CashCell cash={row.cash} />
                     </tr>
                   ))}
                 </tbody>
@@ -150,11 +166,25 @@ export function DailySalesRange() {
                   <tr role="row">
                     <th role="rowheader" scope="row">Total</th>
                     <Figures totals={report.total} />
+                    {/* Counts are not added up; the cell keeps the columns in line. */}
+                    <td role="cell" />
                   </tr>
                 </tfoot>
               </table>
             </>
           )}
+        </ReportSection>
+      )}
+      {/* The section above says when the report is loading or could not be read. */}
+      {!error && query.data && (
+        <ReportSection
+          id="range-payments"
+          title="Payments"
+          query={query}
+          isEmpty={(report) => report.payments.length === 0}
+          emptyText="No sales in these dates."
+        >
+          {(report) => <PaymentsTable rows={report.payments} />}
         </ReportSection>
       )}
     </div>

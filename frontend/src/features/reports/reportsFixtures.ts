@@ -1,3 +1,4 @@
+import type { CashCount } from '@/features/sales'
 import type { MockRequest } from '@/shared/test/mockApi'
 import type {
   DailySales,
@@ -79,11 +80,18 @@ export const dailySales = (): DailySales => ({
   from: '2026-12-22',
   to: '2026-12-24',
   days: [
-    { date: '2026-12-24', salesCount: 2, revenue: 1280, vatRemoved: 12, discount: 20, cost: 700, profit: 580 },
-    { date: '2026-12-23', salesCount: 0, revenue: 0, vatRemoved: 0, discount: 0, cost: 0, profit: 0 },
-    { date: '2026-12-22', salesCount: 1, revenue: 500, vatRemoved: 0, discount: 0, cost: 300, profit: 200 },
+    { date: '2026-12-24', salesCount: 2, revenue: 1280, vatRemoved: 12, discount: 20, cost: 700, profit: 580,
+      cash: { difference: -20, differenceNow: -20, salesChanged: false } },
+    { date: '2026-12-23', salesCount: 0, revenue: 0, vatRemoved: 0, discount: 0, cost: 0, profit: 0, cash: null },
+    { date: '2026-12-22', salesCount: 1, revenue: 500, vatRemoved: 0, discount: 0, cost: 300, profit: 200,
+      cash: { difference: 0, differenceNow: 50, salesChanged: true } },
   ],
   total: { salesCount: 3, revenue: 1780, vatRemoved: 12, discount: 20, cost: 1000, profit: 780 },
+  payments: [
+    { method: 'Cash', salesCount: 1, total: 80 },
+    { method: 'BankTransfer', salesCount: 1, total: 1200 },
+    { method: null, salesCount: 1, total: 500 },
+  ],
 })
 
 /** Two completed sales and one voided, oldest first. */
@@ -91,9 +99,9 @@ export const salesDay = (): SalesDay => ({
   date: '2026-12-24',
   total: { salesCount: 2, revenue: 1280, vatRemoved: 12, discount: 20, cost: 700, profit: 580 },
   sales: [
-    { id: 's1', soldAt: '2026-12-24T01:15:00Z', customerName: 'Ana Reyes', source: 'Inquiry', discountType: 'Senior', voided: false, total: 80, soldBy: 'Olive Owner' },
-    { id: 's2', soldAt: '2026-12-24T03:30:00Z', customerName: null, source: 'WalkIn', discountType: null, voided: true, total: 999, soldBy: 'Sam Staff' },
-    { id: 's3', soldAt: '2026-12-24T06:45:00Z', customerName: 'Ben Cruz', source: 'Phone', discountType: null, voided: false, total: 1200, soldBy: 'Sam Staff' },
+    { id: 's1', soldAt: '2026-12-24T01:15:00Z', customerName: 'Ana Reyes', source: 'Inquiry', discountType: 'Senior', voided: false, total: 80, soldBy: 'Olive Owner', paymentMethod: 'Cash', paymentReference: null },
+    { id: 's2', soldAt: '2026-12-24T03:30:00Z', customerName: null, source: 'WalkIn', discountType: null, voided: true, total: 999, soldBy: 'Sam Staff', paymentMethod: null, paymentReference: null },
+    { id: 's3', soldAt: '2026-12-24T06:45:00Z', customerName: 'Ben Cruz', source: 'Phone', discountType: null, voided: false, total: 1200, soldBy: 'Sam Staff', paymentMethod: 'GCash', paymentReference: 'GC-778' },
   ],
   items: [
     { productId: 'p3', name: 'Blood Pressure Monitor', quantity: 1, revenue: 1200, cost: 650, profit: 550 },
@@ -103,6 +111,32 @@ export const salesDay = (): SalesDay => ({
     { type: 'Senior', salesCount: 1, vatRemoved: 12, discount: 20 },
     { type: 'Pwd', salesCount: 0, vatRemoved: 0, discount: 0 },
   ],
+  payments: [
+    { method: 'Cash', salesCount: 1, total: 80 },
+    { method: 'GCash', salesCount: 1, total: 1200 },
+  ],
+  cashCount: null,
+})
+
+/** A count of 24 December that came out ₱20 short. */
+export const cashCount = (overrides: Partial<CashCount> = {}): CashCount => ({
+  date: '2026-12-24',
+  attempt: 1,
+  bills1000: 1, bills500: 0, bills200: 0, bills100: 0, bills50: 1, bills20: 0,
+  coins: 10,
+  startingCash: 1000,
+  cashOut: 0,
+  cashOutReason: null,
+  cashSales: 80,
+  refunds: 0,
+  expected: 1080,
+  counted: 1060,
+  difference: -20,
+  countedBy: 'Sam Staff',
+  countedAt: '2026-12-24T10:00:00Z',
+  salesChanged: false,
+  differenceNow: -20,
+  ...overrides,
 })
 
 type Handler = (request: MockRequest) => unknown
