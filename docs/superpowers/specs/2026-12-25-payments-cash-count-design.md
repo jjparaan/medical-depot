@@ -1,6 +1,6 @@
 # Payment methods and end-of-day cash count: design
 
-Date: 2026-12-25. Status: awaiting review. Roadmap phase 3.
+Date: 2026-12-25. Status: approved. Roadmap phase 3.
 
 ## Goal
 
@@ -18,7 +18,7 @@ keeping only: the app does not take payments and connects to no bank or e-wallet
 | 5 | The expected amount is hidden until the count is saved. |
 | 6 | The list of methods is fixed in code: Cash, GCash, Maya, Card, Bank transfer, Other. |
 
-**Assumed, please confirm:**
+**Confirmed with the design:**
 
 - Voiding a cash sale means the cash was given back **on the day of the void**.
 - A day can be counted only on that day. A missed day stays "Not counted".
@@ -64,7 +64,8 @@ The counted total updates while typing. The page does not show the expected amou
 replaces the count when saved. It is available until midnight.
 
 If someone else saved a count in the meantime, saving is refused: "Someone already counted today. Check their count first."
-The page then loads that count.
+The page then loads that count. A form left
+open past midnight is refused as well: "The day has changed. Count today's cash."
 
 ### Sum
 
@@ -91,20 +92,21 @@ first, sortable, with From and To filters, paged. A row expands to show the full
 
 ## Daily sales report
 
-- **Range view:** a **Cash count** column on each day: "Short ₱20.00", "Over ₱20.00", "Matches" or "Not counted". Below the table,
+- **Range view:** a **Cash count** column on each day: "Short ₱20.00", "Over ₱20.00", "Matches" or "Not counted". When sales changed
+  after the count, this is the up-to-date difference, marked "Sales changed after this count". Below the table,
   **Payments**: number of sales and total per method for the range.
 - **Day view:** a **Payments** table and the day's cash count. The Sales table gets **Paid by**.
 - Payments leave out voided sales, like every total in this report, so they add up to Revenue. The Cash line can therefore
   differ from the count's cash sales when a sale was voided later.
-- **CSV:** `daily-sales` gets a cash difference column (empty when not counted); `sales-<day>` gets Paid by and Reference. The day
+- **CSV:** `daily-sales` gets a cash difference column (the up-to-date one, empty when not counted); `sales-<day>` gets Paid by and Reference. The day
   view gets **Export payments CSV**, `payments-<day>.csv`. The printed page includes the new parts.
 
 ## Data
 
-One migration, adding only:
+Two migrations (one per part), adding only:
 
 - `Sales.PaymentMethod` (text, nullable) and `Sales.PaymentReference` (up to 60, nullable). Null method means not recorded.
-- `CashCounts`: id, date (unique), the six bill quantities, coins, starting cash, cash out and its reason, cash sales and
+- `CashCounts`: id, date (unique), attempt (1, then one more per recount), the six bill quantities, coins, starting cash, cash out and its reason, cash sales and
   refunds at the time, counted by, counted at. Counted, expected and difference are computed, not stored.
 - The setting `cash_count_starting_cash` (0 to 1,000,000), added by the existing seeder.
 
@@ -115,7 +117,7 @@ One migration, adding only:
 | The two existing routes that record a sale | as now | Take `paymentMethod` (required) and `paymentReference` |
 | `PUT /api/admin/sales/{id}/payment` | `sales` | 409 for a voided sale |
 | `GET /api/admin/cash-counts/today` | `record_sales` | The default starting cash, and the count or null. Never the expected amount before a count |
-| `PUT /api/admin/cash-counts/today` | `record_sales` | Carries the id and time of the count it replaces, or none; 409 when that is out of date |
+| `PUT /api/admin/cash-counts/today` | `record_sales` | Carries the date and the attempt it replaces, or none; 409 when either is out of date |
 | `GET /api/admin/cash-counts` | `record_sales` and `sales` | Paged, sorted, From and To |
 
 Sending a recorded sale again with the same id still changes nothing. Every sum is computed on the server. The sums and the
