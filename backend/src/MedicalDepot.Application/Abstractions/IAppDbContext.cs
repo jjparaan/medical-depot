@@ -21,6 +21,7 @@ public interface IAppDbContext
 {
     DbSet<Category> Categories { get; }
     DbSet<Product> Products { get; }
+    DbSet<ProductPhoto> ProductPhotos { get; }
     DbSet<StockMovement> StockMovements { get; }
     DbSet<StockBatch> StockBatches { get; }
     DbSet<Inquiry> Inquiries { get; }

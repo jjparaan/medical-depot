@@ -20,7 +20,6 @@ public static class TestData
         CostPrice: 3.25m,
         IsPrescriptionOnly: false,
         IsPublished: true,
-        ImageUrl: null,
         ReorderLevel: 10);
 
     public static async Task<CategoryDto> CreateCategoryAsync(HttpClient staff, string? name = null)

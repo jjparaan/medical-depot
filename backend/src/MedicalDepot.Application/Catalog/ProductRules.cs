@@ -18,7 +18,6 @@ public record ProductRequest(
     decimal CostPrice,
     bool IsPrescriptionOnly,
     bool IsPublished,
-    string? ImageUrl,
     int ReorderLevel,
     bool TracksExpiry = false,
     // Left out: a new product follows its type (medicine on, equipment off) and an existing one keeps its answer.
@@ -60,15 +59,6 @@ internal static class ProductRules
         else if (request.IsPrescriptionOnly && request.ProductType != ProductType.Pharmacy)
             errors.Add("isPrescriptionOnly", "Only pharmacy products can be prescription-only.");
 
-        if (!string.IsNullOrWhiteSpace(request.ImageUrl))
-        {
-            // https only: plain http images cause mixed-content warnings and let third-party hosts track public visitors.
-            var valid = Uri.TryCreate(request.ImageUrl.Trim(), UriKind.Absolute, out var uri)
-                && uri.Scheme == Uri.UriSchemeHttps;
-            if (!valid) errors.Add("imageUrl", "Image URL must be a valid https URL.");
-            else if (request.ImageUrl.Length > 500) errors.Add("imageUrl", "Image URL must be 500 characters or fewer.");
-        }
-
         if (request.CategoryId is not { } categoryId || categoryId == Guid.Empty)
             errors.Add("categoryId", "Choose a category.");
         else if (!await db.Categories.AnyAsync(c => c.Id == categoryId))
@@ -91,7 +81,6 @@ internal static class ProductRules
         product.CostPrice = Math.Round(request.CostPrice, 2);
         product.IsPrescriptionOnly = request.IsPrescriptionOnly;
         product.IsPublished = request.IsPublished;
-        product.ImageUrl = NullIfBlank(request.ImageUrl);
         product.ReorderLevel = request.ReorderLevel;
         product.TracksExpiry = request.TracksExpiry;
         product.SeniorPwdDiscount = request.SeniorPwdDiscount ?? product.SeniorPwdDiscount;

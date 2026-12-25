@@ -129,18 +129,6 @@ public class AdminCatalogTests(ApiFactory factory) : IClassFixture<ApiFactory>
     }
 
     [Fact]
-    public async Task Create_product_rejects_invalid_image_url()
-    {
-        var staff = await factory.ClientAsync(Roles.Staff);
-        var category = await TestData.CreateCategoryAsync(staff);
-
-        var response = await staff.PostJsonAsync("/api/admin/products",
-            TestData.Product(category.Id) with { ImageUrl = "javascript:alert(1)" });
-
-        await AssertInvalidAsync(response, "imageUrl");
-    }
-
-    [Fact]
     public async Task Create_product_rejects_duplicate_sku_ignoring_case()
     {
         var staff = await factory.ClientAsync(Roles.Staff);
@@ -212,18 +200,6 @@ public class AdminCatalogTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var response = await staff.PostAsync("/api/admin/products", new StringContent(body, System.Text.Encoding.UTF8, "application/json"));
 
         await AssertInvalidAsync(response, "categoryId");
-    }
-
-    [Fact]
-    public async Task Create_product_rejects_a_plain_http_image_url()
-    {
-        var staff = await factory.ClientAsync(Roles.Staff);
-        var category = await TestData.CreateCategoryAsync(staff);
-
-        var response = await staff.PostJsonAsync("/api/admin/products",
-            TestData.Product(category.Id) with { ImageUrl = "http://example.com/a.png" });
-
-        await AssertInvalidAsync(response, "imageUrl");
     }
 
     [Fact]

@@ -82,12 +82,12 @@ public sealed class UpdateProduct(IAppDbContext db, TimeProvider clock, ISystemS
     /// <summary>Every field <see cref="ProductRules.Apply"/> writes (the slug is never written there).</summary>
     private sealed record Fields(
         string Sku, string Name, string? GenericName, string? Manufacturer, string? Description, Guid CategoryId, ProductType ProductType,
-        decimal Price, decimal CostPrice, bool IsPrescriptionOnly, bool IsPublished, string? ImageUrl, int ReorderLevel, bool TracksExpiry,
+        decimal Price, decimal CostPrice, bool IsPrescriptionOnly, bool IsPublished, int ReorderLevel, bool TracksExpiry,
         bool SeniorPwdDiscount)
     {
         public static Fields Of(Product p) => new(
             p.Sku, p.Name, p.GenericName, p.Manufacturer, p.Description, p.CategoryId, p.ProductType,
-            p.Price, p.CostPrice, p.IsPrescriptionOnly, p.IsPublished, p.ImageUrl, p.ReorderLevel, p.TracksExpiry,
+            p.Price, p.CostPrice, p.IsPrescriptionOnly, p.IsPublished, p.ReorderLevel, p.TracksExpiry,
             p.SeniorPwdDiscount);
     }
 
@@ -103,7 +103,6 @@ public sealed class UpdateProduct(IAppDbContext db, TimeProvider clock, ISystemS
         .Add("Cost price", AuditText.Money(before.CostPrice), AuditText.Money(after.CostPrice))
         .Add("Prescription only", before.IsPrescriptionOnly, after.IsPrescriptionOnly)
         .Add("Published", before.IsPublished, after.IsPublished)
-        .Add("Image URL", before.ImageUrl, after.ImageUrl)
         .Add("Reorder level", before.ReorderLevel, after.ReorderLevel)
         .Add("Tracks expiry", before.TracksExpiry, after.TracksExpiry)
         .Add("Senior/PWD discount", before.SeniorPwdDiscount, after.SeniorPwdDiscount);

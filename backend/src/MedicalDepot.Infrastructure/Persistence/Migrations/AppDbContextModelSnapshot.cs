@@ -181,6 +181,9 @@ namespace MedicalDepot.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<DateTimeOffset?>("PhotoUpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<decimal>("Price")
                         .HasPrecision(12, 2)
                         .HasColumnType("numeric(12,2)");
@@ -223,6 +226,25 @@ namespace MedicalDepot.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("Products");
+                });
+
+            modelBuilder.Entity("MedicalDepot.Domain.Catalog.ProductPhoto", b =>
+                {
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.HasKey("ProductId");
+
+                    b.ToTable("ProductPhotos");
                 });
 
             modelBuilder.Entity("MedicalDepot.Domain.Inquiries.Inquiry", b =>
@@ -959,6 +981,15 @@ namespace MedicalDepot.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Category");
+                });
+
+            modelBuilder.Entity("MedicalDepot.Domain.Catalog.ProductPhoto", b =>
+                {
+                    b.HasOne("MedicalDepot.Domain.Catalog.Product", null)
+                        .WithOne()
+                        .HasForeignKey("MedicalDepot.Domain.Catalog.ProductPhoto", "ProductId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("MedicalDepot.Domain.Inquiries.InquiryItem", b =>
