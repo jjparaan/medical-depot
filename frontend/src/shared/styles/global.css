@@ -102,6 +102,16 @@ ul { margin: 0; padding: 0; list-style: none; }
 .chips { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .chip { flex: none; min-height: 44px; padding: 0.4rem 0.9rem; border: 1px solid var(--color-border); border-radius: 999px; background: var(--color-surface); font: inherit; cursor: pointer; }
 .chip[aria-pressed='true'] { border-color: var(--color-primary); background: var(--color-primary); color: #fff; }
+/* A pill that is a radio button: the input is hidden from sight only, and the label shows its state. */
+.choice-group { min-width: 0; margin: 0; padding: 0; border: 0; }
+.choice-group legend { margin-bottom: 0.25rem; padding: 0; font-weight: 600; }
+.chip--choice { position: relative; display: inline-flex; align-items: center; }
+.chip--choice input { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; }
+.chip--choice:has(input:checked) { border-color: var(--color-primary); background: var(--color-primary); color: #fff; }
+.chip--choice:has(input:focus-visible) { outline: 3px solid var(--color-primary); outline-offset: 2px; }
+.chip--choice:has(input[aria-disabled='true']) { opacity: 0.55; cursor: not-allowed; }
+@media (forced-colors: active) { .chip--choice:has(input:checked) { border: 3px solid Highlight; } }
+.payment-change { display: flex; align-items: center; min-height: 44px; margin: 0; font-weight: 600; }
 .pagination { display: flex; align-items: center; justify-content: center; gap: 1rem; margin-top: 1rem; }
 
 /* ---- forms ---- */
@@ -468,6 +478,7 @@ input[type='checkbox']:disabled { opacity: 0.55; cursor: not-allowed; }
 .report-table tbody th { font-weight: 600; overflow-wrap: anywhere; }
 .report-table tfoot th, .report-table tfoot td { font-weight: 700; border-bottom: 0; }
 .report-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.report-table__note { display: block; font-size: 0.8125rem; font-weight: 400; }
 .change { white-space: nowrap; }
 .change--up { color: var(--color-success-text); }
 .change--down { color: var(--color-danger); }
@@ -482,6 +493,14 @@ input[type='checkbox']:disabled { opacity: 0.55; cursor: not-allowed; }
   .report-table th, .report-table td { border-bottom: 0; }
   .report-table td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 0.25rem; font-size: 0.875rem; font-weight: 600; color: var(--color-muted); }
   .report-table .num { text-align: left; }
+  /* A total row's cell with nothing in it only holds the column; as a card line it would be a gap. */
+  .report-table tfoot td:empty { display: none; }
+}
+/* The daily sales tables have up to eight columns: narrower cells keep them inside their card on a tablet or in a small window. */
+@media screen and (min-width: 720px) and (max-width: 1199px) {
+  .daily-report .report-table { font-size: 0.875rem; }
+  .daily-report .report-table th, .daily-report .report-table td { padding: 0.5rem 0.375rem; }
+  .daily-report .report-table .sort-button { padding-inline: 0.375rem; }
 }
 
 /* Inquiry volume: a one-sentence reading, three key numbers, then the days as columns (the busiest highlighted, a zero a thin tick)
@@ -658,6 +677,23 @@ input[type='checkbox']:disabled { opacity: 0.55; cursor: not-allowed; }
 .discount-figures dt { color: var(--color-muted); }
 .discount-figures dd { margin: 0; overflow-wrap: anywhere; }
 
+/* ---- cash count: bills and coins beside the other amounts from 700px, and the sum of a saved count ---- */
+.cash-count__columns { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem 2rem; align-items: start; }
+@media (min-width: 700px) { .cash-count__columns { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.cash-line { display: flex; align-items: flex-start; gap: 0.75rem; }
+.cash-line .cash-line__field { flex: 1; min-width: 0; display: grid; grid-template-columns: 4rem minmax(0, 1fr); align-items: center; column-gap: 0.5rem; }
+.cash-line__field .field-error { grid-column: 2; }
+.cash-line__total { flex: 0 0 6.5rem; line-height: 44px; text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.cash-count__total { display: flex; justify-content: space-between; align-items: baseline; gap: 0.75rem; padding-top: 0.75rem; border-top: 1px solid var(--color-border); font-size: 1.2rem; font-weight: 700; }
+.cash-result { max-width: 28rem; }
+.cash-sum { margin: 0; }
+.cash-sum > div { display: flex; justify-content: space-between; gap: 1rem; padding: 0.25rem 0; border-bottom: 1px solid var(--color-border); }
+.cash-sum dt { font-weight: 600; }
+.cash-sum dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.cash-sum--bills dt { font-weight: 400; color: var(--color-muted); }
+.cash-sum__note { display: block; }
+.cash-result__verdict { font-weight: 700; }
+
 /* ---- daily sales report, printed or saved as PDF. Every rule is scoped to .daily-report, so the sales slip prints as before. ---- */
 .print-only { display: none; }
 @media print {
@@ -684,6 +720,10 @@ input[type='checkbox']:disabled { opacity: 0.55; cursor: not-allowed; }
   .daily-report .report-table tr { break-inside: avoid; }
   /* A long name with no spaces must not push the columns after it off the paper. */
   .daily-report .report-table td { overflow-wrap: anywhere; }
+  /* An amount broken in two reads as two numbers; the note under one may still wrap. */
+  .daily-report .report-table td.num { white-space: nowrap; }
+  .daily-report .report-table__note { white-space: normal; overflow-wrap: normal; }
+  .daily-report .cash-sum > div { break-inside: avoid; }
 }
 
 /* ---- sales slip: on the page only while printing, and then the only thing printed (A4 or an 80 mm receipt printer) ---- */

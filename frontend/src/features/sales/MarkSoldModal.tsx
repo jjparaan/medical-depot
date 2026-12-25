@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { RefObject } from 'react'
+import { flushSync } from 'react-dom'
 import { lineTotal, MAX_QUANTITY, parsePrice, parseQuantity, PRICE_MESSAGE } from './amounts'
 import { salesApi } from './api'
 import {
@@ -17,6 +18,9 @@ import {
 import type { DiscountForm } from './discount'
 import { DiscountFields, LineDiscount } from './DiscountFields'
 import { DiscountTotals } from './DiscountTotals'
+import { checkPayment, emptyPaymentForm, paymentClaim, paymentErrorKeys } from './payment'
+import type { PaymentForm } from './payment'
+import { PaymentFields } from './PaymentFields'
 import type { SaleDraft } from './types'
 import { ApiError } from '@/shared/api/client'
 import { Field, firstError } from '@/shared/components/Field'
@@ -80,6 +84,8 @@ function SaleForm({ inquiryId, customerName, draft, onClose }: SaleFormProps) {
   const [formMessage, setFormMessage] = useState<string | null>(null)
   const [discount, setDiscount] = useState<DiscountForm>(emptyDiscountForm)
   const vatRegistered = useStoreInfo().data?.vatRegistered
+  const [payment, setPayment] = useState<PaymentForm>(emptyPaymentForm)
+  const form = useRef<HTMLFormElement>(null)
 
   const parsed = rows.map((row) => ({ quantity: parseQuantity(row.quantity), unitPrice: parsePrice(row.unitPrice) }))
   const valid = parsed.every((p) => p.quantity !== null && p.unitPrice !== null)
@@ -100,7 +106,7 @@ function SaleForm({ inquiryId, customerName, draft, onClose }: SaleFormProps) {
           quantity: parsed[i].quantity ?? 0,
           unitPrice: parsed[i].unitPrice ?? 0,
         })),
-        discountClaim(discount, customerName),
+        { ...discountClaim(discount, customerName), ...paymentClaim(payment) },
       ),
     // The amount to pay on screen when the sale was sent; the preview can change while the server answers.
     onMutate: () => totals.net,
@@ -122,7 +128,7 @@ function SaleForm({ inquiryId, customerName, draft, onClose }: SaleFormProps) {
       }
       // Row keys are rendered next to their inputs; anything else (notably the form-level `lines` key) becomes the alert.
       const keys = draft.items.flatMap((_, i) => [`lines[${i}].quantity`, `lines[${i}].unitPrice`])
-      const split = splitErrors(error, [...keys, ...discountErrorKeys], FALLBACK_MESSAGE)
+      const split = splitErrors(error, [...keys, ...discountErrorKeys, ...paymentErrorKeys], FALLBACK_MESSAGE)
       // The VAT answer may have been taken back since it was read.
       // The same goes for which products get the discount, which the draft says.
       if (split.fieldErrors['discount.type']) {
@@ -147,14 +153,19 @@ function SaleForm({ inquiryId, customerName, draft, onClose }: SaleFormProps) {
 
   return (
     <form
+      ref={form}
       className="stack"
       noValidate
       onSubmit={(event) => {
         event.preventDefault()
-        const problems = checkDiscount(discount, customerName)
-        setServerErrors(problems)
-        setFormMessage(null)
-        if (Object.keys(problems).length === 0) record.mutate()
+        const problems = { ...checkDiscount(discount, customerName), ...checkPayment(payment) }
+        // Rendered at once, so that the first field marked invalid can be found.
+        flushSync(() => {
+          setServerErrors(problems)
+          setFormMessage(null)
+        })
+        if (Object.keys(problems).length > 0) form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
+        else record.mutate()
       }}
     >
       {draft.items.map((item, i) => {
@@ -219,6 +230,19 @@ function SaleForm({ inquiryId, customerName, draft, onClose }: SaleFormProps) {
           <strong>Total {formatMoney(totals.net)}</strong>
         </p>
       )}
+      <PaymentFields
+        idPrefix="sold"
+        form={payment}
+        total={valid && anySold ? totals.net : null}
+        errors={serverErrors}
+        readOnly={record.isPending}
+        onChange={(patch, key) => {
+          setPayment((current) => ({ ...current, ...patch }))
+          if (!key) return
+          setFormMessage(null)
+          setServerErrors((current) => ({ ...current, [key]: [] }))
+        }}
+      />
       {formMessage && (
         <div role="alert" className="alert alert--error">
           {formMessage}

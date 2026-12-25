@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { csvCell, downloadCsv, toCsv } from './csv'
+import { csvCell, csvText, downloadCsv, toCsv } from './csv'
+import { salesDay } from './reportsFixtures'
+import { saleRows } from './salesCsv'
 
 describe('csvCell', () => {
   it('leaves plain text alone and quotes what CSV needs quoted', () => {
@@ -24,6 +26,23 @@ describe('csvCell', () => {
   it('writes numbers as numbers, even negative ones', () => {
     expect(csvCell(-2)).toBe('-2')
     expect(csvCell(30)).toBe('30')
+  })
+})
+
+describe('csvText', () => {
+  it.each(['1234567890123', '0012345'])('marks digits (%s) as text, so a spreadsheet keeps every one', (digits) => {
+    expect(csvCell(csvText(digits))).toBe(`"'${digits}"`)
+  })
+
+  it.each([
+    ['1234567890123', `"'1234567890123"`],
+    ['0012345', `"'0012345"`],
+    ['GC-778', 'GC-778'],
+  ])('writes the payment reference %s of a sale as %s', (reference, cell) => {
+    const day = salesDay()
+    day.sales = [{ ...day.sales[0], paymentReference: reference }]
+
+    expect(toCsv(saleRows(day)).trimEnd().endsWith(`,${cell}`)).toBe(true)
   })
 })
 

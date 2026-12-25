@@ -1,3 +1,5 @@
+import type { CashCount, PaymentMethod } from '@/features/sales'
+
 /** A report period: the last N days, or everything. */
 export type RangeValue = number | 'all'
 
@@ -74,6 +76,23 @@ export interface SalesTotals {
 export interface DailySalesRow extends SalesTotals {
   /** A Philippine calendar day, "yyyy-MM-dd". */
   date: string
+  /** The day's cash count in short; null when the day was not counted. */
+  cash: DayCash | null
+}
+
+export interface DayCash {
+  /** As compared with when counted. */
+  difference: number
+  /** Against the sales on record now. */
+  differenceNow: number
+  salesChanged: boolean
+}
+
+export interface PaymentRow {
+  /** Null for sales without a recorded method. */
+  method: PaymentMethod | null
+  salesCount: number
+  total: number
 }
 
 export interface DailySales {
@@ -82,6 +101,8 @@ export interface DailySales {
   /** Every day of the range, newest first. */
   days: DailySalesRow[]
   total: SalesTotals
+  /** Voided sales are left out, so these add up to the revenue. */
+  payments: PaymentRow[]
 }
 
 export interface DaySaleRow {
@@ -94,6 +115,8 @@ export interface DaySaleRow {
   voided: boolean
   total: number
   soldBy: string
+  paymentMethod: PaymentMethod | null
+  paymentReference: string | null
 }
 
 export interface DayItemRow {
@@ -119,4 +142,6 @@ export interface SalesDay {
   sales: DaySaleRow[]
   items: DayItemRow[]
   discounts: DayDiscountRow[]
+  payments: PaymentRow[]
+  cashCount: CashCount | null
 }

@@ -6,11 +6,11 @@ using Microsoft.EntityFrameworkCore;
 
 namespace MedicalDepot.Application.Sales;
 
-public record SalesQuery(string? Period, string? Source, string? Search, int Page, int PageSize, string? Sort = null, string? Dir = null, string? Discount = null);
+public record SalesQuery(string? Period, string? Source, string? Search, int Page, int PageSize, string? Sort = null, string? Dir = null, string? Discount = null, string? Payment = null);
 
 public record SaleSummaryDto(
     Guid Id, SaleSource Source, SaleStatus Status, string? CustomerName, Guid? InquiryId, decimal Total, int Units,
-    DateTimeOffset SoldAt, string SoldBy, DiscountType? DiscountType);
+    DateTimeOffset SoldAt, string SoldBy, DiscountType? DiscountType, PaymentMethod? PaymentMethod);
 
 /// <summary>
 /// One page of sales, newest first unless asked otherwise, from an inquiry or not, voided ones included. The period is today unless asked otherwise,
@@ -18,7 +18,7 @@ public record SaleSummaryDto(
 /// </summary>
 public sealed class ListSales(IAppDbContext db, ITextSearch search, IPermissionStore permissions, TimeProvider clock)
 {
-    private static readonly string[] SortColumns = ["soldAt", "customer", "source", "status", "units", "total", "soldBy"];
+    private static readonly string[] SortColumns = ["soldAt", "customer", "source", "status", "units", "total", "soldBy", "payment"];
 
     public async Task<Result<PagedResult<SaleSummaryDto>>> ExecuteAsync(SalesQuery request, CurrentUser user)
     {
@@ -38,6 +38,10 @@ public sealed class ListSales(IAppDbContext db, ITextSearch search, IPermissionS
         var discount = request.Discount?.ToLowerInvariant();
         if (!string.IsNullOrEmpty(discount) && discount != "any" && SaleDiscount.ParseType(discount) is null)
             errors.Add("discount", "Discount must be senior, pwd or any.");
+        var unrecorded = string.Equals(request.Payment, "none", StringComparison.OrdinalIgnoreCase);
+        var payment = SalePayment.Parse(request.Payment);
+        if (!string.IsNullOrEmpty(request.Payment) && !unrecorded && payment is null)
+            errors.Add("payment", "Payment must be Cash, GCash, Maya, Card, BankTransfer, Other or none.");
         var sort = Sorting.Parse(request.Sort, request.Dir, SortColumns, errors);
         if (errors.Any) return errors;
 
@@ -47,6 +51,8 @@ public sealed class ListSales(IAppDbContext db, ITextSearch search, IPermissionS
         if (source is { } wanted) query = query.Where(s => s.Source == wanted);
         if (discount == "any") query = query.Where(s => s.DiscountType != null);
         else if (SaleDiscount.ParseType(discount) is { } type) query = query.Where(s => s.DiscountType == type);
+        if (unrecorded) query = query.Where(s => s.PaymentMethod == null);
+        else if (payment is { } method) query = query.Where(s => s.PaymentMethod == method);
         if (!string.IsNullOrWhiteSpace(request.Search))
         {
             var term = request.Search.Trim();
@@ -65,12 +71,12 @@ public sealed class ListSales(IAppDbContext db, ITextSearch search, IPermissionS
                     : db.Inquiries.Where(i => i.Id == s.InquiryId).Select(i => i.CustomerName).FirstOrDefault(),
                 s.InquiryId,
                 s.Lines.Sum(l => l.Quantity * l.UnitPrice - l.VatRemoved - l.DiscountAmount), s.Lines.Sum(l => l.Quantity),
-                s.SoldAt, s.SoldBy, s.DiscountType))
+                s.SoldAt, s.SoldBy, s.DiscountType, s.PaymentMethod))
             .ToListAsync();
         return new PagedResult<SaleSummaryDto>(items, total, page, pageSize);
     }
 
-    /// <summary>Equal rows are newest first; a sale with no customer name comes last either way.</summary>
+    /// <summary>Equal rows are newest first; a sale with no customer name, or no recorded payment, comes last either way.</summary>
     private IQueryable<Sale> Sorted(IQueryable<Sale> query, SortOrder? sort)
     {
         var desc = sort?.Descending ?? true;
@@ -84,6 +90,7 @@ public sealed class ListSales(IAppDbContext db, ITextSearch search, IPermissionS
             "customer" => query.OrderBy(s => s.InquiryId == null && s.CustomerName == null).ThenBy(customer, desc),
             "source" => query.OrderBy(s => s.Source, desc),
             "status" => query.OrderBy(s => s.Status, desc),
+            "payment" => query.OrderBy(s => s.PaymentMethod == null).ThenBy(s => s.PaymentMethod, desc),
             "units" => query.OrderBy(s => s.Lines.Sum(l => l.Quantity), desc),
             "total" => query.OrderBy(s => s.Lines.Sum(l => l.Quantity * l.UnitPrice - l.VatRemoved - l.DiscountAmount), desc),
             _ => query.OrderBy(s => s.SoldBy.ToLower(), desc),

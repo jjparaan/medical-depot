@@ -17,7 +17,7 @@ namespace MedicalDepot.Infrastructure.Persistence.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.15")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -585,6 +585,77 @@ namespace MedicalDepot.Infrastructure.Persistence.Migrations
                     b.ToTable("Suppliers");
                 });
 
+            modelBuilder.Entity("MedicalDepot.Domain.Sales.CashCount", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Attempt")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Bills100")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Bills1000")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Bills20")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Bills200")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Bills50")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Bills500")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("CashOut")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("CashOutReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<decimal>("CashSales")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal>("Coins")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<DateTimeOffset>("CountedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CountedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<decimal>("Refunds")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal>("StartingCash")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Date")
+                        .IsUnique();
+
+                    b.ToTable("CashCounts");
+                });
+
             modelBuilder.Entity("MedicalDepot.Domain.Sales.Sale", b =>
                 {
                     b.Property<Guid>("Id")
@@ -613,6 +684,14 @@ namespace MedicalDepot.Infrastructure.Persistence.Migrations
                     b.Property<string>("InvoiceNumber")
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)");
+
+                    b.Property<string>("PaymentMethod")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("PaymentReference")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
 
                     b.Property<DateTimeOffset>("SoldAt")
                         .HasColumnType("timestamp with time zone");
@@ -656,6 +735,8 @@ namespace MedicalDepot.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_Sales_Discount", "(\"DiscountType\" IS NULL) = (\"DiscountName\" IS NULL) AND (\"DiscountType\" IS NULL) = (\"DiscountIdNumber\" IS NULL)");
 
                             t.HasCheckConstraint("CK_Sales_InquiryId_Source", "(\"InquiryId\" IS NULL) = (\"Source\" <> 'Inquiry')");
+
+                            t.HasCheckConstraint("CK_Sales_PaymentReference", "\"PaymentReference\" IS NULL OR (\"PaymentMethod\" IS NOT NULL AND \"PaymentMethod\" <> 'Cash')");
                         });
                 });
 

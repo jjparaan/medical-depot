@@ -14,7 +14,8 @@ public record WalkInSaleLineRequest(Guid ProductId, int Quantity, decimal? UnitP
 /// <param name="Source">WalkIn (also when left out), Phone, Chat or Other.</param>
 public record WalkInSaleRequest(
     Guid Id, string? Source, string? CustomerName, List<WalkInSaleLineRequest?>? Lines,
-    DiscountRequest? Discount = null, string? InvoiceNumber = null);
+    DiscountRequest? Discount = null, string? InvoiceNumber = null,
+    string? PaymentMethod = null, string? PaymentReference = null);
 
 /// <param name="Created">False when the sale was already recorded by an earlier send of the same id.</param>
 public record RecordedSale(SaleDto Sale, bool Created);
@@ -47,10 +48,13 @@ public sealed class RecordWalkInSale(IAppDbContext db, TimeProvider clock, IAudi
             errors.Add("customerName", $"Name must be {MaxCustomerNameLength} characters or fewer.");
 
         var items = await ValidateLinesAsync(request.Lines ?? [], errors);
+        var (method, reference) = SalePayment.Read(request.PaymentMethod, request.PaymentReference, errors);
         var sale = new Sale
         {
             Id = request.Id,
             CustomerName = customerName,
+            PaymentMethod = method,
+            PaymentReference = reference,
             SoldBy = user.Name ?? user.Username ?? "unknown",
         };
         var vatRegistered = SaleDiscount.VatRegistered(settings);

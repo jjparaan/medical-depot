@@ -69,7 +69,7 @@ public class InquiryFollowUpCloseTests(ApiFactory factory) : IClassFixture<ApiFa
         var (inquiryId, itemId) = await ArrangeWithFollowUpAsync();
 
         var response = await staff.PostJsonAsync($"/api/admin/inquiries/{inquiryId}/sale",
-            new RecordSaleRequest([new SaleLineRequest(itemId, 2, 6.00m)]));
+            new RecordSaleRequest([new SaleLineRequest(itemId, 2, 6.00m)], PaymentMethod: "Cash"));
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         Assert.Null(await FollowUpOfAsync(inquiryId));

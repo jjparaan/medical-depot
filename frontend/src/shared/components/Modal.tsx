@@ -4,6 +4,24 @@ import { lockBodyScroll } from '@/shared/lib/scrollLock'
 
 const focusable = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
+const isRadio = (item: Element | null): item is HTMLInputElement => item instanceof HTMLInputElement && item.type === 'radio'
+
+/** Whether two elements are radios of one group: the same non-empty name in the same form. */
+const sameGroup = (a: Element | null, b: Element) =>
+  isRadio(a) && isRadio(b) && a.name !== '' && a.name === b.name && a.form === b.form
+
+/**
+ * Tab stops at one radio of a group: the checked one, or with none checked the first. The focus trap has to list the same,
+ * or it takes a radio the browser skips for the first or last thing in the dialog.
+ */
+function tabStops(dialog: HTMLElement): HTMLElement[] {
+  const all = Array.from(dialog.querySelectorAll<HTMLElement>(focusable))
+  return all.filter((item) => {
+    const group = all.filter((other) => sameGroup(other, item)) as HTMLInputElement[]
+    return group.length === 0 || item === (group.find((radio) => radio.checked) ?? group[0])
+  })
+}
+
 interface ModalProps {
   /** id of the heading inside `children` that names the dialog. */
   labelledBy: string
@@ -34,7 +52,7 @@ export function Modal({ labelledBy, onClose, returnFocusTo, children }: ModalPro
     // Keep the page behind the dialog from scrolling while it is open; put back whatever was there.
     const unlockScroll = lockBodyScroll()
 
-    const items = () => Array.from(dialog.querySelectorAll<HTMLElement>(focusable))
+    const items = () => tabStops(dialog)
     items()[0]?.focus()
 
     function onKeyDown(event: KeyboardEvent) {
@@ -49,13 +67,15 @@ export function Modal({ labelledBy, onClose, returnFocusTo, children }: ModalPro
       const first = all[0]
       const last = all[all.length - 1]
       const active = document.activeElement
+      // Any radio of a group stands for its stop: with none checked, Shift+Tab enters a group at its last radio.
+      const isAt = (stop: HTMLElement) => active === stop || sameGroup(active, stop)
       if (!dialog!.contains(active)) {
         event.preventDefault()
         first.focus()
-      } else if (event.shiftKey && active === first) {
+      } else if (event.shiftKey && isAt(first)) {
         event.preventDefault()
         last.focus()
-      } else if (!event.shiftKey && active === last) {
+      } else if (!event.shiftKey && isAt(last)) {
         event.preventDefault()
         first.focus()
       }

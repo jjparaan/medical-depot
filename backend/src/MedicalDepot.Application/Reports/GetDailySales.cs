@@ -1,12 +1,13 @@
 using System.Globalization;
 using MedicalDepot.Application.Abstractions;
 using MedicalDepot.Application.Common;
+using MedicalDepot.Application.Sales;
 using MedicalDepot.Domain.Sales;
 using Microsoft.EntityFrameworkCore;
 
 namespace MedicalDepot.Application.Reports;
 
-/// <summary>Sales per Philippine day over a range. Voided sales are left out; nothing is stored.</summary>
+/// <summary>Sales per Philippine day over a range, with each day's cash count. Voided sales are left out; nothing is stored.</summary>
 public sealed class GetDailySales(IAppDbContext db, TimeProvider clock)
 {
     public const int MaxDays = 92;
@@ -31,18 +32,29 @@ public sealed class GetDailySales(IAppDbContext db, TimeProvider clock)
             .ToListAsync();
         var byDay = sales.ToLookup(s => PhilippineTime.DateOf(s.SoldAt));
 
+        var counts = await db.CashCounts.AsNoTracking()
+            .Where(c => c.Date >= from.Value && c.Date <= to.Value)
+            .ToDictionaryAsync(c => c.Date);
+        var sums = counts.Count == 0 ? [] : await CashLedger.ByDayAsync(db, from.Value, to.Value);
+
         var days = new List<DailySalesRow>();
         for (var day = to.Value; day >= from.Value; day = day.AddDays(-1))
         {
             var t = SalesDays.Totals(byDay[day].ToList());
-            days.Add(new DailySalesRow(day, t.SalesCount, t.Revenue, t.VatRemoved, t.Discount, t.Cost, t.Profit));
+            DayCashDto? cash = null;
+            if (counts.TryGetValue(day, out var count))
+            {
+                var dto = CashCountDto.From(count, sums.GetValueOrDefault(day));
+                cash = new DayCashDto(dto.Difference, dto.DifferenceNow, dto.SalesChanged);
+            }
+            days.Add(new DailySalesRow(day, t.SalesCount, t.Revenue, t.VatRemoved, t.Discount, t.Cost, t.Profit, cash));
         }
 
-        return new DailySalesDto(from.Value, to.Value, days, SalesDays.Totals(sales));
+        return new DailySalesDto(from.Value, to.Value, days, SalesDays.Totals(sales), SalesDays.Payments(sales));
     }
 }
 
-/// <summary>What both sales reports share: reading a date, where a Philippine day starts, and the totals of some sales.</summary>
+/// <summary>What both sales reports share: reading a date, where a Philippine day starts, and the totals and payments of some sales.</summary>
 internal static class SalesDays
 {
     public const string BadDateMessage = "Enter a date as yyyy-MM-dd.";
@@ -64,4 +76,14 @@ internal static class SalesDays
         var cost = lines.Sum(l => l.Quantity * l.UnitCost);
         return new SalesTotals(sales.Count, revenue, lines.Sum(l => l.VatRemoved), lines.Sum(l => l.DiscountAmount), cost, revenue - cost);
     }
+
+    /// <summary>
+    /// Completed sales per payment method, only the methods that have some: in the enum's order, those without one last. The caller
+    /// leaves voided ones out, so the totals add up to the revenue.
+    /// </summary>
+    public static List<PaymentRow> Payments(IReadOnlyCollection<Sale> sales) =>
+        sales.GroupBy(s => s.PaymentMethod)
+            .OrderBy(g => g.Key is null).ThenBy(g => g.Key)
+            .Select(g => new PaymentRow(g.Key?.ToString(), g.Count(), g.SelectMany(s => s.Lines).Sum(l => l.Net)))
+            .ToList();
 }

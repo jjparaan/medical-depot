@@ -17,7 +17,7 @@ public class SaleRecordTests(ApiFactory factory) : IClassFixture<ApiFactory>
     private static string DraftUrl(Guid inquiryId) => $"/api/admin/inquiries/{inquiryId}/sale-draft";
 
     private static RecordSaleRequest Sell(params (Guid ItemId, int Quantity, decimal Price)[] lines) =>
-        new(lines.Select(l => new SaleLineRequest(l.ItemId, l.Quantity, l.Price)).ToList());
+        new(lines.Select(l => new SaleLineRequest(l.ItemId, l.Quantity, l.Price)).ToList(), PaymentMethod: "Cash");
 
     private Task<InquiryStatus> InquiryStatusAsync(Guid inquiryId) =>
         factory.WithDbAsync(db => db.Inquiries.Where(i => i.Id == inquiryId).Select(i => i.Status).SingleAsync());

@@ -32,7 +32,7 @@ internal static class WalkInSupport
     }
 
     public static WalkInSaleRequest Sale(string? source, string? customer, params (Guid ProductId, int Quantity, decimal Price)[] lines) =>
-        new(Guid.NewGuid(), source, customer, lines.Select(l => (WalkInSaleLineRequest?)new WalkInSaleLineRequest(l.ProductId, l.Quantity, l.Price)).ToList());
+        new(Guid.NewGuid(), source, customer, lines.Select(l => (WalkInSaleLineRequest?)new WalkInSaleLineRequest(l.ProductId, l.Quantity, l.Price)).ToList(), PaymentMethod: "Cash");
 
     public static async Task<SaleDto> RecordAsync(HttpClient client, WalkInSaleRequest request)
     {
@@ -150,7 +150,7 @@ public class WalkInSaleTests(ApiFactory factory) : IClassFixture<ApiFactory>
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.SoldAt, DateTimeOffset.UtcNow.AddDays(-2))));
         var (inquiryId, lines) = await SalesSupport.ArrangeAsync(factory, new SaleLineSpec(Asked: 1, Stock: 5));
         var sold = await staff.PostJsonAsync($"/api/admin/inquiries/{inquiryId}/sale",
-            new RecordSaleRequest([new SaleLineRequest(lines[0].ItemId, 1, 5m)]));
+            new RecordSaleRequest([new SaleLineRequest(lines[0].ItemId, 1, 5m)], PaymentMethod: "Cash"));
         var inquirySale = await sold.ReadAsAsync<SaleDto>();
 
         foreach (var id in new[] { older.Id, inquirySale.Id })
@@ -317,7 +317,7 @@ public class WalkInSaleTests(ApiFactory factory) : IClassFixture<ApiFactory>
 
         var valid = WalkInSupport.Sale("WalkIn", null, (a.Id, 1, 5m));
         Assert.Equal(["id", "source", "customerName", "lines"], (await ErrorsAsync(
-            new WalkInSaleRequest(Guid.Empty, "Inquiry", new string('x', 121), []))).Keys);
+            new WalkInSaleRequest(Guid.Empty, "Inquiry", new string('x', 121), [], PaymentMethod: "Cash"))).Keys);
         Assert.Equal(["source"], (await ErrorsAsync(valid with { Source = "2" })).Keys);
         Assert.Equal(["lines"], (await ErrorsAsync(valid with { Lines = null })).Keys);
         Assert.Equal(["lines"], (await ErrorsAsync(valid with { Lines = [null] })).Keys);
@@ -330,7 +330,7 @@ public class WalkInSaleTests(ApiFactory factory) : IClassFixture<ApiFactory>
 
         // A price that was left out is not a price of zero.
         Assert.Equal(["lines[0].unitPrice"], (await ErrorsAsync(
-            new { id = Guid.NewGuid(), source = "WalkIn", lines = new[] { new { productId = a.Id, quantity = 1 } } })).Keys);
+            new { id = Guid.NewGuid(), source = "WalkIn", paymentMethod = "Cash", lines = new[] { new { productId = a.Id, quantity = 1 } } })).Keys);
         Assert.Equal(["lines[0].unitPrice"], (await ErrorsAsync(WalkInSupport.Sale("WalkIn", null, (a.Id, 1, 10_000_000m)))).Keys);
 
         Assert.Equal(5, await SalesSupport.OnHandAsync(staff, a.Id));

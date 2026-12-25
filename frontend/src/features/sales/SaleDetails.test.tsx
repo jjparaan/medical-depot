@@ -281,3 +281,41 @@ describe('SaleDetails, discounted sale and slip', () => {
     expect(slip).not.toHaveTextContent('TIN')
   })
 })
+
+describe('SaleDetails, payment', () => {
+  const STORE = 'GET /api/admin/sales/store-info'
+
+  async function slipOf(shown: Sale) {
+    const user = userEvent.setup()
+    const print = vi.fn()
+    vi.stubGlobal('print', print)
+    mockApi({ ...signedIn('Staff'), [STORE]: () => storeInfo() })
+    renderRoute(<SaleDetails sale={shown} />)
+    await user.click(screen.getByRole('button', { name: 'Print slip' }))
+    await waitFor(() => expect(print).toHaveBeenCalledTimes(1))
+    return document.querySelector<HTMLElement>('body > .slip')!
+  }
+
+  it.each([
+    ['GCash', '123', 'Paid by GCash · Reference no. 123'],
+    ['Cash', null, 'Paid by Cash'],
+    [null, null, 'Paid by Not recorded'],
+  ] as const)('says how it was paid (%s)', (paymentMethod, paymentReference, text) => {
+    mockApi(signedIn('Staff'))
+    renderRoute(<SaleDetails sale={sale({ paymentMethod, paymentReference })} />)
+
+    expect(screen.getByText(text)).toBeInTheDocument()
+  })
+
+  it('prints the method and reference after the total', async () => {
+    const slip = await slipOf(sale({ paymentMethod: 'GCash', paymentReference: '123' }))
+
+    expect(slip).toHaveTextContent('Total₱1,200.00Paid by GCashReference no. 123')
+  })
+
+  it('prints nothing about payment when it was not recorded', async () => {
+    const slip = await slipOf(sale({ paymentMethod: null }))
+
+    expect(slip).not.toHaveTextContent(/Paid by|Reference no|Not recorded/)
+  })
+})

@@ -61,6 +61,7 @@ app.MapPurchasing();
 app.MapPublicCatalog();
 app.MapInquiries();
 app.MapSales();
+app.MapCashCounts();
 app.MapDashboard();
 app.MapReports();
 app.MapAudit();

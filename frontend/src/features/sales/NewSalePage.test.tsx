@@ -37,6 +37,8 @@ const recorded = (request: RecordWalkInSale, overrides: Partial<Sale> = {}): Sal
     discountName: request.discount?.name ?? null,
     discountIdNumber: request.discount?.idNumber ?? null,
     invoiceNumber: request.invoiceNumber ?? null,
+    paymentMethod: request.paymentMethod,
+    paymentReference: request.paymentReference ?? null,
     ...overrides,
   })
 
@@ -45,7 +47,7 @@ const routes = () => ({
   [OPTIONS]: () => [saleProductOption(), gauze],
   [STORE]: () => storeInfo(),
   [CREATE]: ({ body }: MockRequest) => jsonResponse(201, recorded(body as RecordWalkInSale)),
-  'GET /api/admin/sales/s9': () => recorded({ id: 's9', source: 'WalkIn', customerName: null, lines: [{ productId: 'p2', quantity: 1, unitPrice: 12 }] }),
+  'GET /api/admin/sales/s9': () => recorded({ id: 's9', source: 'WalkIn', customerName: null, lines: [{ productId: 'p2', quantity: 1, unitPrice: 12 }], paymentMethod: 'Cash' }),
 })
 
 type Typist = ReturnType<typeof userEvent.setup>
@@ -56,7 +58,13 @@ async function addProduct(user: Typist, name: RegExp) {
   await user.click(within(results).getByRole('button', { name }))
 }
 const line = (name: string) => screen.getByRole('group', { name: new RegExp(name) })
-const record = (user: Typist) => user.click(screen.getByRole('button', { name: 'Record sale' }))
+const press = (user: Typist) => user.click(screen.getByRole('button', { name: 'Record sale' }))
+const method = (name: string) => screen.getByRole('radio', { name })
+/** Says it was paid in cash, then records. */
+async function record(user: Typist) {
+  await user.click(method('Cash'))
+  await press(user)
+}
 async function retype(user: Typist, input: HTMLElement, value: string) {
   await user.clear(input)
   if (value) await user.type(input, value)
@@ -119,6 +127,7 @@ describe('NewSalePage', () => {
       source: 'Phone',
       customerName: 'Ana Cruz',
       lines: [{ productId: 'p2', quantity: 1, unitPrice: 10.5 }],
+      paymentMethod: 'Cash',
     })
     expect(await screen.findByRole('table', { name: 'Products sold' })).toBeInTheDocument()
   })
@@ -539,5 +548,203 @@ describe('NewSalePage, senior/PWD discount', () => {
     await record(user)
 
     expect(await screen.findByText(message)).toBeInTheDocument()
+  })
+})
+
+describe('NewSalePage, payment', () => {
+  it('preselects nothing, and asks how it was paid before sending', async () => {
+    const user = userEvent.setup()
+    const api = mockApi(routes())
+    renderApp(NEW)
+    await addProduct(user, /Gauze/)
+    for (const radio of within(screen.getByRole('group', { name: 'Paid by' })).getAllByRole('radio')) expect(radio).not.toBeChecked()
+    expect(screen.getByRole('button', { name: 'Record sale' })).toBeEnabled()
+
+    await press(user)
+
+    expect(method('Cash')).toHaveAccessibleDescription('Choose how it was paid.')
+    expect(method('Cash')).toHaveAttribute('aria-invalid', 'true')
+    expect(method('Cash')).toHaveFocus()
+    expect(api.callsTo(CREATE)).toHaveLength(0)
+
+    await user.click(method('GCash'))
+    expect(screen.queryByText('Choose how it was paid.')).not.toBeInTheDocument()
+  })
+
+  it('offers the six methods in order', async () => {
+    mockApi(routes())
+    renderApp(NEW)
+    const group = await screen.findByRole('group', { name: 'Paid by' })
+
+    const names = within(group).getAllByRole('radio').map((radio) => radio.closest('label')?.textContent)
+
+    expect(names).toEqual(['Cash', 'GCash', 'Maya', 'Card', 'Bank transfer', 'Other'])
+  })
+
+  it('shows the change for cash against the current total, and never sends it', async () => {
+    const user = userEvent.setup()
+    const api = mockApi(discountRoutes())
+    renderApp(NEW)
+    await addProduct(user, /Paracetamol/)
+    await user.click(method('Cash'))
+    const received = screen.getByLabelText('Cash received (optional)')
+    expect(screen.queryByLabelText('Reference number (optional)')).not.toBeInTheDocument()
+
+    await user.type(received, '100')
+    expect(screen.getByRole('status')).toHaveTextContent('Not enough')
+
+    // The discount takes the total from 112 to 80 after the cash was typed.
+    await chooseSenior(user)
+    expect(screen.getByRole('status')).toHaveTextContent('Change ₱20.00')
+
+    await user.type(screen.getByLabelText('Name on ID'), 'Ana')
+    await user.type(screen.getByLabelText('ID number'), 'SC-1')
+    await press(user)
+    await waitFor(() => expect(api.callsTo(CREATE)).toHaveLength(1))
+    expect(Object.keys(api.callsTo(CREATE)[0].body as object).sort()).toEqual(['customerName', 'discount', 'id', 'lines', 'paymentMethod', 'source'])
+  })
+
+  it('works out no change while the total is not complete', async () => {
+    const user = userEvent.setup()
+    mockApi(routes())
+    renderApp(NEW)
+    await screen.findByLabelText('Add a product')
+    await user.click(method('Cash'))
+    const received = screen.getByLabelText('Cash received (optional)')
+    const change = () => screen.getByRole('status')
+
+    // No lines yet.
+    await user.type(received, '100')
+    expect(change()).toBeEmptyDOMElement()
+
+    await addProduct(user, /Gauze/)
+    await addProduct(user, /Paracetamol/)
+    expect(change()).toHaveTextContent('Change')
+
+    const quantity = within(line('Gauze')).getByLabelText('Quantity')
+    for (const bad of ['', '0', '1.5']) {
+      await retype(user, quantity, bad)
+      expect(change()).toBeEmptyDOMElement()
+    }
+    await retype(user, quantity, '1')
+    await retype(user, within(line('Gauze')).getByLabelText('Unit price'), '12.')
+    expect(change()).toBeEmptyDOMElement()
+    // Too little for the part that can be added up is not said either.
+    await retype(user, received, '1')
+    expect(change()).toBeEmptyDOMElement()
+  })
+
+  it('takes commas and a peso sign in cash received, and asks for an amount otherwise, without blocking', async () => {
+    const user = userEvent.setup()
+    const api = mockApi(routes())
+    renderApp(NEW)
+    await addProduct(user, /Gauze/)
+    await user.click(method('Cash'))
+    const received = screen.getByLabelText('Cash received (optional)')
+
+    await retype(user, received, '₱1,000.50')
+    expect(screen.getByRole('status')).toHaveTextContent('Change ₱988.50')
+    expect(received).not.toHaveAccessibleDescription()
+
+    await retype(user, received, '10 pesos')
+    expect(received).toHaveAccessibleDescription('Enter an amount.')
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
+    await press(user)
+    await waitFor(() => expect(api.callsTo(CREATE)).toHaveLength(1))
+  })
+
+  it('keeps the messages on screen while cash received is typed', async () => {
+    const user = userEvent.setup()
+    mockApi({ ...routes(), [CREATE]: () => jsonResponse(409, { title: 'Not enough stock for Gauze Pad. On hand: 0.' }) })
+    renderApp(NEW)
+    await addProduct(user, /Gauze/)
+    await record(user)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Not enough stock')
+
+    await user.type(screen.getByLabelText('Cash received (optional)'), '50')
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Not enough stock')
+  })
+
+  it('keeps the chosen method while the sale is being sent', async () => {
+    const user = userEvent.setup()
+    let answer: (response: Response) => void = () => {}
+    mockApi({ ...routes(), [CREATE]: () => new Promise<Response>((resolve) => (answer = resolve)) })
+    renderApp(NEW)
+    await addProduct(user, /Gauze/)
+    await record(user)
+
+    await user.click(method('GCash'))
+
+    expect(method('Cash')).toBeChecked()
+    expect(method('GCash')).not.toBeChecked()
+    expect(method('GCash')).toHaveAttribute('aria-disabled', 'true')
+    answer(jsonResponse(409, { title: 'Not enough stock for Gauze Pad. On hand: 0.' }))
+    await screen.findByRole('alert')
+  })
+
+  it('takes a reference for other methods, and forgets what no longer applies', async () => {
+    const user = userEvent.setup()
+    const api = mockApi(routes())
+    renderApp(NEW)
+    await addProduct(user, /Gauze/)
+    await user.click(method('GCash'))
+    const reference = () => screen.getByLabelText('Reference number (optional)')
+    expect(reference()).toHaveAttribute('maxlength', '60')
+    expect(screen.queryByLabelText('Cash received (optional)')).not.toBeInTheDocument()
+    await user.type(reference(), 'OLD')
+
+    await user.click(method('Cash'))
+    await user.type(screen.getByLabelText('Cash received (optional)'), '50')
+    await user.click(method('Maya'))
+    expect(reference()).toHaveValue('')
+    await user.type(reference(), ' 123 ')
+    await user.click(method('Cash'))
+    expect(screen.getByLabelText('Cash received (optional)')).toHaveValue('')
+    await user.click(method('Maya'))
+    await user.type(reference(), ' 456 ')
+    await press(user)
+
+    expect(await screen.findByText('Sale recorded.')).toBeInTheDocument()
+    expect(api.callsTo(CREATE)[0].body).toMatchObject({ paymentMethod: 'Maya', paymentReference: '456' })
+  })
+
+  it('shows the server errors on the payment fields', async () => {
+    const user = userEvent.setup()
+    mockApi({
+      ...routes(),
+      [CREATE]: () =>
+        jsonResponse(400, {
+          errors: { paymentMethod: ['Choose how it was paid.'], paymentReference: ['Reference number is too long.'] },
+        }),
+    })
+    renderApp(NEW)
+    await addProduct(user, /Gauze/)
+    await user.click(method('Card'))
+
+    await press(user)
+
+    await waitFor(() => expect(method('Cash')).toHaveFocus())
+    expect(method('Card')).toHaveAccessibleDescription('Choose how it was paid.')
+    expect(screen.getByLabelText('Reference number (optional)')).toHaveAccessibleDescription('Reference number is too long.')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['method', { paymentMethod: 'Cash', paymentReference: null }],
+    ['reference', { paymentReference: 'OTHER' }],
+  ] as const)('warns when a resend finds the sale recorded with another %s', async (_name, stored) => {
+    const user = userEvent.setup()
+    mockApi({ ...routes(), [CREATE]: ({ body }) => recorded(body as RecordWalkInSale, stored) })
+    renderApp(NEW)
+    await addProduct(user, /Gauze/)
+    await user.click(method('GCash'))
+    await user.type(screen.getByLabelText('Reference number (optional)'), '123')
+
+    await press(user)
+
+    expect(
+      await screen.findByText('This sale was already recorded before your last changes. The changes were not saved.'),
+    ).toBeInTheDocument()
   })
 })

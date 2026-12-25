@@ -138,7 +138,7 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
             var expected = definition.Name == SettingNames.InquiryMaxPerMinutePerVisitor ? "1000" : definition.DefaultValue;
             Assert.Equal(expected, row.Value);
         }
-        Assert.Equal(15, SettingDefinitions.All.Count);
+        Assert.Equal(16, SettingDefinitions.All.Count);
         Assert.Equal(
             list.Select(s => s.Name.ToUpperInvariant()).OrderBy(n => n, StringComparer.Ordinal),
             list.Select(s => s.Name.ToUpperInvariant()));
@@ -164,6 +164,7 @@ public class SystemSettingsTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal(("", 0m, 200m), defaults["store_name"]);
         Assert.Equal(("", 0m, 200m), defaults["store_address"]);
         Assert.Equal(("", 0m, 200m), defaults["store_tin"]);
+        Assert.Equal(("0", 0m, 1_000_000m), defaults["cash_count_starting_cash"]);
     }
 
     // ---- create ----

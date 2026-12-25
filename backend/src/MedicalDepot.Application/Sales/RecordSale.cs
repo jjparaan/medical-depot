@@ -11,7 +11,9 @@ namespace MedicalDepot.Application.Sales;
 
 public record SaleLineRequest(Guid InquiryItemId, int Quantity, decimal UnitPrice);
 
-public record RecordSaleRequest(List<SaleLineRequest>? Lines, DiscountRequest? Discount = null, string? InvoiceNumber = null);
+public record RecordSaleRequest(
+    List<SaleLineRequest>? Lines, DiscountRequest? Discount = null, string? InvoiceNumber = null,
+    string? PaymentMethod = null, string? PaymentReference = null);
 
 /// <summary>
 /// Records that an inquiry became a sale: one Sold movement per line, the sale itself and the inquiry closed, all in one
@@ -43,11 +45,14 @@ public sealed class RecordSale(IAppDbContext db, TimeProvider clock, IAuditLog a
             if (line.Quantity > 0) chosen.Add(new SaleItem(item.ProductId, item.ProductName, line.Quantity, line.UnitPrice));
         }
         if (!errors.Any && chosen.Count == 0) errors.Add("lines", "Select at least one item that was sold.");
+        var (method, reference) = SalePayment.Read(request.PaymentMethod, request.PaymentReference, errors);
 
         var sale = new Sale
         {
             InquiryId = inquiry.Id,
             Source = SaleSource.Inquiry,
+            PaymentMethod = method,
+            PaymentReference = reference,
             SoldBy = user.Name ?? user.Username ?? "unknown",
         };
         var vatRegistered = SaleDiscount.VatRegistered(settings);

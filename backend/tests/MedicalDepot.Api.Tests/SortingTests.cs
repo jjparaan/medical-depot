@@ -33,6 +33,7 @@ public class SortingTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [InlineData("/api/admin/purchase-orders")]
     [InlineData("/api/admin/audit")]
     [InlineData("/api/admin/sales")]
+    [InlineData("/api/admin/cash-counts")]
     public async Task An_unknown_column_or_direction_is_refused(string url)
     {
         var owner = await factory.ClientAsync(Roles.Owner);
@@ -155,7 +156,7 @@ public class SortingTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var product = await WalkInSupport.ProductAsync(factory, owner, stock: 50);
         var (inquiryId, lines) = await SalesSupport.ArrangeAsync(factory, new SaleLineSpec(Asked: 2, Stock: 5));
         var fromInquiry = await owner.PostJsonAsync($"/api/admin/inquiries/{inquiryId}/sale",
-            new RecordSaleRequest([new SaleLineRequest(lines[0].ItemId, 2, 5m)]));
+            new RecordSaleRequest([new SaleLineRequest(lines[0].ItemId, 2, 5m)], PaymentMethod: "Cash"));
         fromInquiry.EnsureSuccessStatusCode();
         var i = await fromInquiry.ReadAsAsync<SaleDto>(); // Maria Santos, 2 units, 10.00
         var p = await WalkInSupport.RecordAsync(owner, WalkInSupport.Sale("Phone", "ana", (product.Id, 1, 30m)));

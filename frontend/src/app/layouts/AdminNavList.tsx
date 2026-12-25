@@ -9,9 +9,12 @@ const Chevron = () => (
   </svg>
 )
 
-const item = (module: ModuleLink) => (
-  <li key={module.permission}>
-    <NavLink to={module.path}>{module.label}</NavLink>
+// `end` on every link but the current one: a module under another's path must not mark both.
+const item = (module: ModuleLink, current: ModuleLink | undefined) => (
+  <li key={module.path}>
+    <NavLink to={module.path} end={module !== current}>
+      {module.label}
+    </NavLink>
   </li>
 )
 
@@ -30,8 +33,12 @@ function sections(modules: ModuleLink[]) {
 export function AdminNavList() {
   const { can } = useAuth()
   const { pathname } = useLocation()
-  const isCurrent = (module: ModuleLink) => pathname === module.path || pathname.startsWith(`${module.path}/`)
-  const currentGroup = modulePaths.find(isCurrent)?.group
+  // The longest path that fits: the cash count is under the Sales list's path but is a page of its own.
+  const current = modulePaths
+    .filter((module) => pathname === module.path || pathname.startsWith(`${module.path}/`))
+    .sort((a, b) => b.path.length - a.path.length)[0]
+  const currentGroup = current?.group
+  const link = (module: ModuleLink) => item(module, current)
 
   const [opened, setOpened] = useState<ModuleGroup[]>(currentGroup ? [currentGroup] : [])
   // A new page opens its group; on the same page, a group the user folded stays folded.
@@ -45,7 +52,7 @@ export function AdminNavList() {
     <ul className="admin-nav__list">
       {sections(modulePaths.filter((module) => can(module.permission))).map(({ group, modules }) => {
         // A group of one would only add a click.
-        if (!group || modules.length === 1) return modules.map(item)
+        if (!group || modules.length === 1) return modules.map(link)
 
         const open = opened.includes(group)
         const id = `admin-nav-${group.toLowerCase()}`
@@ -62,7 +69,7 @@ export function AdminNavList() {
               <Chevron />
             </button>
             <ul id={id} className="admin-nav__list admin-nav__sublist" hidden={!open}>
-              {modules.map(item)}
+              {modules.map(link)}
             </ul>
           </li>
         )

@@ -27,8 +27,12 @@ const quantity = (product: string) => screen.getByLabelText(`Quantity for ${prod
 const price = (product: string) => screen.getByLabelText(`Unit price for ${product}`)
 const recordButton = () => screen.getByRole('button', { name: 'Record sale' })
 
-async function open() {
+const method = (name: string) => screen.getByRole('radio', { name })
+
+/** Waits for the draft, then says it was paid in cash. */
+async function open(user: User = userEvent.setup()) {
   await screen.findByRole('group', { name: 'Digital BP Monitor' })
+  await user.click(method('Cash'))
 }
 
 async function enter(user: User, input: HTMLElement, text: string) {
@@ -152,6 +156,7 @@ describe('MarkSoldModal', () => {
         { inquiryItemId: 'ii1', quantity: 1, unitPrice: 1150.5 },
         { inquiryItemId: 'ii2', quantity: 0, unitPrice: 12.5 },
       ],
+      paymentMethod: 'Cash',
     })
   })
 
@@ -343,5 +348,72 @@ describe('MarkSoldModal, senior/PWD discount', () => {
     await waitFor(() =>
       expect(screen.getByLabelText('Discount')).toHaveAccessibleDescription('None of these products gets the discount.'),
     )
+  })
+})
+
+describe('MarkSoldModal, payment', () => {
+  it('preselects nothing, and asks how it was paid before sending', async () => {
+    const user = userEvent.setup()
+    const { api } = setup()
+    await screen.findByRole('group', { name: 'Digital BP Monitor' })
+    expect(method('Cash')).not.toBeChecked()
+
+    await user.click(recordButton())
+
+    expect(method('Cash')).toHaveAccessibleDescription('Choose how it was paid.')
+    expect(method('Cash')).toHaveFocus()
+    expect(api.callsTo(RECORD)).toHaveLength(0)
+  })
+
+  it('shows the change and sends the method and reference', async () => {
+    const user = userEvent.setup()
+    const { api } = setup()
+    await open(user)
+    await user.type(screen.getByLabelText('Cash received (optional)'), '1300')
+    expect(screen.getByRole('status')).toHaveTextContent('Change ₱75.00')
+
+    await user.click(method('Bank transfer'))
+    await user.type(screen.getByLabelText('Reference number (optional)'), 'BT-9')
+    await user.click(recordButton())
+
+    await waitFor(() => expect(api.callsTo(RECORD)).toHaveLength(1))
+    expect(api.callsTo(RECORD)[0].body).toMatchObject({ paymentMethod: 'BankTransfer', paymentReference: 'BT-9' })
+  })
+
+  it('works out no change while a row is not valid or nothing is sold', async () => {
+    const user = userEvent.setup()
+    setup()
+    await open(user)
+    await user.type(screen.getByLabelText('Cash received (optional)'), '100000')
+    expect(screen.getByRole('status')).toHaveTextContent('Change')
+
+    await enter(user, quantity('Digital BP Monitor'), '1.5')
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
+
+    for (const input of screen.getAllByLabelText(/^Quantity for /)) await enter(user, input, '0')
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
+  })
+
+  it('keeps the alert while cash received is typed', async () => {
+    const user = userEvent.setup()
+    setup(() => jsonResponse(409, { title: 'This inquiry is already sold.' }))
+    await open(user)
+    await user.click(recordButton())
+    expect(await screen.findByRole('alert')).toHaveTextContent('This inquiry is already sold.')
+
+    await user.type(screen.getByLabelText('Cash received (optional)'), '50')
+
+    expect(screen.getByRole('alert')).toHaveTextContent('This inquiry is already sold.')
+  })
+
+  it('shows a server error on the method', async () => {
+    const user = userEvent.setup()
+    setup(() => jsonResponse(400, { errors: { paymentMethod: ['Choose how it was paid.'] } }))
+    await open(user)
+
+    await user.click(recordButton())
+
+    await waitFor(() => expect(method('Cash')).toHaveAccessibleDescription('Choose how it was paid.'))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 })

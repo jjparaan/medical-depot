@@ -198,7 +198,7 @@ public class SalesSummaryTests(ApiFactory factory) : IClassFixture<ApiFactory>
         using var scope = host;
         var owner = await ReportsSupport.SignInAsync(host);
         var sold = await owner.PostJsonAsync($"/api/admin/inquiries/{inquiryId}/sale",
-            new RecordSaleRequest([new SaleLineRequest(line.ItemId, 2, 6.00m)]));
+            new RecordSaleRequest([new SaleLineRequest(line.ItemId, 2, 6.00m)], PaymentMethod: "Cash"));
         Assert.Equal(HttpStatusCode.Created, sold.StatusCode);
 
         var edit = await owner.PutJsonAsync($"/api/admin/products/{line.Product.Id}",

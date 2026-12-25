@@ -71,7 +71,7 @@ public class AuditSalesStockInquiryTests(ApiFactory factory) : IClassFixture<Api
     {
         var (inquiryId, lines) = await SalesSupport.ArrangeAsync(factory, new SaleLineSpec(Asked: 2, Stock: 10));
         var response = await staff.PostJsonAsync(SaleUrl(inquiryId),
-            new RecordSaleRequest([new SaleLineRequest(lines[0].ItemId, quantity, 6.00m)]));
+            new RecordSaleRequest([new SaleLineRequest(lines[0].ItemId, quantity, 6.00m)], PaymentMethod: "Cash"));
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return (inquiryId, lines[0].ItemId, lines[0].Product.Id, await response.ReadAsAsync<SaleDto>());
     }
@@ -88,7 +88,7 @@ public class AuditSalesStockInquiryTests(ApiFactory factory) : IClassFixture<Api
         var (inquiryId, lines) = await SalesSupport.ArrangeAsync(factory, new SaleLineSpec(Asked: 2, Stock: 300));
 
         var response = await client.PostJsonAsync(SaleUrl(inquiryId),
-            new RecordSaleRequest([new SaleLineRequest(lines[0].ItemId, 200, 6.25m)]));
+            new RecordSaleRequest([new SaleLineRequest(lines[0].ItemId, 200, 6.25m)], PaymentMethod: "Cash"));
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var sale = await response.ReadAsAsync<SaleDto>();
@@ -142,7 +142,7 @@ public class AuditSalesStockInquiryTests(ApiFactory factory) : IClassFixture<Api
         var before = await CountAsync(AuditAreas.Sales) + await CountAsync(AuditAreas.Inquiries);
 
         var response = await staff.PostJsonAsync(SaleUrl(inquiryId),
-            new RecordSaleRequest([new SaleLineRequest(lines[0].ItemId, 5, 6.00m)]));
+            new RecordSaleRequest([new SaleLineRequest(lines[0].ItemId, 5, 6.00m)], PaymentMethod: "Cash"));
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
         Assert.Equal(before, await CountAsync(AuditAreas.Sales) + await CountAsync(AuditAreas.Inquiries));
@@ -174,7 +174,7 @@ public class AuditSalesStockInquiryTests(ApiFactory factory) : IClassFixture<Api
         try
         {
             var response = await staff.PostJsonAsync(SaleUrl(inquiryId),
-                new RecordSaleRequest([new SaleLineRequest(lines[0].ItemId, 2, 6.00m)]));
+                new RecordSaleRequest([new SaleLineRequest(lines[0].ItemId, 2, 6.00m)], PaymentMethod: "Cash"));
 
             Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
         }
@@ -197,7 +197,7 @@ public class AuditSalesStockInquiryTests(ApiFactory factory) : IClassFixture<Api
     {
         var staff = await factory.ClientAsync(Roles.Staff);
         var (inquiryId, lines) = await SalesSupport.ArrangeAsync(factory, new SaleLineSpec(Asked: 2, Stock: 10));
-        var body = new RecordSaleRequest([new SaleLineRequest(lines[0].ItemId, 1, 6.00m)]);
+        var body = new RecordSaleRequest([new SaleLineRequest(lines[0].ItemId, 1, 6.00m)], PaymentMethod: "Cash");
 
         var responses = await Task.WhenAll(staff.PostJsonAsync(SaleUrl(inquiryId), body), staff.PostJsonAsync(SaleUrl(inquiryId), body));
 

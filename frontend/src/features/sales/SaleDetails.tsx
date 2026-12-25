@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { paymentLabel } from './labels'
 import { PrintSlipButton } from './PrintSlipButton'
 import { SaleClaim } from './SaleClaim'
 import type { Sale } from './types'
@@ -27,6 +28,10 @@ export function SaleDetails({ sale }: { sale: Sale }) {
       </ul>
       <p>
         <strong>Total {formatMoney(sale.total)}</strong>
+      </p>
+      <p>
+        Paid by {paymentLabel(sale.paymentMethod)}
+        {sale.paymentReference && ` · Reference no. ${sale.paymentReference}`}
       </p>
       {(sale.discountType || sale.invoiceNumber) && (
         <dl className="discount-figures">

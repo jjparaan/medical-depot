@@ -153,3 +153,41 @@ describe('SalesPage, senior/PWD discount', () => {
     expect(api.callsTo(LIST).slice(-1)[0].url.searchParams.get('page')).toBe('1')
   })
 })
+
+describe('SalesPage, payment', () => {
+  it('has a Paid by column after Source', async () => {
+    mockApi({
+      ...signedIn('Owner'),
+      [LIST]: () => paged([saleSummary({ paymentMethod: 'BankTransfer' }), saleSummary({ id: 's2', paymentMethod: null })]),
+    })
+
+    renderApp('/admin/sales')
+
+    const [transfer, older] = await rows()
+    expect(within(transfer).getByText('Bank transfer')).toHaveAttribute('data-label', 'Paid by')
+    expect(within(older).getByText('Not recorded')).toBeInTheDocument()
+    const headers = screen.getAllByRole('columnheader').map((header) => header.textContent)
+    expect(headers.indexOf('Paid by')).toBe(headers.indexOf('Source') + 1)
+  })
+
+  it('filters and sorts by payment', async () => {
+    const user = userEvent.setup()
+    const api = mockApi({ ...signedIn('Owner'), [LIST]: () => paged([saleSummary()], 45) })
+    renderApp('/admin/sales')
+    await rows()
+    const last = () => api.callsTo(LIST).slice(-1)[0].url.searchParams
+    const select = screen.getByLabelText('Paid by')
+    expect(within(select).getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'All payments', 'Cash', 'GCash', 'Maya', 'Card', 'Bank transfer', 'Other', 'Not recorded',
+    ])
+
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    await waitFor(() => expect(last().get('page')).toBe('2'))
+    await user.selectOptions(select, 'Not recorded')
+    await waitFor(() => expect(last().get('payment')).toBe('none'))
+    expect(last().get('page')).toBe('1')
+
+    await user.click(screen.getByRole('button', { name: 'Paid by' }))
+    await waitFor(() => expect(last().get('sort')).toBe('payment'))
+  })
+})

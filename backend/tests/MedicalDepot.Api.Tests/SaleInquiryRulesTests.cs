@@ -22,7 +22,7 @@ public class SaleInquiryRulesTests(ApiFactory factory) : IClassFixture<ApiFactor
     {
         var (inquiryId, lines) = await SalesSupport.ArrangeAsync(factory, new SaleLineSpec(Asked: 2, Stock: 10));
         var response = await staff.PostJsonAsync(SaleUrl(inquiryId),
-            new RecordSaleRequest([new SaleLineRequest(lines[0].ItemId, 2, 6.00m)]));
+            new RecordSaleRequest([new SaleLineRequest(lines[0].ItemId, 2, 6.00m)], PaymentMethod: "Cash"));
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return inquiryId;
     }
@@ -82,7 +82,7 @@ public class SaleInquiryRulesTests(ApiFactory factory) : IClassFixture<ApiFactor
             var (inquiryId, lines) = await SalesSupport.ArrangeAsync(factory, new SaleLineSpec(Asked: 1, Stock: 5));
 
             var responses = await Task.WhenAll(
-                staff.PostJsonAsync(SaleUrl(inquiryId), new RecordSaleRequest([new SaleLineRequest(lines[0].ItemId, 1, 6.00m)])),
+                staff.PostJsonAsync(SaleUrl(inquiryId), new RecordSaleRequest([new SaleLineRequest(lines[0].ItemId, 1, 6.00m)], PaymentMethod: "Cash")),
                 staff.PutJsonAsync(StatusUrl(inquiryId), new UpdateInquiryStatusRequest(InquiryStatus.New)));
 
             Assert.Equal(HttpStatusCode.Created, responses[0].StatusCode);

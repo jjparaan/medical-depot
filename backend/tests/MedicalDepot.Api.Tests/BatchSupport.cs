@@ -54,7 +54,7 @@ internal static class BatchSupport
 
     public static Task<HttpResponseMessage> SellAsync(HttpClient staff, Guid inquiryId, Guid itemId, int quantity) =>
         staff.PostJsonAsync($"/api/admin/inquiries/{inquiryId}/sale",
-            new RecordSaleRequest([new SaleLineRequest(itemId, quantity, 6.00m)]));
+            new RecordSaleRequest([new SaleLineRequest(itemId, quantity, 6.00m)], PaymentMethod: "Cash"));
 
     /// <summary>Each batch's balance straight from the ledger, by lot number.</summary>
     public static Task<Dictionary<string, int>> BalancesAsync(ApiFactory factory, Guid productId) =>

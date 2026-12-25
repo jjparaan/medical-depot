@@ -171,3 +171,37 @@ describe('SalePage, discounted sale', () => {
     expect(screen.getByRole('button', { name: 'Print slip' })).toBeInTheDocument()
   })
 })
+
+describe('SalePage, payment', () => {
+  it('shows how it was paid with the reference', async () => {
+    mockApi({ ...signedIn('Owner'), [GET_ONE]: () => walkIn({ paymentMethod: 'GCash', paymentReference: '123' }) })
+
+    renderApp(URL)
+
+    await screen.findByRole('table', { name: 'Products sold' })
+    expect(summary()).toHaveTextContent('Paid byGCashReference no. 123')
+    expect(within(summary()).getByRole('button', { name: 'Change payment' })).toBeInTheDocument()
+  })
+
+  it('says when it was not recorded, and shows no reference', async () => {
+    mockApi({ ...signedIn('Owner'), [GET_ONE]: () => walkIn({ paymentMethod: null }) })
+
+    renderApp(URL)
+
+    await screen.findByRole('table', { name: 'Products sold' })
+    expect(summary()).toHaveTextContent('Paid byNot recorded')
+    expect(summary()).not.toHaveTextContent('Reference no.')
+  })
+
+  it.each([
+    ['Staff', 'Completed'],
+    ['Owner', 'Voided'],
+  ] as const)('does not offer Change payment to %s on a %s sale', async (role, status) => {
+    mockApi({ ...signedIn(role), [GET_ONE]: () => walkIn({ status }) })
+
+    renderApp(URL)
+
+    await screen.findByRole('table', { name: 'Products sold' })
+    expect(screen.queryByRole('button', { name: 'Change payment' })).not.toBeInTheDocument()
+  })
+})

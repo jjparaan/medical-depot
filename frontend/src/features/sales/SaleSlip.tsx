@@ -1,5 +1,5 @@
 import { saleAmounts } from './discount'
-import { customerLabel, discountLabels } from './labels'
+import { customerLabel, discountLabels, paymentLabel } from './labels'
 import type { Sale, StoreInfo } from './types'
 import { formatDateTime, formatMoney } from '@/shared/lib/format'
 
@@ -47,6 +47,8 @@ export function SaleSlip({ sale, store }: { sale: Sale; store: StoreInfo }) {
         <span>Total</span>
         <span>{formatMoney(amounts.net)}</span>
       </p>
+      {sale.paymentMethod && <p>Paid by {paymentLabel(sale.paymentMethod)}</p>}
+      {sale.paymentReference && <p>Reference no. {sale.paymentReference}</p>}
       {sale.discountType && (
         <div className="slip__claim">
           <p>{discountLabels[sale.discountType]} discount</p>
