@@ -67,6 +67,7 @@ ul { margin: 0; padding: 0; list-style: none; }
 .product-image { --pi-bg: #eef2f4; --pi-fg: #5b6b79; display: grid; place-items: center; width: 100%; aspect-ratio: 1 / 1; overflow: hidden; border-radius: 8px; background: var(--pi-bg); color: var(--pi-fg); }
 .product-image svg { width: 72%; height: 72%; }
 .product-image img { width: 100%; height: 100%; object-fit: cover; }
+.photo-preview { width: 12rem; max-width: 100%; }
 .product-image--pill { --pi-bg: #dcf5ea; --pi-fg: #0f766e; }
 .product-image--first-aid { --pi-bg: #fde8e6; --pi-fg: #b42318; }
 .product-image--diagnostic { --pi-bg: #e1eef8; --pi-fg: #2b6590; }

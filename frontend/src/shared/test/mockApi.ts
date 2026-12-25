@@ -35,7 +35,8 @@ export function mockApi(routes: Record<string, Handler>) {
     const request: MockRequest = {
       url,
       method,
-      body: init?.body ? JSON.parse(String(init.body)) : undefined,
+      // A file body (a photo) is kept as it is; everything else the app sends is JSON.
+      body: init?.body instanceof Blob ? init.body : init?.body ? JSON.parse(String(init.body)) : undefined,
       headers: new Headers(init?.headers),
     }
     calls.push(request)

@@ -34,7 +34,7 @@ All package versions are pinned exactly, as before.
 
 Plain C# with no package or project references.
 
-- `Catalog/`: `Category`, `Product`, `ProductType`
+- `Catalog/`: `Category`, `Product` (with `PhotoUpdatedAt`), `ProductPhoto` (the bytes and content type, apart from the product so lists never load them), `ProductType`
 - `Inventory/`: `StockMovement` (with a nullable `BatchId`), `StockReason`, `StockBatch` (a lot of one product: lot number, `LotKey`, expiry date; `OpeningLot` is the lot `OPENING`) (the stock ledger; stock on hand is the sum of the movements, and for a product that tracks expiry the batches add up to it)
 - `Inquiries/`: `Inquiry` (with `FollowUpOn`, a `DateOnly?`, and its `Notes`), `InquiryItem`, `InquiryNote`, `InquiryStatus`
 - `Sales/`: `Sale`, `SaleLine`, `SaleLineAllocation` (which batches a sale line took from), `SaleStatus`, `SaleSource` (a sale from an inquiry or, with a null `InquiryId`, without one; the lines freeze unit price and unit cost, and for a senior/PWD discount the VAT removed and the discount), `SeniorPwdDiscount` (the sum)
@@ -55,7 +55,7 @@ sees `IResult`, `HttpContext` or any other ASP.NET Core type.
 | Folder | Use cases |
 | --- | --- |
 | `Auth/` | `Login` (records every sign-in outcome), `GetMe` |
-| `Catalog/` | public: `ListPublicCategories`, `ListPublicProducts`, `GetPublicProduct`; admin: `ListCategories`, `CreateCategory`, `ListProducts`, `GetProduct`, `CreateProduct`, `UpdateProduct` (shared rules in `ProductRules`) |
+| `Catalog/` | public: `ListPublicCategories`, `ListPublicProducts`, `GetPublicProduct`; admin: `ListCategories`, `CreateCategory`, `ListProducts`, `GetProduct`, `CreateProduct`, `UpdateProduct` (shared rules in `ProductRules`), `SetProductPhoto`, `RemoveProductPhoto`; public `GetProductPhoto` (helpers: `PhotoFormat`, `PhotoAddress`) |
 | `Inventory/` | `ListStockMovements`, `RecordStockMovement`, `ListBatches`, `UpdateBatch` (shared ledger rules in `StockLedger`; `StockMovementWriter` validates and writes one movement for both a manual movement and a receipt; `ExpiryRules` defines expired and expiring soon; `BatchAllocator` and `BatchPool` pick the batches a sale takes from) |
 | `Purchasing/` | `ListSuppliers`, `CreateSupplier`, `UpdateSupplier`, `ListPurchaseOrders`, `GetPurchaseOrder`, `ListProductOptions`, `SavePurchaseOrder`, `ChangePurchaseOrderStatus`, `ReceivePurchaseOrder` |
 | `Inquiries/` | `SubmitInquiry`, `ListInquiries`, `ListInquiryCustomers`, `UpdateInquiryStatus`, `UpdateInquiriesStatus`, `AddInquiryNote`, `SetInquiryFollowUp`, `GetFollowUpCount` (helper: `InquiryQueries`, with `WithItemsAndSale`, `NotesFor` and `DueOn`) |
@@ -109,6 +109,14 @@ Batches and expiry live in `Inventory/` (with a few lines in `Sales/`, `Catalog/
 - **Routes.** `StockEndpoints` adds, under `products`: `GET /api/admin/products/{id}/batches` (`ListBatches`: every batch, empty ones included, soonest expiry first with undated last, each `{ id, lotNumber, expiryDate, quantity, status }`) and `PUT /api/admin/products/{id}/batches/{batchId}` (`UpdateBatch`, body `{ lotNumber, expiryDate }`). The stock-movement request gains `batchId`, `lotNumber` and `expiryDate`, and a stock movement in the responses gains `batchId` and `lotNumber`. `GET /api/admin/products` gains `expiry=expired|soon`; the admin product JSON and `ProductRequest` gain `tracksExpiry`; `GET /api/admin/dashboard/summary` gains the expiry fields.
 - **The bell** reads the same definitions through `NotificationFeed`; its read state is described in "Notification read state" below.
 - **Concurrency and audit.** Movements, sales and voids lock the product row before reading the ledger, and batch balances are read under the same lock, so two sales cannot both take the last units of a batch. Receiving a new lot adds the lot to the existing `stock.moved` summary (`Received: +20 × Vitamin C (lot VC-2301)`); editing a batch records `batch.updated` (area Stock) with a before and after change set.
+
+Product photos live in `Catalog/` and add one table (`ProductPhotos`: `ProductId` as primary and foreign key, deleted with the product, `Content`, `ContentType`) and one column (`Products.PhotoUpdatedAt`), through the `AddProductPhotos` migration:
+
+- **Routes.** `PUT /api/admin/products/{id}/photo` (the body is the picture itself) and `DELETE` on the same address need `products` and return the product; `GET /api/catalog/products/{id}/photo` is public and not rate limited.
+- **Checks.** JPEG, PNG or WebP, decided from the first bytes (`PhotoFormat.Detect`), never from the declared type; at most 1,048,576 bytes, and the endpoint never reads more than one byte over that into memory. The server does not resize: the browser does.
+- **One address rule.** Every DTO's `imageUrl` is `PhotoAddress.For`: `/api/catalog/products/{id}/photo?v=<PhotoUpdatedAt ticks>` when there is a photo, else the old `ImageUrl` link, else null. The product form no longer takes or changes `imageUrl`. Removal clears the photo and the old link.
+- **Caching.** The photo is served with `Cache-Control: public, max-age=31536000, immutable` (a new photo has a new address) and `X-Content-Type-Options: nosniff`.
+- **Writes.** Both run under the product row lock in a transaction and record one audit entry (`product.photo_uploaded`, `product.photo_removed`), without the image. Removing when there is nothing to remove records nothing.
 
 Purchasing lives in `Purchasing/` and adds three tables (`Suppliers`, `PurchaseOrders`, `PurchaseOrderLines`), a sequence for order numbers and `StockMovements.PurchaseOrderLineId`, through the `AddPurchasing` migration, which also grants `purchasing` to Owner and Staff once:
 

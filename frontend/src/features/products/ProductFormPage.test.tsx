@@ -1,11 +1,16 @@
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { adminCategory, adminProduct } from '@/shared/test/fixtures'
 import { signedIn } from '@/shared/test/auth'
 import { jsonResponse, mockApi } from '@/shared/test/mockApi'
 import type { MockRequest } from '@/shared/test/mockApi'
 import { renderApp } from '@/shared/test/render'
+
+vi.mock('./shrinkPhoto', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./shrinkPhoto')>()),
+  shrinkPhoto: async () => new Blob(['small'], { type: 'image/jpeg' }),
+}))
 
 function setup(extra: Record<string, (request: MockRequest) => unknown> = {}, categories = [adminCategory()]) {
   return mockApi({
@@ -54,7 +59,6 @@ describe('ProductFormPage - new product', () => {
       costPrice: 2.8,
       isPrescriptionOnly: false,
       isPublished: false,
-      imageUrl: null,
       reorderLevel: 50,
       tracksExpiry: true,
       seniorPwdDiscount: true,
@@ -410,5 +414,49 @@ describe('ProductFormPage - senior/PWD discount', () => {
 
     expect(await screen.findByText('Product saved.')).toBeInTheDocument()
     expect(api.callsTo(`PUT ${URL}`)[0].body).toMatchObject({ seniorPwdDiscount: true })
+  })
+})
+
+describe('ProductFormPage - photo', () => {
+  const URL = '/api/admin/products/00000000-0000-4000-8000-0000000000a1'
+  const PHOTO = '/api/catalog/products/00000000-0000-4000-8000-0000000000a1/photo?v=1'
+
+  it('has no Image URL box and sends no imageUrl, and a new product has no photo buttons yet', async () => {
+    const user = userEvent.setup({ delay: null })
+    const api = setup({
+      [`GET ${URL}`]: () => adminProduct({ imageUrl: 'https://example.com/old.jpg' }),
+      [`PUT ${URL}`]: () => adminProduct(),
+    })
+    renderApp('/admin/products/00000000-0000-4000-8000-0000000000a1')
+
+    await user.click(await screen.findByRole('button', { name: 'Save product' }))
+
+    await screen.findByText('Product saved.')
+    expect(screen.queryByLabelText('Image URL')).not.toBeInTheDocument()
+    expect(api.callsTo(`PUT ${URL}`)[0].body).not.toHaveProperty('imageUrl')
+  })
+
+  it('tells a new product to be saved first', async () => {
+    setup()
+    renderApp('/admin/products/new')
+
+    expect(await screen.findByText('Save the product before adding a photo.')).toBeInTheDocument()
+  })
+
+  it('shows the uploaded photo and keeps unsaved typed fields', async () => {
+    const user = userEvent.setup({ delay: null })
+    let current = adminProduct()
+    setup({
+      [`GET ${URL}`]: () => current,
+      [`PUT ${URL}/photo`]: () => (current = adminProduct({ imageUrl: PHOTO })),
+    })
+    renderApp('/admin/products/00000000-0000-4000-8000-0000000000a1')
+    await user.type(await screen.findByLabelText('Name'), ' draft')
+
+    await user.upload(screen.getByLabelText('Photo file'), new File(['big'], 'photo.jpg', { type: 'image/jpeg' }))
+
+    expect(await screen.findByRole('button', { name: 'Replace photo' })).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'Paracetamol 500mg Tablet' })).toHaveAttribute('src', PHOTO)
+    expect(screen.getByLabelText('Name')).toHaveValue('Paracetamol 500mg Tablet draft')
   })
 })

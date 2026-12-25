@@ -49,8 +49,12 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
   const token = tokenStore.get()
   if (token) headers.Authorization = `Bearer ${token}`
 
-  let body: string | undefined
-  if (options.body !== undefined) {
+  let body: string | Blob | undefined
+  if (options.body instanceof Blob) {
+    // A file (a photo) goes as it is, under its own type.
+    headers['Content-Type'] = options.body.type || 'application/octet-stream'
+    body = options.body
+  } else if (options.body !== undefined) {
     headers['Content-Type'] = 'application/json'
     body = JSON.stringify(options.body)
   }
