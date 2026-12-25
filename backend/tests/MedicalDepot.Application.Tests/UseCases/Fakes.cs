@@ -157,6 +157,7 @@ internal sealed class FakeAppDbContext : IAppDbContext
     public DbSet<Sale> Sales => throw new NotSupportedException();
     public DbSet<SaleLine> SaleLines => throw new NotSupportedException();
     public DbSet<SaleLineAllocation> SaleLineAllocations => throw new NotSupportedException();
+    public DbSet<CashCount> CashCounts => throw new NotSupportedException();
     public DbSet<SystemSetting> SystemSettings => throw new NotSupportedException();
     public DbSet<RolePermission> RolePermissions => throw new NotSupportedException();
     public DbSet<AuditEntry> AuditEntries => Audit;

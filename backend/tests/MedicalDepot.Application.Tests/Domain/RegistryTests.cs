@@ -67,9 +67,12 @@ public class RegistryTests
         Assert.Equal("Inquiry demand and stock reports.", reports.Description);
         Assert.False(reports.SuperAdminOnly);
         var recordSales = Permissions.All.Single(p => p.Key == Permissions.RecordSales);
-        Assert.Equal(("Record sales", "Record sales that did not come from an inquiry and see the sales list."), (recordSales.Label, recordSales.Description));
+        Assert.Equal(("Record sales", "Record sales that did not come from an inquiry, see the sales list and count the cash at the end of the day."), (recordSales.Label, recordSales.Description));
         Assert.False(recordSales.SuperAdminOnly || recordSales.OwnerOrAbove);
         Assert.Equal("sales", Permissions.Sales);
+        Assert.Equal(
+            "Void sales, correct how a sale was paid, see revenue and profit, and see earlier days on the Sales page and earlier cash counts.",
+            Permissions.All.Single(p => p.Key == Permissions.Sales).Description);
         Assert.False(Permissions.IsSuperAdminOnly(Permissions.Sales));
     }
 
