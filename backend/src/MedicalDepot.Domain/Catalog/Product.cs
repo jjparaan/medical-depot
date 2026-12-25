@@ -27,6 +27,9 @@ public class Product
     /// <summary>Whether the senior citizen / PWD discount applies to this product.</summary>
     public bool SeniorPwdDiscount { get; set; }
     public string? ImageUrl { get; set; }
+
+    /// <summary>When the uploaded photo was last set; null when there is none. It also versions the photo's address.</summary>
+    public DateTimeOffset? PhotoUpdatedAt { get; set; }
     public int ReorderLevel { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }

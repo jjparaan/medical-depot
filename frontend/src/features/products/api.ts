@@ -22,6 +22,10 @@ export const productsApi = {
   updateProduct: (id: string, input: ProductInput) =>
     api<AdminProduct>(`/admin/products/${id}`, { method: 'PUT', body: input }),
 
+  uploadPhoto: (id: string, photo: Blob) =>
+    api<AdminProduct>(`/admin/products/${id}/photo`, { method: 'PUT', body: photo }),
+  removePhoto: (id: string) => api<AdminProduct>(`/admin/products/${id}/photo`, { method: 'DELETE' }),
+
   stockMovements: (productId: string) => api<StockMovement[]>(`/admin/products/${productId}/stock-movements`),
   recordStock: (productId: string, input: StockMovementInput) =>
     api<StockMovement>(`/admin/products/${productId}/stock-movements`, { method: 'POST', body: input }),

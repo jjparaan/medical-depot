@@ -11,7 +11,7 @@ public class TracksExpiryTests(ApiFactory factory) : IClassFixture<ApiFactory>
 {
     private static ProductRequest AsRequest(AdminProductDto p, bool tracks) => new(
         p.Sku, p.Name, p.GenericName, p.Manufacturer, p.Description, p.CategoryId, p.ProductType, p.Price, p.CostPrice,
-        p.IsPrescriptionOnly, p.IsPublished, p.ImageUrl, p.ReorderLevel, tracks);
+        p.IsPrescriptionOnly, p.IsPublished, p.ReorderLevel, tracks);
 
     [Fact]
     public async Task A_product_does_not_track_expiry_unless_asked()

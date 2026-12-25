@@ -36,6 +36,16 @@ describe('api client', () => {
     expect(mock.calls[0].body).toEqual({ a: 1 })
   })
 
+  it('sends a Blob body as it is, with its own type', async () => {
+    const mock = mockApi({ 'PUT /api/things': () => ({ ok: true }) })
+    const picture = new Blob(['bytes'], { type: 'image/jpeg' })
+
+    await api('/things', { method: 'PUT', body: picture })
+
+    expect(mock.calls[0].headers.get('Content-Type')).toBe('image/jpeg')
+    expect(mock.calls[0].body).toBe(picture)
+  })
+
   it('throws ApiError carrying the status, title and field errors', async () => {
     mockApi({
       'POST /api/things': () => jsonResponse(400, { title: 'Bad input', errors: { sku: ['Taken'] } }),

@@ -149,6 +149,7 @@ internal sealed class FakeAppDbContext : IAppDbContext
 
     public DbSet<Category> Categories => throw new NotSupportedException();
     public DbSet<Product> Products => throw new NotSupportedException();
+    public DbSet<ProductPhoto> ProductPhotos => throw new NotSupportedException();
     public DbSet<StockMovement> StockMovements => throw new NotSupportedException();
     public DbSet<StockBatch> StockBatches => throw new NotSupportedException();
     public DbSet<Inquiry> Inquiries => throw new NotSupportedException();

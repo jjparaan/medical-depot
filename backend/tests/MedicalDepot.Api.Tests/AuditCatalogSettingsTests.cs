@@ -133,7 +133,6 @@ public class AuditCatalogSettingsTests(ApiFactory factory) : IClassFixture<ApiFa
             CostPrice: 1234.5m,
             IsPrescriptionOnly: false,
             IsPublished: false,
-            ImageUrl: "https://example.com/p.png",
             ReorderLevel: 4);
 
         var response = await staff.PutJsonAsync(ProductUrl(created.Id), request);
@@ -155,7 +154,6 @@ public class AuditCatalogSettingsTests(ApiFactory factory) : IClassFixture<ApiFa
                 ("Price", "₱5.50", "₱12.00"),
                 ("Cost price", "₱3.25", "₱1,234.50"),
                 ("Published", "Yes", "No"),
-                ("Image URL", null, "https://example.com/p.png"),
                 ("Reorder level", "10", "4"),
             },
             edit.Changes.Select(c => (c.Field, c.Before, c.After)));

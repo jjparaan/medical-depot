@@ -36,7 +36,7 @@ internal static class AdminProjection
         query.Select(p => new AdminProductDto(
             p.Id, p.Sku, p.Name, p.Slug, p.GenericName, p.Manufacturer, p.Description,
             p.CategoryId, p.Category!.Name, p.ProductType, p.Price, p.CostPrice,
-            p.IsPrescriptionOnly, p.IsPublished, p.ImageUrl, p.ReorderLevel,
+            p.IsPrescriptionOnly, p.IsPublished, PhotoAddress.For(p.Id, p.PhotoUpdatedAt, p.ImageUrl), p.ReorderLevel,
             db.StockMovements.Where(m => m.ProductId == p.Id).Sum(m => (int?)m.QuantityChange) ?? 0,
             p.CreatedAt, p.UpdatedAt, p.TracksExpiry,
             db.PurchaseOrders

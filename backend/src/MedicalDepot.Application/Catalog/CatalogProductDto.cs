@@ -24,6 +24,7 @@ internal static class PublicProjection
     public static IQueryable<CatalogProductDto> Project(IAppDbContext db, IQueryable<Product> query) =>
         query.Select(p => new CatalogProductDto(
             p.Id, p.Slug, p.Name, p.GenericName, p.Manufacturer, p.Description,
-            p.CategoryId, p.Category!.Name, p.ProductType, p.Price, p.IsPrescriptionOnly, p.ImageUrl,
+            p.CategoryId, p.Category!.Name, p.ProductType, p.Price, p.IsPrescriptionOnly,
+            PhotoAddress.For(p.Id, p.PhotoUpdatedAt, p.ImageUrl),
             (db.StockMovements.Where(m => m.ProductId == p.Id).Sum(m => (int?)m.QuantityChange) ?? 0) > 0));
 }

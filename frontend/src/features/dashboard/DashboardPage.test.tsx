@@ -245,13 +245,13 @@ describe('DashboardPage', () => {
     expect(within(list).getAllByRole('button', { name: /Write off/ })).toHaveLength(1)
     await user.click(within(list).getByRole('button', { name: 'Write off lot L1 of Paracetamol 500mg' }))
 
-    const group = within(list).getByRole('group')
-    expect(group).toHaveTextContent('Write off 4 units of lot L1?')
-    expect(within(group).getByRole('button', { name: 'Confirm' })).toBeInTheDocument()
+    const dialog = screen.getByRole('dialog', { name: 'Write off lot L1 of Paracetamol 500mg?' })
+    expect(dialog).toHaveTextContent('This takes 4 units out of stock as expired.')
+    expect(within(dialog).getByRole('button', { name: 'Write off 4 units' })).toBeInTheDocument()
 
-    await user.click(within(group).getByRole('button', { name: 'Cancel' }))
-    expect(within(list).queryByRole('group')).not.toBeInTheDocument()
-    expect(within(list).getByRole('button', { name: 'Write off lot L1 of Paracetamol 500mg' })).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(within(list).getByRole('button', { name: 'Write off lot L1 of Paracetamol 500mg' })).toHaveFocus()
   })
 
   it('writes the lot off and refreshes the dashboard', async () => {
@@ -270,7 +270,7 @@ describe('DashboardPage', () => {
     renderApp('/admin/dashboard')
 
     await user.click(await screen.findByRole('button', { name: 'Write off lot L1 of Paracetamol 500mg' }))
-    await user.click(screen.getByRole('button', { name: 'Confirm' }))
+    await user.click(screen.getByRole('button', { name: 'Write off 4 units' }))
 
     await waitFor(() => expect(api.callsTo(MOVEMENTS)).toHaveLength(1))
     expect(await screen.findByText(/^Lot .+ written off\.$/)).toBeInTheDocument()
@@ -284,7 +284,7 @@ describe('DashboardPage', () => {
     expect(api.callsTo(SUMMARY).length).toBeGreaterThanOrEqual(2)
   })
 
-  it('shows the server message on the row when the write-off fails', async () => {
+  it('keeps the dialog open with the server message when the write-off fails', async () => {
     const user = userEvent.setup()
     mockApi({
       ...signedIn('Owner'),
@@ -296,11 +296,15 @@ describe('DashboardPage', () => {
     renderApp('/admin/dashboard')
 
     await user.click(await screen.findByRole('button', { name: 'Write off lot L1 of Paracetamol 500mg' }))
-    await user.click(screen.getByRole('button', { name: 'Confirm' }))
+    await user.click(screen.getByRole('button', { name: 'Write off 4 units' }))
 
-    const rows = within(screen.getByRole('list', { name: 'Expiring stock' })).getAllByRole('listitem')
-    expect(await within(rows[0]).findByRole('alert')).toHaveTextContent('That lot has only 2 units left.')
-    expect(within(rows[1]).queryByRole('alert')).not.toBeInTheDocument()
+    const dialog = screen.getByRole('dialog')
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('That lot has only 2 units left.')
+
+    // Cancelling clears the message, so the next try starts clean.
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    await user.click(screen.getByRole('button', { name: 'Write off lot L1 of Paracetamol 500mg' }))
+    expect(within(screen.getByRole('dialog')).queryByRole('alert')).not.toBeInTheDocument()
   })
 
   it('shows an investor the expiry cards and rows without Write off or product links', async () => {
