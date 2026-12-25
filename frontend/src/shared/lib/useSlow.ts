@@ -2,13 +2,17 @@ import { useEffect, useState } from 'react'
 
 /** Loading that is over sooner than this shows no shapes: they would only flash. */
 const SHAPES_AFTER_MS = 200
+/** Long after the fade is over, so that taking its class away changes nothing on screen. */
+const FORGET_AFTER_MS = 500
 
-/** Whether something has been going on long enough to show that it is. Stays true once it has. */
+/**
+ * Whether something has been going on long enough to show that it is: true once `active` has lasted 200 ms, and false again
+ * 500 ms after it ended, so that what is drawn later is not taken for what has just arrived.
+ */
 export function useSlow(active: boolean): boolean {
   const [slow, setSlow] = useState(false)
   useEffect(() => {
-    if (!active) return
-    const timer = setTimeout(() => setSlow(true), SHAPES_AFTER_MS)
+    const timer = setTimeout(() => setSlow(active), active ? SHAPES_AFTER_MS : FORGET_AFTER_MS)
     return () => clearTimeout(timer)
   }, [active])
   return slow

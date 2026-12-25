@@ -37,4 +37,28 @@ describe('Loading', () => {
     wait(500)
     expect(screen.getByText('Alcohol')).not.toHaveClass('reveal')
   })
+
+  it('takes the class away 500 ms after a slow load, so content mounted again does not fade', () => {
+    const page = render(<Page pending />)
+    wait(200)
+    page.rerender(<Page pending={false} />)
+    wait(499)
+    expect(screen.getByText('Alcohol')).toHaveClass('reveal')
+    wait(1)
+    expect(screen.getByText('Alcohol')).not.toHaveClass('reveal')
+  })
+
+  it('gives no class to content that is mounted again later', () => {
+    function List({ pending, empty }: { pending: boolean; empty: boolean }) {
+      const reveal = useReveal(pending)
+      return pending || empty ? null : <p className={reveal}>Alcohol</p>
+    }
+    const list = render(<List pending empty={false} />)
+    wait(200)
+    list.rerender(<List pending={false} empty={false} />)
+    wait(500)
+    list.rerender(<List pending={false} empty />)
+    list.rerender(<List pending={false} empty={false} />)
+    expect(screen.getByText('Alcohol')).not.toHaveClass('reveal')
+  })
 })
