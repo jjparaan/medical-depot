@@ -12,7 +12,7 @@ frontend/src/
   app/                      composition only, no business logic
     App.tsx                 the route table
     AppProviders.tsx        QueryClient + the app-wide contexts (auth, inquiry cart)
-    layouts/                AdminLayout, PublicLayout (navigation shells) and their tests
+    layouts/                AdminLayout, PublicLayout (navigation shells), AdminLoading (the admin shell while the sign-in is checked) and tests
     pages/                  app-level shells: NotFoundPage, AdminHome (redirect to the user's first module)
   features/
     auth/                   AuthContext, ProtectedRoute, access.ts (modules, permissions, default path),
@@ -170,6 +170,8 @@ Four small effects, each built once in `shared`: toggles, a gliding highlight, l
 **Toggle or checkbox?** "Is this on or off?" is a toggle. Ticking several items from a list is a checkbox (the modules on the Roles page). A toggle in a filter bar works at once; in a form it takes effect on **Save**.
 
 **Loading shapes are for a first load.** Lists that filter, sort or page keep the present rows meanwhile (`keepPreviousData`).
+
+**A refresh of an admin page** first checks the sign-in. `ProtectedRoute` shows its `loading` prop meanwhile: `AdminLoading`, the top bar and the empty sidebar, with grey lines after 200 ms.
 
 ## Adding a slice
 

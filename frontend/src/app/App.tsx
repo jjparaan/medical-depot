@@ -1,6 +1,7 @@
 import { Route, Routes } from 'react-router-dom'
 import { LoginPage, NoAccessPage, ProtectedRoute } from '@/features/auth'
 import { AdminLayout } from './layouts/AdminLayout'
+import { AdminLoading } from './layouts/AdminLoading'
 import { PublicLayout } from './layouts/PublicLayout'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { AdminHome } from './pages/AdminHome'
@@ -28,7 +29,7 @@ export function App() {
         <Route path="*" element={<NotFoundPage />} />
       </Route>
 
-      <Route path="admin" element={<ProtectedRoute />}>
+      <Route path="admin" element={<ProtectedRoute loading={<AdminLoading />} />}>
         <Route element={<AdminLayout />}>
           <Route index element={<AdminHome />} />
           <Route path="no-access" element={<NoAccessPage />} />

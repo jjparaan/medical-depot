@@ -73,7 +73,9 @@ Grey shapes in place of the "Loading…" lines, then a 150 ms fade into the cont
 - **Screen readers:** the present words ("Loading products…") stay as a status message; the shapes are hidden from them.
 - **Errors and empty lists** replace the shapes at once, with today's words and Retry buttons.
 - The shapes do not pulse or shimmer.
-- **Not changed:** the sign-in check when the app opens ("Loading…"), and buttons that say "Uploading…".
+- **The sign-in check** when an admin page is refreshed (added after the user's test): the top bar and the empty sidebar are
+  there at once. After 200 ms grey lines take the place of the menu and the page's title.
+- **Not changed:** buttons that say "Uploading…".
 
 ## 3. Opening from the button
 
