@@ -1,6 +1,6 @@
 # Motion effects: design
 
-Date: 2026-12-25. Status: awaiting review.
+Date: 2026-12-25. Status: approved.
 
 ## Goal
 
@@ -58,9 +58,9 @@ Grey shapes in place of the "Loading…" lines, then a 150 ms fade into the cont
 
 | Shape | Used for |
 |-------|----------|
-| Table rows | Products, orders, suppliers, sales, users, settings, audit log, reports, earlier cash counts |
+| Table rows | Suppliers, sales, users, settings, audit log, reports, earlier cash counts |
 | Product cards | Shop |
-| Cards | Inquiries |
+| Cards | Products, purchasing orders (two columns), inquiries (one column) |
 | Figures | Dashboard, sales summary |
 | Form or details | Product form and page, order form and page, sale page, cash count, Mark as sold, roles |
 
