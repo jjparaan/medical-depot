@@ -11,6 +11,7 @@ import { SortSelect } from '@/shared/components/SortSelect'
 import { formatExpiryDate, formatMoney } from '@/shared/lib/format'
 import { sortParams, type Sort, type SortColumn } from '@/shared/lib/sorting'
 import { useDebouncedSearch } from '@/shared/lib/useDebouncedSearch'
+import { useGlide } from '@/shared/lib/useGlide'
 
 const filters: { label: string; value: PurchaseOrderStatus | '' }[] = [
   { label: 'All', value: '' },
@@ -34,6 +35,7 @@ export function OrdersPage() {
   const [status, setStatus] = useState<PurchaseOrderStatus | ''>('')
   const [page, setPage] = useState(1)
   const [sort, setSort] = useState(newestFirst)
+  const chips = useGlide<HTMLDivElement>(status)
   const { input, setInput, term } = useDebouncedSearch(() => setPage(1))
 
   const orders = useQuery({
@@ -53,7 +55,7 @@ export function OrdersPage() {
       <PurchasingTabs />
 
       <FilterBar label="Filter orders">
-        <div className="chips" role="group" aria-label="Filter by status">
+        <div ref={chips} className="chips glide" role="group" aria-label="Filter by status">
           {filters.map((filter) => (
             <button
               key={filter.label}

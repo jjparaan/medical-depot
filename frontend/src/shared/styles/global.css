@@ -108,16 +108,26 @@ ul { margin: 0; padding: 0; list-style: none; }
 .badge--good { background: var(--color-success-bg); color: var(--color-success-text); }
 .chips { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .chip { flex: none; min-height: 44px; padding: 0.4rem 0.9rem; border: 1px solid var(--color-border); border-radius: 999px; background: var(--color-surface); font: inherit; cursor: pointer; }
-.chip[aria-pressed='true'] { border-color: var(--color-primary); background: var(--color-primary); color: #fff; }
+.chip[aria-pressed='true'] { border-color: var(--color-primary); color: #fff; }
 /* A pill that is a radio button: the input is hidden from sight only, and the label shows its state. */
 .choice-group { min-width: 0; margin: 0; padding: 0; border: 0; }
 .choice-group legend { margin-bottom: 0.25rem; padding: 0; font-weight: 600; }
 .chip--choice { position: relative; display: inline-flex; align-items: center; }
 .chip--choice input { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; }
-.chip--choice:has(input:checked) { border-color: var(--color-primary); background: var(--color-primary); color: #fff; }
+.chip--choice:has(input:checked) { border-color: var(--color-primary); color: #fff; }
 .chip--choice:has(input:focus-visible) { outline: 3px solid var(--color-primary); outline-offset: 2px; }
 .chip--choice:has(input[aria-disabled='true']) { opacity: 0.55; cursor: not-allowed; }
 @media (forced-colors: active) { .chip--choice:has(input:checked) { border: 3px solid Highlight; } }
+/* One choice of several. The chosen item's highlight is its ::after and the surface of every pill its ::before, both below the
+   words: a highlight on its way (see "motion") passes over the surfaces and under the words of the pills in between. */
+.glide { isolation: isolate; }
+.glide > .chip, .glide > .btn { position: relative; background: none; }
+.glide > .chip::before, .glide > .btn::before { content: ''; position: absolute; inset: -1px; z-index: -2; border-radius: inherit; background: var(--color-surface); }
+.glide > .chip[aria-pressed='true']::after, .glide > .btn[aria-pressed='true']::after, .glide > .chip--choice:has(input:checked)::after { content: ''; position: absolute; inset: -1px; z-index: -1; border-radius: inherit; background: var(--color-primary); }
+.glide > .btn[aria-pressed='true'] { border-color: var(--color-primary); color: #fff; }
+.glide > .btn[aria-pressed='true']:hover::after { background: var(--color-primary-dark); }
+/* A border, not a background: high-contrast mode keeps it. */
+.tabs a[aria-current='page']::after { content: ''; position: absolute; right: 0; bottom: 0; left: 0; border-bottom: 3px solid var(--color-primary); }
 .payment-change { display: flex; align-items: center; min-height: 44px; margin: 0; font-weight: 600; }
 .pagination { display: flex; align-items: center; justify-content: center; gap: 1rem; margin-top: 1rem; }
 
@@ -680,8 +690,8 @@ input[type='checkbox'].toggle:checked, .field input[type='checkbox'].toggle:chec
 
 /* ---- purchasing: the tabs, the product picker and the order's lines ---- */
 .tabs { display: flex; flex-wrap: wrap; column-gap: 1.5rem; border-bottom: 1px solid var(--color-border); }
-.tabs a { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; border-bottom: 3px solid transparent; color: var(--color-muted); font-weight: 600; text-decoration: none; }
-.tabs a[aria-current='page'] { border-bottom-color: var(--color-primary); color: var(--color-primary); }
+.tabs a { display: inline-flex; align-items: center; justify-content: center; position: relative; min-width: 44px; min-height: 44px; padding-bottom: 3px; color: var(--color-muted); font-weight: 600; text-decoration: none; }
+.tabs a[aria-current='page'] { color: var(--color-primary); }
 .order-card__supplier { display: block; overflow-wrap: anywhere; }
 .suppliers-table th, .suppliers-table td { overflow-wrap: anywhere; }
 .picker { max-height: 18rem; overflow-y: auto; border: 1px solid var(--color-border); border-radius: 8px; }
@@ -733,10 +743,18 @@ input[type='checkbox'].toggle:checked, .field input[type='checkbox'].toggle:chec
 
 /* ---- motion. Only transform and opacity move (and the text colour of pills and tabs); times are on :root. ---- */
 .toggle::before { transition: transform var(--motion-toggle) var(--motion-ease); }
+.glide > .chip, .glide > .btn, .tabs a { transition: color var(--motion-glide) var(--motion-ease); }
+.glide > [data-glide]::after { transform-origin: left center; }
+.glide > [data-glide='move']::after { animation: glide-move var(--motion-glide) var(--motion-ease); }
+.glide > [data-glide='fade']::after { animation: fade-in var(--motion-glide) var(--motion-ease); }
+@keyframes glide-move { from { transform: translateX(var(--glide-x)) scaleX(var(--glide-scale)); } }
+@keyframes fade-in { from { opacity: 0; } }
 
 /* Someone who asked their device for less motion gets every final state at once. Keep this last in the section. */
 @media (prefers-reduced-motion: reduce) {
   .toggle::before { transition: none; }
+  .glide > .chip, .glide > .btn, .tabs a { transition: none; }
+  .glide > [data-glide='move']::after, .glide > [data-glide='fade']::after { animation: none; }
 }
 
 /* ---- daily sales report, printed or saved as PDF. Every rule is scoped to .daily-report, so the sales slip prints as before. ---- */

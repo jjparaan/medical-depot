@@ -11,6 +11,7 @@ import { FilterBar, TextFilter } from '@/shared/components/FilterBar'
 import { Pagination } from '@/shared/components/Pagination'
 import { notify } from '@/shared/lib/notify'
 import { useDebouncedSearch } from '@/shared/lib/useDebouncedSearch'
+import { useGlide } from '@/shared/lib/useGlide'
 
 const filters: { label: string; value: InquiryStatus | '' }[] = [
   { label: 'All', value: '' },
@@ -34,6 +35,7 @@ export function InquiriesPage() {
     else next.delete('followUp')
     setSearchParams(next, { replace: true })
   }
+  const chips = useGlide<HTMLDivElement>(dueOnly ? 'due' : status)
   const [grouped, setGrouped] = useState(true)
   const [page, setPage] = useState(1)
   const { input: searchInput, setInput: setSearchInput, term: search, clear: clearSearch } = useDebouncedSearch(() => setPage(1), linkedCustomer)
@@ -115,7 +117,7 @@ export function InquiriesPage() {
       <h1>Inquiries</h1>
 
       <FilterBar label="Filter inquiries">
-        <div className="chips" role="group" aria-label="Filter by status">
+        <div ref={chips} className="chips glide" role="group" aria-label="Filter by status">
           {filters.map((filter) => (
             <button
               key={filter.label}

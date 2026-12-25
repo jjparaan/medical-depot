@@ -10,6 +10,7 @@ import { RangeSelector } from './RangeSelector'
 import { TopInquiredReport } from './TopInquiredReport'
 import type { RangeValue } from './types'
 import { useAuth } from '@/features/auth'
+import { useGlide } from '@/shared/lib/useGlide'
 
 /** One tab per report. The first is shown when the address names none. */
 const TABS = [
@@ -33,6 +34,7 @@ export function ReportsPage() {
   const { can } = useAuth()
   const tabs = TABS.filter((item) => item.key !== 'sales' || can('sales'))
   const tab = tabs.find((item) => item.key === params.get('report'))?.key ?? TABS[0].key
+  const tabLinks = useGlide<HTMLElement>(tab)
 
   if (options.isPending) return <p role="status">Loading reports…</p>
   if (options.isError) {
@@ -55,7 +57,7 @@ export function ReportsPage() {
           ? 'What was sold, by day in Philippine time. Voided sales are left out of totals.'
           : 'Where customer interest is. An inquiry is interest, not a sale, so these figures are demand, not revenue.'}
       </p>
-      <nav className="tabs" aria-label="Reports">
+      <nav ref={tabLinks} className="tabs glide" aria-label="Reports">
         {tabs.map((item) => (
           <Link
             key={item.key}
