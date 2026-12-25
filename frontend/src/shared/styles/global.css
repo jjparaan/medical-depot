@@ -414,6 +414,8 @@ input[type='checkbox'].toggle:checked, .field input[type='checkbox'].toggle:chec
   .skeleton__row { grid-template-columns: minmax(0, 1fr); gap: 0.75rem; padding: 1rem; border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-surface); }
 }
 @media (forced-colors: active) { .skeleton__line { border: 1px solid GrayText; } }
+/* A form inside a window is not a second box in it. */
+.modal .skeleton.card { padding: 0; border: 0; }
 /* Dialog buttons: Cancel then the main action, at the right. */
 .row--actions { justify-content: flex-end; }
 
@@ -771,6 +773,27 @@ input[type='checkbox'].toggle:checked, .field input[type='checkbox'].toggle:chec
 @keyframes glide-move { from { transform: translateX(var(--glide-x)) scaleX(var(--glide-scale)); } }
 @keyframes fade-in { from { opacity: 0; } }
 .reveal { animation: fade-in var(--motion-reveal) var(--motion-ease); }
+/* Panels grow from their button; windows fade in with the page behind them and settle from a little towards their button.
+   All of them close at once. */
+.datepicker__popup, .bell__panel { transform-origin: top left; animation: panel-in var(--motion-panel) var(--motion-ease); }
+.bell__panel { transform-origin: top right; }
+/* On phones the notification panel spans the screen. */
+@media (max-width: 639px) {
+  .bell__panel { transform-origin: top; }
+}
+.filters__date--end .datepicker__popup { transform-origin: top right; }
+.modal-backdrop { animation: fade-in var(--motion-window) var(--motion-ease); }
+@media (min-width: 720px) {
+  .modal[data-opens-from] { animation: window-in var(--motion-window) var(--motion-ease); }
+}
+@media (max-width: 719px) {
+  .filters__date--end .datepicker__popup { transform-origin: top left; }
+}
+@supports (appearance: base-select) {
+  .field select::picker(select) { transform-origin: top; animation: panel-in var(--motion-panel) var(--motion-ease); }
+}
+@keyframes panel-in { from { opacity: 0; transform: scale(0.96); } }
+@keyframes window-in { from { transform: translate(var(--open-x), var(--open-y)) scale(0.96); } }
 
 /* Someone who asked their device for less motion gets every final state at once. Keep this last in the section. */
 @media (prefers-reduced-motion: reduce) {
@@ -778,6 +801,11 @@ input[type='checkbox'].toggle:checked, .field input[type='checkbox'].toggle:chec
   .glide > .chip, .glide > .btn, .tabs a { transition: none; }
   .glide > [data-glide='move']::after, .glide > [data-glide='fade']::after { animation: none; }
   .reveal { animation: none; }
+  .datepicker__popup, .bell__panel, .modal-backdrop, .modal[data-opens-from] { animation: none; }
+  /* On its own: a browser that does not know this selector would drop a whole rule that shared it. */
+  @supports (appearance: base-select) {
+    .field select::picker(select) { animation: none; }
+  }
 }
 
 /* ---- daily sales report, printed or saved as PDF. Every rule is scoped to .daily-report, so the sales slip prints as before. ---- */
