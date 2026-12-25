@@ -137,7 +137,7 @@ public class RbacMatrixTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/admin/users")).StatusCode);
     }
 
-    // Every /api/admin endpoint and the one permission it requires. Adding an admin route without a row here, removing a row's
+    // Every /api/admin endpoint and the permission it requires ("a&b": it takes both). Adding an admin route without a row here, removing a row's
     // route, or changing (or dropping) a route's permission makes the test below fail.
     private static readonly string[] ExpectedAdminRoutes =
     [
@@ -147,6 +147,8 @@ public class RbacMatrixTests(ApiFactory factory) : IClassFixture<ApiFactory>
         "GET /api/admin/reports/demand-vs-stock => reports",
         "GET /api/admin/reports/inquiry-volume => reports",
         "GET /api/admin/reports/open-inquiries => reports",
+        "GET /api/admin/reports/sales => reports&sales",
+        "GET /api/admin/reports/sales/{day} => reports&sales",
         "GET /api/admin/categories => products",
         "POST /api/admin/categories => products",
         "GET /api/admin/products => products",
@@ -181,7 +183,7 @@ public class RbacMatrixTests(ApiFactory factory) : IClassFixture<ApiFactory>
         "GET /api/admin/sales => record_sales",
         "POST /api/admin/sales => record_sales",
         "GET /api/admin/sales/product-options => record_sales",
-        "GET /api/admin/sales/store-info => record_sales|inquiries",
+        "GET /api/admin/sales/store-info => record_sales|inquiries|sales",
         "GET /api/admin/sales/{id:guid} => record_sales",
         "GET /api/admin/sales/summary => sales",
         "POST /api/admin/sales/{id:guid}/void => sales",
@@ -220,8 +222,9 @@ public class RbacMatrixTests(ApiFactory factory) : IClassFixture<ApiFactory>
             var policies = endpoint.Metadata.GetOrderedMetadata<Microsoft.AspNetCore.Authorization.IAuthorizeData>()
                 .Select(a => a.Policy).Where(p => p is not null).ToList();
             Assert.Empty(endpoint.Metadata.GetOrderedMetadata<Microsoft.AspNetCore.Authorization.IAllowAnonymous>());
-            var permission = Assert.Single(policies, p => p!.StartsWith("permission:", StringComparison.Ordinal))!["permission:".Length..];
-            Assert.Single(policies); // nothing else (such as an old role policy) stacked on top
+            Assert.NotEmpty(policies);
+            Assert.All(policies, p => Assert.StartsWith("permission:", p)); // no old role policy stacked on top
+            var permission = string.Join("&", policies.Select(p => p!["permission:".Length..]));
             foreach (var method in methods) actual.Add($"{method} {pattern} => {permission}");
         }
 

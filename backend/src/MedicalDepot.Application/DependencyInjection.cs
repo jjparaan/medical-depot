@@ -93,6 +93,8 @@ public static class DependencyInjection
         // Reports
         services.AddScoped<GetReportOptions>();
         services.AddScoped<GetTopInquired>();
+        services.AddScoped<GetDailySales>();
+        services.AddScoped<GetSalesDay>();
         services.AddScoped<GetDemandVsStock>();
         services.AddScoped<GetInquiryVolume>();
         services.AddScoped<GetOpenInquiries>();

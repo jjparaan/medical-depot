@@ -2,12 +2,14 @@ import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { reportsApi } from './api'
+import { DailySalesReport } from './DailySalesReport'
 import { DemandVsStockReport } from './DemandVsStockReport'
 import { InquiryVolumeReport } from './InquiryVolumeReport'
 import { OpenInquiriesReport } from './OpenInquiriesReport'
 import { RangeSelector } from './RangeSelector'
 import { TopInquiredReport } from './TopInquiredReport'
 import type { RangeValue } from './types'
+import { useAuth } from '@/features/auth'
 
 /** One tab per report. The first is shown when the address names none. */
 const TABS = [
@@ -15,18 +17,22 @@ const TABS = [
   { key: 'demand', label: 'Demand vs stock' },
   { key: 'volume', label: 'Inquiry volume' },
   { key: 'open', label: 'Open inquiries' },
+  { key: 'sales', label: 'Daily sales' },
 ] as const
 
 /**
  * The Reports module. One report at a time, named by `?report=`, so a refresh or Back keeps your place; only the report
- * shown is loaded. The period selector applies to every report but Open inquiries, and survives a change of tab.
+ * shown is loaded. The period selector applies to the inquiry reports but Open inquiries, and survives a change of tab.
+ * Daily sales is only there for someone who holds the sales permission, and picks its own dates.
  * The period choices come from /reports/options (System Config is not readable by every reader of Reports).
  */
 export function ReportsPage() {
   const options = useQuery({ queryKey: ['admin', 'reports', 'options'], queryFn: reportsApi.options })
   const [chosen, setChosen] = useState<RangeValue | null>(null)
   const [params] = useSearchParams()
-  const tab = TABS.find((item) => item.key === params.get('report'))?.key ?? TABS[0].key
+  const { can } = useAuth()
+  const tabs = TABS.filter((item) => item.key !== 'sales' || can('sales'))
+  const tab = tabs.find((item) => item.key === params.get('report'))?.key ?? TABS[0].key
 
   if (options.isPending) return <p role="status">Loading reports…</p>
   if (options.isError) {
@@ -43,10 +49,14 @@ export function ReportsPage() {
   const range = chosen ?? options.data.defaultDays
   return (
     <div className="stack">
-      <h1>Reports</h1>
-      <p className="muted">Where customer interest is. An inquiry is interest, not a sale, so these figures are demand, not revenue.</p>
+      <h1 className="page-intro">Reports</h1>
+      <p className="muted page-intro">
+        {tab === 'sales'
+          ? 'What was sold, by day in Philippine time. Voided sales are left out of totals.'
+          : 'Where customer interest is. An inquiry is interest, not a sale, so these figures are demand, not revenue.'}
+      </p>
       <nav className="tabs" aria-label="Reports">
-        {TABS.map((item) => (
+        {tabs.map((item) => (
           <Link
             key={item.key}
             to={{ search: item.key === TABS[0].key ? '' : `?report=${item.key}` }}
@@ -56,11 +66,12 @@ export function ReportsPage() {
           </Link>
         ))}
       </nav>
-      {tab !== 'open' && <RangeSelector rangeDays={options.data.rangeDays} value={range} onChange={setChosen} />}
+      {tab !== 'open' && tab !== 'sales' && <RangeSelector rangeDays={options.data.rangeDays} value={range} onChange={setChosen} />}
       {tab === 'top' && <TopInquiredReport range={range} />}
       {tab === 'demand' && <DemandVsStockReport range={range} />}
       {tab === 'volume' && <InquiryVolumeReport range={range} />}
       {tab === 'open' && <OpenInquiriesReport />}
+      {tab === 'sales' && <DailySalesReport />}
     </div>
   )
 }

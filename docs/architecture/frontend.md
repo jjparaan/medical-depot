@@ -30,7 +30,9 @@ frontend/src/
     dashboard/              DashboardPage (renders the sales cards, the Follow-ups due card and the expiry cards), ExpiryRow (a flagged lot, with an inline Write off), api, types
     purchasing/             OrdersPage, OrderFormPage, OrderPage (with ReceiveModal and EditDetailsModal), SuppliersPage, SupplierModal, api, types
     reports/                ReportsPage, RangeSelector, one component per report (TopInquiredReport, DemandVsStockReport,
-                            InquiryVolumeReport, OpenInquiriesReport), csv.ts (Export CSV), api, types
+                            InquiryVolumeReport, OpenInquiriesReport), DailySalesReport (DailySalesRange and DailySalesDay, salesCsv.ts,
+                            BackToDays, PrintParts: the Print / Save as PDF button and the printed header; the print rules are in global.css),
+                            csv.ts (Export CSV), api, types
     users/                  UsersPage, api, types
     settings/               SystemConfigPage, api, types
     roles/                  RolesPage (state, save, dialogs), RoleList, RoleDetail, roleHelpers, AddRoleModal, DeleteRoleModal, api, types
@@ -67,7 +69,7 @@ Why:
 - **No hidden coupling.** A slice's `index.ts` is the contract. Anything not exported there can be refactored freely; anything
   exported is a deliberate dependency. Deep imports would turn every file into public API.
 - **No cycles.** `SLICES` is an explicit allow-list of slice-to-slice dependencies (today: `catalog` -> `inquiry-cart`;
-  `purchasing`, `reports`, `roles`, `sales`, `users` -> `auth`; `dashboard` -> `auth`, `products`, `sales`; `inquiries` -> `sales`; `notifications` -> `auth`; `audit` -> nothing; see the table below). A new edge is a visible one-line change in review, and a cycle cannot appear
+  `purchasing`, `reports`, `roles`, `sales`, `users` -> `auth`; `dashboard` -> `auth`, `products`, `sales`; `reports` also -> `sales`; `inquiries` -> `sales`; `notifications` -> `auth`; `audit` -> nothing; see the table below). A new edge is a visible one-line change in review, and a cycle cannot appear
   by accident. When two slices would need each other, move the tiny shared piece to `shared/` or give one slice its own
   structural type (the cart declares `CartProduct` instead of importing the catalog's `CatalogProduct`, which would have made
   `catalog` <-> `inquiry-cart` a cycle).
@@ -81,11 +83,12 @@ The allowed slice-to-slice dependencies (`SLICES` in `eslint.config.js`; a slice
 | `dashboard` | `auth`, `products`, `sales` |
 | `inquiries` | `sales` |
 | `notifications` | `auth` |
-| `purchasing`, `reports`, `roles`, `users` | `auth` |
+| `purchasing`, `roles`, `users` | `auth` |
+| `reports` | `auth`, `sales` |
 | `sales` | `auth` |
 | `audit` | nothing (only `shared`) |
 
-`sales` owns everything about recording, listing, voiding and totalling sales and exports its parts through `index.ts` (its three pages, `MarkSoldModal`, `SaleDetails`, `SalesSummarySection` and the `Sale` types). It reads `useAuth().can('sales')` from `auth` to decide what to show (`SaleDetails` shows **Void sale**, `SalesSummarySection` renders nothing without the permission). The `inquiries` page renders `MarkSoldModal` and `SaleDetails` on a row, and the dashboard renders `SalesSummarySection`, so neither needs to know how sales work; `sales` imports neither of them, so there is no cycle. The pages belong to the `record_sales` permission, whose `modulePaths` entry is the menu item **Sales**; `sales` itself has a row on the Roles page but no entry in `modulePaths`.
+`sales` owns everything about recording, listing, voiding and totalling sales and exports its parts through `index.ts` (its three pages, `MarkSoldModal`, `SaleDetails`, `SalesSummarySection`, the labels, `storeInfoQuery` for the store name on a printed report, and the `Sale` types). It reads `useAuth().can('sales')` from `auth` to decide what to show (`SaleDetails` shows **Void sale**, `SalesSummarySection` renders nothing without the permission). The `inquiries` page renders `MarkSoldModal` and `SaleDetails` on a row, and the dashboard renders `SalesSummarySection`, so neither needs to know how sales work; `sales` imports neither of them, so there is no cycle. The pages belong to the `record_sales` permission, whose `modulePaths` entry is the menu item **Sales**; `sales` itself has a row on the Roles page but no entry in `modulePaths`.
 
 **The Sales pages.** `SalesPage` (`/admin/sales`) is a server-paged, server-sorted table; it shows the period chips and sends `period` only for a holder of `sales`, since the server gives everyone else today's sales. `NewSalePage` creates the sale's id once per form (`newId` in `shared/lib`, because `crypto.randomUUID` is missing on plain HTTP), so pressing **Record sale** again after a network error is safe. A failure that arrives after the form is gone becomes an error toast. The answer can therefore be a sale recorded earlier: `announce` says "Sale recorded." only when the sale is completed and equals what was sent, and warns otherwise. Errors keyed `lines[i]` are moved to the product sent at position i, so they stay with their row when another is removed. `SalePage` reuses `VoidSaleModal`; its **View inquiry** link passes the customer's name in the history state (`state={{ customer }}`), which `InquiriesPage` reads on arrival to search that customer under **All**. The name stays out of the address, and `sales` needs no edge to `inquiries`.
 

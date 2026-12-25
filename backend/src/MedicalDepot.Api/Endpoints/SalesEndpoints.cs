@@ -15,8 +15,8 @@ public static class SalesEndpoints
         record.MapGet("/product-options", ProductOptions);
         record.MapGet("/{id:guid}", Get);
 
-        // Also for whoever records a sale from an inquiry, who may not hold record_sales; so it sits outside the group.
-        app.MapGet("/api/admin/sales/store-info", StoreInfo).RequirePermission(PermissionPolicy.RecordsAnySale);
+        // Also for whoever records a sale from an inquiry or reads the sales report, who may not hold record_sales; so it sits outside the group.
+        app.MapGet("/api/admin/sales/store-info", StoreInfo).RequirePermission(PermissionPolicy.ReadsStoreInfo);
 
         var manage = app.MapGroup("/api/admin/sales").RequirePermission(Permissions.Sales);
         manage.MapGet("/summary", Summary);

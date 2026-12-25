@@ -7,7 +7,7 @@ import { renderApp } from '@/shared/test/render'
 import { ROUTES, reportOptions, reportsServer } from './reportsFixtures'
 
 describe('ReportsPage', () => {
-  it('shows one report at a time behind four tabs, starting on Top products', async () => {
+  it('shows one report at a time behind five tabs, starting on Top products', async () => {
     const server = mockApi({ ...signedIn('Owner'), ...reportsServer() })
 
     renderApp('/admin/reports')
@@ -15,7 +15,7 @@ describe('ReportsPage', () => {
     expect(await screen.findByRole('heading', { name: 'Most inquired products' })).toBeInTheDocument()
     const tabs = within(screen.getByRole('navigation', { name: 'Reports' }))
     expect(tabs.getAllByRole('link').map((a) => a.textContent)).toEqual([
-      'Top products', 'Demand vs stock', 'Inquiry volume', 'Open inquiries',
+      'Top products', 'Demand vs stock', 'Inquiry volume', 'Open inquiries', 'Daily sales',
     ])
     expect(tabs.getByRole('link', { name: 'Top products' })).toHaveAttribute('aria-current', 'page')
     expect(screen.queryByRole('heading', { name: 'Demand vs stock' })).not.toBeInTheDocument()
@@ -24,6 +24,7 @@ describe('ReportsPage', () => {
     expect(server.callsTo(ROUTES.demand)).toHaveLength(0)
     expect(server.callsTo(ROUTES.volume)).toHaveLength(0)
     expect(server.callsTo(ROUTES.open)).toHaveLength(0)
+    expect(server.callsTo(ROUTES.dailySales)).toHaveLength(0)
   })
 
   it('opens the report its tab names, and hides the period on Open inquiries', async () => {

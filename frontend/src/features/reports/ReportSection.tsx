@@ -9,7 +9,9 @@ interface Props<T> {
   query: UseQueryResult<T>
   isEmpty: (data: T) => boolean
   emptyText: string
-  onExport: (data: T) => void
+  /** Leave out for a section with nothing to export. */
+  onExport?: (data: T) => void
+  exportLabel?: string
   children: (data: T) => ReactNode
 }
 
@@ -17,18 +19,18 @@ interface Props<T> {
  * One report's card: heading, what it means, and exactly one of loading, error (with Retry), empty or the content.
  * Each report owns its query, so one failing report never blanks the page.
  */
-export function ReportSection<T>({ id, title, intro, query, isEmpty, emptyText, onExport, children }: Props<T>) {
+export function ReportSection<T>({ id, title, intro, query, isEmpty, emptyText, onExport, exportLabel = 'Export CSV', children }: Props<T>) {
   const headingId = `${id}-heading`
   const data = query.isSuccess ? query.data : undefined
-  const showExport = data !== undefined && !isEmpty(data)
+  const exportable = data !== undefined && !isEmpty(data)
 
   return (
     <section aria-labelledby={headingId} className="card stack report">
       <div className="row row--between">
         <h2 id={headingId}>{title}</h2>
-        {showExport && (
+        {onExport && exportable && (
           <button type="button" className="btn" onClick={() => onExport(data)}>
-            Export CSV
+            {exportLabel}
           </button>
         )}
       </div>

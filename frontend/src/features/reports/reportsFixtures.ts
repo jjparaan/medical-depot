@@ -1,5 +1,13 @@
 import type { MockRequest } from '@/shared/test/mockApi'
-import type { DemandStockRow, InquiryVolume, OpenInquiries, ReportOptions, TopInquiredRow } from './types'
+import type {
+  DailySales,
+  DemandStockRow,
+  InquiryVolume,
+  OpenInquiries,
+  ReportOptions,
+  SalesDay,
+  TopInquiredRow,
+} from './types'
 
 export const ROUTES = {
   options: 'GET /api/admin/reports/options',
@@ -7,6 +15,10 @@ export const ROUTES = {
   demand: 'GET /api/admin/reports/demand-vs-stock',
   volume: 'GET /api/admin/reports/inquiry-volume',
   open: 'GET /api/admin/reports/open-inquiries',
+  dailySales: 'GET /api/admin/reports/sales',
+  /** The day `salesDay()` describes. */
+  salesDay: 'GET /api/admin/reports/sales/2026-12-24',
+  storeInfo: 'GET /api/admin/sales/store-info',
 } as const
 
 export const reportOptions = (overrides: Partial<ReportOptions> = {}): ReportOptions => ({
@@ -62,6 +74,37 @@ export const openReport = (): OpenInquiries => ({
   ],
 })
 
+/** Three days, newest first; the middle one had no sales. */
+export const dailySales = (): DailySales => ({
+  from: '2026-12-22',
+  to: '2026-12-24',
+  days: [
+    { date: '2026-12-24', salesCount: 2, revenue: 1280, vatRemoved: 12, discount: 20, cost: 700, profit: 580 },
+    { date: '2026-12-23', salesCount: 0, revenue: 0, vatRemoved: 0, discount: 0, cost: 0, profit: 0 },
+    { date: '2026-12-22', salesCount: 1, revenue: 500, vatRemoved: 0, discount: 0, cost: 300, profit: 200 },
+  ],
+  total: { salesCount: 3, revenue: 1780, vatRemoved: 12, discount: 20, cost: 1000, profit: 780 },
+})
+
+/** Two completed sales and one voided, oldest first. */
+export const salesDay = (): SalesDay => ({
+  date: '2026-12-24',
+  total: { salesCount: 2, revenue: 1280, vatRemoved: 12, discount: 20, cost: 700, profit: 580 },
+  sales: [
+    { id: 's1', soldAt: '2026-12-24T01:15:00Z', customerName: 'Ana Reyes', source: 'Inquiry', discountType: 'Senior', voided: false, total: 80, soldBy: 'Olive Owner' },
+    { id: 's2', soldAt: '2026-12-24T03:30:00Z', customerName: null, source: 'WalkIn', discountType: null, voided: true, total: 999, soldBy: 'Sam Staff' },
+    { id: 's3', soldAt: '2026-12-24T06:45:00Z', customerName: 'Ben Cruz', source: 'Phone', discountType: null, voided: false, total: 1200, soldBy: 'Sam Staff' },
+  ],
+  items: [
+    { productId: 'p3', name: 'Blood Pressure Monitor', quantity: 1, revenue: 1200, cost: 650, profit: 550 },
+    { productId: 'p1', name: 'Paracetamol 500mg', quantity: 4, revenue: 80, cost: 50, profit: 30 },
+  ],
+  discounts: [
+    { type: 'Senior', salesCount: 1, vatRemoved: 12, discount: 20 },
+    { type: 'Pwd', salesCount: 0, vatRemoved: 0, discount: 0 },
+  ],
+})
+
 type Handler = (request: MockRequest) => unknown
 
 /** Routes for every report endpoint; pass overrides to change or fail one. */
@@ -71,5 +114,8 @@ export const reportsServer = (overrides: Record<string, Handler> = {}): Record<s
   [ROUTES.demand]: () => demandRows(),
   [ROUTES.volume]: () => volumeData(),
   [ROUTES.open]: () => openReport(),
+  [ROUTES.dailySales]: () => dailySales(),
+  [ROUTES.salesDay]: () => salesDay(),
+  [ROUTES.storeInfo]: () => ({ storeName: 'Botica Uno', storeAddress: '', storeTin: '', vatRegistered: true }),
   ...overrides,
 })

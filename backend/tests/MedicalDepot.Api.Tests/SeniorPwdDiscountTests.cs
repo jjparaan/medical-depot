@@ -337,7 +337,7 @@ public class SeniorPwdDiscountTests(ApiFactory factory) : IClassFixture<ApiFacto
     }
 
     [Fact]
-    public async Task Store_info_is_for_whoever_can_record_a_sale_either_way()
+    public async Task Store_info_is_for_whoever_records_a_sale_or_holds_sales()
     {
         const string url = "/api/admin/sales/store-info";
         await SetAsync(SettingNames.StoreVatRegistered, "0");
@@ -349,7 +349,7 @@ public class SeniorPwdDiscountTests(ApiFactory factory) : IClassFixture<ApiFacto
         await SetAsync(SettingNames.StoreTin, "123-456");
         await VatAsync(false);
 
-        foreach (var permission in new[] { Permissions.RecordSales, Permissions.Inquiries })
+        foreach (var permission in new[] { Permissions.RecordSales, Permissions.Inquiries, Permissions.Sales })
         {
             var role = await factory.CreateCustomRoleAsync(permissions: permission);
             var client = await factory.ClientAsync(role);
