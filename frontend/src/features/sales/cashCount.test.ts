@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkCashCount, countedTotal, differenceLabel, emptyCashCountFields, resultSentence } from './cashCount'
+import { cashCountInput, checkCashCount, countedTotal, differenceLabel, emptyCashCountFields, resultSentence } from './cashCount'
 
 const fields = (patch: Partial<ReturnType<typeof emptyCashCountFields>> = {}) => ({ ...emptyCashCountFields(1000), ...patch })
 
@@ -33,6 +33,22 @@ describe('checkCashCount', () => {
     expect(checkCashCount(fields({ startingCash: ' ' }))).toEqual({ startingCash: ['Enter the starting cash.'] })
     expect(checkCashCount(fields({ cashOut: '0' }))).toEqual({})
     expect(checkCashCount(fields({ cashOut: '50', cashOutReason: '  ' }))).toEqual({ cashOutReason: ['Say what the cash was for.'] })
+  })
+
+  it('takes commas and a peso sign in the amounts', () => {
+    const typed = fields({ coins: '₱1,000.50', startingCash: '1,000', cashOut: '₱ 2,500', cashOutReason: 'Ice' })
+
+    expect(checkCashCount(typed)).toEqual({})
+    expect(countedTotal(typed)).toBe(1000.5)
+    expect(cashCountInput(typed, '2026-12-25', null)).toMatchObject({ coins: 1000.5, startingCash: 1000, cashOut: 2500 })
+  })
+
+  it.each(['1,00', '10,00.5', '0,500', '1,000,00', '₱'])('refuses %j as an amount', (typed) => {
+    expect(Object.keys(checkCashCount(fields({ coins: typed, startingCash: typed, cashOut: typed })))).toEqual([
+      'coins',
+      'startingCash',
+      'cashOut',
+    ])
   })
 
   it('refuses what is not a count or an amount', () => {

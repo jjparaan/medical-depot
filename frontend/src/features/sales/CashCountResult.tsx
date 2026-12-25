@@ -8,13 +8,16 @@ const now = (difference: number) =>
     ? 'The count now matches.'
     : `It is now ${difference < 0 ? 'short' : 'over'} by ${formatMoney(Math.abs(difference))}.`
 
+/** An amount the sum takes off, shown with a minus sign unless it is nothing. */
+const subtracted = (amount: number) => (amount > 0 ? -amount : 0)
+
 /** A saved count in full: what was in the drawer, how the expected amount was worked out, and how the two compare. */
 export function CashCountResult({ count }: { count: CashCount }) {
   const sum: [string, number, string?][] = [
     ['Starting cash', count.startingCash],
     ['Cash sales', count.cashSales],
-    ['Refunds', count.refunds],
-    ['Cash taken out', count.cashOut, count.cashOutReason ?? undefined],
+    ['Refunds', subtracted(count.refunds)],
+    ['Cash taken out', subtracted(count.cashOut), count.cashOutReason ?? undefined],
     ['Expected', count.expected],
     ['Counted', count.counted],
   ]

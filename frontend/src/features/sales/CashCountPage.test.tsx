@@ -135,8 +135,8 @@ describe('CashCountPage, counting', () => {
     })
     expect(sumLine('Starting cash')).toHaveTextContent('₱1,000.00')
     expect(sumLine('Cash sales')).toHaveTextContent('₱1,500.00')
-    expect(sumLine('Refunds')).toHaveTextContent('₱104.50')
-    expect(sumLine('Cash taken out')).toHaveTextContent('₱50.00')
+    expect(sumLine('Refunds')).toHaveTextContent('-₱104.50')
+    expect(sumLine('Cash taken out')).toHaveTextContent('-₱50.00')
     expect(sumLine('Cash taken out')).toHaveTextContent('Ice')
     expect(sumLine('Expected')).toHaveTextContent('₱2,345.50')
     expect(sumLine('Counted')).toHaveTextContent('₱2,325.50')
@@ -247,6 +247,52 @@ describe('CashCountPage, counting', () => {
     await user.click(save())
     expect(await screen.findByText('Cash count saved.')).toBeInTheDocument()
     expect(api.callsTo(SAVE)[1].body).toMatchObject({ date: '2026-12-26', replaces: null, bills100: 4 })
+  })
+
+  it('empties a recount when the day has changed: its values were yesterday\'s', async () => {
+    let now = today(counted())
+    const { user, api } = open({
+      [TODAY]: () => now,
+      [SAVE]: ({ body }: MockRequest) => {
+        if ((body as { date: string }).date === '2026-12-26') return counted({ date: '2026-12-26' })
+        now = { ...today(null, '2026-12-26'), defaultStartingCash: 1500 }
+        return jsonResponse(409, { title: "The day has changed. Count today's cash." })
+      },
+    })
+    await user.click(await screen.findByRole('button', { name: 'Count again' }))
+
+    await user.click(save())
+
+    expect(await screen.findByRole('alert')).toHaveTextContent("The day has changed. Count today's cash.")
+    expect(screen.getByText('Dec 26, 2026')).toBeInTheDocument()
+    for (const label of ['₱1000', '₱100', 'Coins', 'Cash taken out today', 'What it was for']) expect(box(label)).toHaveValue('')
+    expect(box('Starting cash')).toHaveValue('1500.00')
+    expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument()
+    await user.click(save())
+    expect(await screen.findByText('Cash count saved.')).toBeInTheDocument()
+    expect(api.callsTo(SAVE)[1].body).toMatchObject({ date: '2026-12-26', replaces: null, bills1000: 0, startingCash: 1500 })
+  })
+
+  it.each(['', '0'])('takes the missing reason away when cash taken out is set back to "%s"', async (back) => {
+    const { user } = open()
+    await formShown()
+    await user.type(box('Cash taken out today'), '50')
+    await user.click(save())
+    expect(box('What it was for')).toHaveAccessibleDescription('Say what the cash was for.')
+
+    await user.clear(box('Cash taken out today'))
+    if (back) await user.type(box('Cash taken out today'), back)
+
+    expect(box('What it was for')).not.toHaveAttribute('aria-invalid')
+    expect(screen.queryByText('Say what the cash was for.')).not.toBeInTheDocument()
+  })
+
+  it('shows nothing taken off as a plain zero', async () => {
+    open({ [TODAY]: () => today(counted({ refunds: 0, cashOut: 0, cashOutReason: null })) })
+    await screen.findByText('Short by ₱20.00')
+
+    expect(sumLine('Refunds')).toHaveTextContent(/^Refunds₱0\.00$/)
+    expect(sumLine('Cash taken out')).toHaveTextContent(/^Cash taken out₱0\.00$/)
   })
 
   it('offers the form again when the day changes while the result is shown', async () => {

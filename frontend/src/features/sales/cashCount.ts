@@ -1,4 +1,4 @@
-import { parsePrice } from './amounts'
+import { parseMoney } from './amounts'
 import type { CashCount, CashCountInput } from './types'
 import { formatMoney } from '@/shared/lib/format'
 
@@ -36,7 +36,7 @@ export function readBills(text: string): number | null {
 /** As `readBills`, for an amount of money. */
 export function readAmount(text: string): number | null {
   if (!text.trim()) return 0
-  const amount = parsePrice(text)
+  const amount = parseMoney(text)
   return amount !== null && amount <= MAX_AMOUNT ? amount : null
 }
 

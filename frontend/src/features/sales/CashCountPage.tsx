@@ -98,12 +98,18 @@ export function CashCountPage() {
     void queryClient.invalidateQueries({ queryKey: ['admin', 'sales', 'cash-count', 'list'] })
     setMessage(sentence)
     if (isError || !fresh) return
-    // Someone else's count is shown; on a new day with none, the form stays with what was typed.
+    // Someone else's count is shown. On a new day with none, a first count keeps what was typed; a recount starts over,
+    // because its values were the saved count of the day before.
     if (fresh.count) {
       focusResult.current = true
       setResultDate(fresh.date)
       setForm(null)
-    } else setForm((current) => current && { ...current, date: fresh.date, replaces: null })
+    } else
+      setForm((current) => {
+        if (!current) return current
+        if (current.replaces !== null && current.date !== fresh.date) return firstCount(fresh)
+        return { ...current, date: fresh.date, replaces: null }
+      })
   }
 
   const count = data?.count

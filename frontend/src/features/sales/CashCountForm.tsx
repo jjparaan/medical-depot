@@ -66,7 +66,9 @@ export function CashCountForm({ date, replaces, initial, message, onSaved, onCon
 
   function set(key: keyof CashCountFields, value: string) {
     setFields((current) => ({ ...current, [key]: value }))
-    setErrors((current) => ({ ...current, [key]: [] }))
+    // With no cash taken out, no reason is asked for.
+    const noReasonNeeded = key === 'cashOut' && readAmount(value) === 0
+    setErrors((current) => ({ ...current, [key]: [], ...(noReasonNeeded ? { cashOutReason: [] } : {}) }))
     setFormMessage(null)
   }
 
