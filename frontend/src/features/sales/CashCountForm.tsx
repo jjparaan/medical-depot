@@ -96,6 +96,10 @@ export function CashCountForm({ date, replaces, initial, message, onSaved, onCon
       ref={form}
       className="card stack"
       noValidate
+      // Enter in a field does not save: a half-typed count would be saved, and saving shows the expected amount.
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' && event.target instanceof HTMLInputElement) event.preventDefault()
+      }}
       onSubmit={(event) => {
         event.preventDefault()
         if (record.isPending) return

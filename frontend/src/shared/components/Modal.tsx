@@ -4,6 +4,21 @@ import { lockBodyScroll } from '@/shared/lib/scrollLock'
 
 const focusable = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
+/**
+ * Tab stops at one radio of a group: the checked one, or with none checked the first. The focus trap has to list the same,
+ * or it takes a radio the browser skips for the first or last thing in the dialog.
+ */
+function tabStops(dialog: HTMLElement): HTMLElement[] {
+  const all = Array.from(dialog.querySelectorAll<HTMLElement>(focusable))
+  const radios = all.filter((item): item is HTMLInputElement => item instanceof HTMLInputElement && item.type === 'radio')
+  return all.filter((item) => {
+    const radio = radios.find((other) => other === item)
+    if (!radio || !radio.name) return true
+    const group = radios.filter((other) => other.name === radio.name && other.form === radio.form)
+    return radio === (group.find((other) => other.checked) ?? group[0])
+  })
+}
+
 interface ModalProps {
   /** id of the heading inside `children` that names the dialog. */
   labelledBy: string
@@ -34,7 +49,7 @@ export function Modal({ labelledBy, onClose, returnFocusTo, children }: ModalPro
     // Keep the page behind the dialog from scrolling while it is open; put back whatever was there.
     const unlockScroll = lockBodyScroll()
 
-    const items = () => Array.from(dialog.querySelectorAll<HTMLElement>(focusable))
+    const items = () => tabStops(dialog)
     items()[0]?.focus()
 
     function onKeyDown(event: KeyboardEvent) {

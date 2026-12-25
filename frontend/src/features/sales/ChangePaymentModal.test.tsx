@@ -35,6 +35,17 @@ describe('ChangePaymentModal', () => {
     expect(dialog.queryByLabelText('Reference number (optional)')).not.toBeInTheDocument()
   })
 
+  it('opens on the chosen method and keeps Tab inside the dialog from it', async () => {
+    const { user, dialog } = await open(() => gcash())
+    const chosen = dialog.getByRole('radio', { name: 'GCash' })
+
+    expect(chosen).toHaveFocus()
+    await user.tab({ shift: true })
+    expect(dialog.getByRole('button', { name: save })).toHaveFocus()
+    await user.tab()
+    expect(chosen).toHaveFocus()
+  })
+
   it('saves the new method, says so and returns focus to its button', async () => {
     let current = gcash()
     const { user, api, dialog } = await open(

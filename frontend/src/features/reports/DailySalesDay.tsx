@@ -35,7 +35,8 @@ const saleValues: Record<SaleKey, (row: DaySaleRow) => string | number | null> =
   discount: (row) => (row.discountType ? discountLabels[row.discountType] : null),
   total: (row) => row.total,
   soldBy: (row) => row.soldBy,
-  paidBy: (row) => paymentLabel(row.paymentMethod),
+  // Blank, not "Not recorded", so that it comes last either way.
+  paidBy: (row) => (row.paymentMethod ? paymentLabel(row.paymentMethod) : null),
 }
 
 const itemColumns: SortColumn<ItemKey>[] = [
