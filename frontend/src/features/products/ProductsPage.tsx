@@ -2,7 +2,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { productsApi } from './api'
-import { CheckField } from '@/shared/components/Field'
+import { ToggleField } from '@/shared/components/Field'
 import { FilterBar, SelectFilter, TextFilter } from '@/shared/components/FilterBar'
 import { Pagination } from '@/shared/components/Pagination'
 import { SortSelect } from '@/shared/components/SortSelect'
@@ -97,7 +97,7 @@ export function ProductsPage() {
             { value: 'soon', label: 'Expiring soon' },
           ]}
         />
-        <CheckField
+        <ToggleField
           id="low-stock-only"
           label="Low stock only"
           checked={lowStockOnly}

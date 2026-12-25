@@ -77,7 +77,7 @@ describe('InquiriesPage grouped view', () => {
     renderApp('/admin/inquiries')
 
     const list = await screen.findByRole('list', { name: 'Customers' })
-    expect(screen.getByRole('checkbox', { name: 'Group by customer' })).toBeChecked()
+    expect(screen.getByRole('switch', { name: 'Group by customer' })).toBeChecked()
     expect(lastParams(api, CUSTOMERS).get('status')).toBe('New')
     expect(within(list).getByText('Maria Santos')).toBeInTheDocument()
     expect(within(list).getByRole('link', { name: '0917 123 4567' })).toHaveAttribute('href', 'tel:09171234567')
@@ -314,7 +314,7 @@ describe('InquiriesPage flat view', () => {
     renderApp('/admin/inquiries')
     await screen.findByRole('list', { name: 'Customers' })
 
-    await user.click(screen.getByRole('checkbox', { name: 'Group by customer' }))
+    await user.click(screen.getByRole('switch', { name: 'Group by customer' }))
 
     const list = await screen.findByRole('list', { name: 'Inquiries' })
     expect(screen.queryByRole('list', { name: 'Customers' })).not.toBeInTheDocument()
@@ -333,7 +333,7 @@ describe('InquiriesPage flat view', () => {
     renderApp('/admin/inquiries')
     await screen.findByRole('list', { name: 'Customers' })
 
-    await user.click(screen.getByRole('checkbox', { name: 'Group by customer' }))
+    await user.click(screen.getByRole('switch', { name: 'Group by customer' }))
 
     const list = await screen.findByRole('list', { name: 'Inquiries' })
     expect(within(list).getByRole('link', { name: 'a@b.c?cc=evil@x.com&subject=Hi' })).toHaveAttribute(
@@ -359,7 +359,7 @@ describe('InquiriesPage flat view', () => {
     })
     renderApp('/admin/inquiries')
     await screen.findByRole('list', { name: 'Customers' })
-    await user.click(screen.getByRole('checkbox', { name: 'Group by customer' }))
+    await user.click(screen.getByRole('switch', { name: 'Group by customer' }))
 
     await user.click(await screen.findByRole('button', { name: 'Close for Maria Santos' }))
 
@@ -372,7 +372,7 @@ describe('InquiriesPage flat view', () => {
     const api = mockApi({ ...signedIn('Staff'), ...followUpCount, [CUSTOMERS]: () => paged([customer([inquiry()])]), [INQUIRIES]: () => paged([]) })
     renderApp('/admin/inquiries')
     await screen.findByRole('list', { name: 'Customers' })
-    await user.click(screen.getByRole('checkbox', { name: 'Group by customer' }))
+    await user.click(screen.getByRole('switch', { name: 'Group by customer' }))
 
     expect(await screen.findByText('No inquiries in this view.')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Closed' }))
@@ -414,7 +414,7 @@ describe('InquiriesPage search', () => {
     })
     renderApp('/admin/inquiries')
     await screen.findByRole('list', { name: 'Customers' })
-    await user.click(screen.getByRole('checkbox', { name: 'Group by customer' }))
+    await user.click(screen.getByRole('switch', { name: 'Group by customer' }))
     await screen.findByRole('list', { name: 'Inquiries' })
 
     await user.type(screen.getByRole('searchbox', { name: 'Search inquiries' }), '0917')
@@ -440,7 +440,7 @@ describe('InquiriesPage sales', () => {
       'flat',
       async (user: ReturnType<typeof userEvent.setup>) => {
         await screen.findByRole('list', { name: 'Customers' })
-        await user.click(screen.getByRole('checkbox', { name: 'Group by customer' }))
+        await user.click(screen.getByRole('switch', { name: 'Group by customer' }))
         await screen.findByRole('list', { name: 'Inquiries' })
       },
     ],
@@ -598,7 +598,7 @@ describe('InquiriesPage follow-up and notes', () => {
     renderApp('/admin/inquiries')
 
     await screen.findByRole('list', { name: 'Customers' })
-    await user.click(screen.getByRole('checkbox', { name: 'Group by customer' }))
+    await user.click(screen.getByRole('switch', { name: 'Group by customer' }))
     const list = await screen.findByRole('list', { name: 'Inquiries' })
     expect(within(list).getByText('No follow-up set')).toBeInTheDocument()
     expect(within(list).getByRole('button', { name: 'Set follow-up for Maria Santos' })).toBeInTheDocument()
@@ -671,7 +671,7 @@ describe('InquiriesPage follow-up due filter', () => {
       INQUIRIES,
       async (user: ReturnType<typeof userEvent.setup>) => {
         await screen.findByRole('list', { name: 'Customers' })
-        await user.click(screen.getByRole('checkbox', { name: 'Group by customer' }))
+        await user.click(screen.getByRole('switch', { name: 'Group by customer' }))
         await screen.findByRole('list', { name: 'Inquiries' })
       },
     ],

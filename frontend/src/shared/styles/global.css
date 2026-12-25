@@ -13,6 +13,13 @@
   --color-success-bg: #dcf5ea;
   --color-success-text: #0b5a3c;
   --radius: 10px;
+  /* Motion: every time and the one curve are here (see "motion" below). */
+  --motion-ease: cubic-bezier(0.2, 0, 0, 1);
+  --motion-toggle: 160ms;
+  --motion-glide: 180ms;
+  --motion-reveal: 150ms;
+  --motion-panel: 140ms;
+  --motion-window: 180ms;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   color: var(--color-text);
   background: var(--color-bg);
@@ -149,9 +156,40 @@ input[type='checkbox']:focus-visible { outline: 3px solid var(--color-primary); 
 input[type='checkbox']:disabled { opacity: 0.55; cursor: not-allowed; }
 @media (forced-colors: active) { input[type='checkbox']:checked { background-color: CanvasText; border-color: CanvasText; } }
 
-/* A checkbox with its label beside it, in a 44px-high touch row (the label is the click target, so it is the same colour and weight as other labels). */
-.field--check, .check-row { display: flex; flex-direction: row; align-items: center; gap: 0.625rem; min-height: 44px; }
-.field--check label, .check-row label { display: flex; flex: 1; align-items: center; min-height: 44px; margin: 0; font-weight: 600; cursor: pointer; }
+/* On or off: a checkbox drawn as a track with a knob. The place of the knob tells the state, not only the colour. */
+input[type='checkbox'].toggle, .field input[type='checkbox'].toggle {
+  position: relative;
+  width: 2.75rem;
+  height: 1.5rem;
+  border-color: var(--color-muted);
+  border-radius: 999px;
+  background: #fff;
+}
+.toggle::before {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 999px;
+  background: var(--color-muted);
+  transform-origin: left center;
+}
+input[type='checkbox'].toggle:checked, .field input[type='checkbox'].toggle:checked { border-color: var(--color-primary); background: var(--color-primary); }
+.toggle:checked::before { background: #fff; transform: translateX(1.25rem); transform-origin: right center; }
+/* The squash: the knob is pressed wider, away from the edge it rests on. */
+.toggle:active:not(:disabled)::before { transform: scaleX(1.25); }
+.toggle:checked:active:not(:disabled)::before { transform: translateX(1.25rem) scaleX(1.25); }
+@media (forced-colors: active) {
+  .toggle::before { background: CanvasText; }
+  input[type='checkbox'].toggle:checked, .field input[type='checkbox'].toggle:checked { border-color: Highlight; background: Highlight; }
+  .toggle:checked::before { background: HighlightText; }
+}
+
+/* A toggle or checkbox with its label beside it, in a 44px-high touch row (the label is the click target, so it is the same colour and weight as other labels). */
+.toggle-row { display: flex; flex-direction: row; align-items: center; gap: 0.625rem; min-height: 44px; }
+.toggle-row label { display: flex; flex: 1; align-items: center; min-height: 44px; margin: 0; font-weight: 600; cursor: pointer; }
 .field-error { color: var(--color-danger); font-size: 0.875rem; }
 .form-grid { display: grid; gap: 0.75rem; }
 @media (min-width: 640px) { .form-grid--2 { grid-template-columns: 1fr 1fr; } }
@@ -224,11 +262,10 @@ input[type='checkbox']:disabled { opacity: 0.55; cursor: not-allowed; }
 .filters__date .datepicker__popup { position: absolute; top: calc(100% + 0.25rem); left: 0; z-index: 30; box-sizing: border-box; width: 21rem; max-width: calc(100vw - 2rem); }
 .filters__date--end .datepicker__popup { left: auto; right: 0; }
 .filters__clear { flex: none; width: 44px; padding: 0; }
-.filters .field--check { padding-bottom: 0; }
 /* The filter row of an admin list (FilterBar): fields sized to what they hold, never stretched over the row, so the filters fit on
    one line on a wide screen and wrap on a narrower one. On a phone every field takes the full width. */
 .filter-bar .filters__search, .filter-bar .filters__select { flex: 1 1 13rem; max-width: 16rem; }
-.filter-bar .field--check { flex: none; }
+.filter-bar .field:where(:has(> .toggle-row)) { flex: none; }
 /* Pills take a row of their own, above the fields: they have no label, so beside them they would sit out of line. */
 .filter-bar .chips { flex: 1 0 100%; min-width: 0; max-width: 100%; }
 @media (max-width: 719px) {
@@ -693,6 +730,14 @@ input[type='checkbox']:disabled { opacity: 0.55; cursor: not-allowed; }
 .cash-sum--bills dt { font-weight: 400; color: var(--color-muted); }
 .cash-sum__note { display: block; }
 .cash-result__verdict { font-weight: 700; }
+
+/* ---- motion. Only transform and opacity move (and the text colour of pills and tabs); times are on :root. ---- */
+.toggle::before { transition: transform var(--motion-toggle) var(--motion-ease); }
+
+/* Someone who asked their device for less motion gets every final state at once. Keep this last in the section. */
+@media (prefers-reduced-motion: reduce) {
+  .toggle::before { transition: none; }
+}
 
 /* ---- daily sales report, printed or saved as PDF. Every rule is scoped to .daily-report, so the sales slip prints as before. ---- */
 .print-only { display: none; }

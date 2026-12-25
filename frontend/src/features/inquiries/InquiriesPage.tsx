@@ -6,7 +6,7 @@ import { CustomerCard } from './CustomerCard'
 import { InquiryRow } from './InquiryRow'
 import type { InquiryStatus } from './types'
 import { ApiError } from '@/shared/api/client'
-import { CheckField } from '@/shared/components/Field'
+import { ToggleField } from '@/shared/components/Field'
 import { FilterBar, TextFilter } from '@/shared/components/FilterBar'
 import { Pagination } from '@/shared/components/Pagination'
 import { notify } from '@/shared/lib/notify'
@@ -150,7 +150,7 @@ export function InquiriesPage() {
           value={searchInput}
           onChange={setSearchInput}
         />
-        <CheckField
+        <ToggleField
           id="inquiries-grouped"
           label="Group by customer"
           checked={grouped}

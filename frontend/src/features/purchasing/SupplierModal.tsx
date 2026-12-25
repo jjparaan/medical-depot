@@ -3,7 +3,7 @@ import { useState } from 'react'
 import type { FormEvent, RefObject } from 'react'
 import { purchasingApi } from './api'
 import type { Supplier, SupplierInput } from './types'
-import { CheckField, Field, firstError } from '@/shared/components/Field'
+import { ToggleField, Field, firstError } from '@/shared/components/Field'
 import { Modal } from '@/shared/components/Modal'
 import { splitErrors } from '@/shared/lib/formErrors'
 import type { SplitErrors } from '@/shared/lib/formErrors'
@@ -81,7 +81,7 @@ export function SupplierModal({ supplier, returnFocusTo, onClose, onSaved }: Sup
         <Field id="supplier-notes" label="Notes" error={error('notes')}>
           <textarea id="supplier-notes" {...bind('notes')} />
         </Field>
-        {supplier && <CheckField id="supplier-active" label="Active" checked={isActive} onChange={setIsActive} />}
+        {supplier && <ToggleField id="supplier-active" label="Active" checked={isActive} onChange={setIsActive} />}
         <div className="row row--actions">
           <button type="button" className="btn" onClick={onClose} disabled={save.isPending}>
             Cancel
