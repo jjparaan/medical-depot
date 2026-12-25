@@ -13,6 +13,8 @@ import { formatLocalDateTime } from '@/shared/lib/format'
 import { matches } from '@/shared/lib/matches'
 import { notify } from '@/shared/lib/notify'
 import { sortRows, type Sort, type SortColumn } from '@/shared/lib/sorting'
+import { Loading } from '@/shared/components/Loading'
+import { useReveal } from '@/shared/lib/useSlow'
 
 const MAX_TEXT = 500
 const MAX_NAME = 100
@@ -177,6 +179,8 @@ export function SystemConfigPage() {
   const dirty = changed.length > 0
   const saving = save.isPending
 
+  const reveal = useReveal(settings.isPending)
+
   return (
     <div className="stack">
       <div className="row row--between">
@@ -196,7 +200,7 @@ export function SystemConfigPage() {
         <SortSelect id="settings-sort" columns={columns} sort={sort} onSort={setSort} phoneOnly />
       </FilterBar>
 
-      {settings.isPending && <p role="status">Loading settings…</p>}
+      {settings.isPending && <Loading label="Loading settings…" shape="table" />}
       {settings.isError && (
         <div role="alert" className="alert alert--error">
           Could not load settings. Please try again.
@@ -204,7 +208,7 @@ export function SystemConfigPage() {
       )}
 
       {settings.data && (
-        <form className="stack" onSubmit={onSubmit} noValidate>
+        <form className={reveal ? 'stack reveal' : 'stack'} onSubmit={onSubmit} noValidate>
           <div className="row row--actions">
             <button type="button" className="btn" onClick={discard} disabled={!dirty || saving}>
               Discard

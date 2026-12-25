@@ -12,6 +12,8 @@ import { formatExpiryDate, formatMoney } from '@/shared/lib/format'
 import { sortParams, type Sort, type SortColumn } from '@/shared/lib/sorting'
 import { useDebouncedSearch } from '@/shared/lib/useDebouncedSearch'
 import { useGlide } from '@/shared/lib/useGlide'
+import { Loading } from '@/shared/components/Loading'
+import { useReveal } from '@/shared/lib/useSlow'
 
 const filters: { label: string; value: PurchaseOrderStatus | '' }[] = [
   { label: 'All', value: '' },
@@ -43,6 +45,8 @@ export function OrdersPage() {
     queryFn: () => purchasingApi.orders({ status: status || undefined, search: term, page, ...sortParams(sort, newestFirst) }),
     placeholderData: keepPreviousData,
   })
+
+  const reveal = useReveal(orders.isPending)
 
   return (
     <div className="stack">
@@ -83,7 +87,7 @@ export function OrdersPage() {
         />
       </FilterBar>
 
-      {orders.isPending && <p role="status">Loading orders…</p>}
+      {orders.isPending && <Loading label="Loading orders…" shape="cards" />}
       {orders.isError && (
         <div role="alert" className="alert alert--error">
           Could not load purchase orders. Please try again.
@@ -91,7 +95,7 @@ export function OrdersPage() {
       )}
       {orders.data && orders.data.items.length === 0 && <p>No purchase orders found.</p>}
       {orders.data && orders.data.items.length > 0 && (
-        <>
+        <div className={reveal ? 'stack reveal' : 'stack'}>
           <ul className="list-grid" aria-label="Purchase orders">
             {orders.data.items.map((order) => {
               const badge = statusBadge(order.status, order.closedShort)
@@ -113,7 +117,7 @@ export function OrdersPage() {
             })}
           </ul>
           <Pagination page={page} pageSize={orders.data.pageSize} total={orders.data.total} onChange={setPage} />
-        </>
+        </div>
       )}
     </div>
   )

@@ -10,6 +10,8 @@ import { SortSelect } from '@/shared/components/SortSelect'
 import { matches } from '@/shared/lib/matches'
 import { notify } from '@/shared/lib/notify'
 import { sortRows, type Sort, type SortColumn } from '@/shared/lib/sorting'
+import { Loading } from '@/shared/components/Loading'
+import { useReveal } from '@/shared/lib/useSlow'
 
 type SortKey = 'name' | 'username' | 'role' | 'status'
 
@@ -46,6 +48,8 @@ export function UsersPage() {
     (user) => matches(user.fullName, name) && matches(user.username, username) && (role === '' || user.roles.includes(role)),
   )
 
+  const reveal = useReveal(users.isPending)
+
   return (
     <div className="stack">
       <div className="row row--between">
@@ -75,7 +79,7 @@ export function UsersPage() {
         <SortSelect id="users-sort" columns={columns} sort={sort} onSort={setSort} phoneOnly />
       </FilterBar>
 
-      {users.isPending && <p role="status">Loading users…</p>}
+      {users.isPending && <Loading label="Loading users…" shape="table" />}
       {users.isError && (
         <div role="alert" className="alert alert--error">
           Could not load users. Please try again.
@@ -83,7 +87,7 @@ export function UsersPage() {
       )}
       {users.data && shown.length === 0 && <p>No users match.</p>}
       {shown.length > 0 && (
-        <table className="users-table" aria-label="Users">
+        <table className={reveal ? 'users-table reveal' : 'users-table'} aria-label="Users">
           <thead>
             <tr>
               {columns.map((column) => (

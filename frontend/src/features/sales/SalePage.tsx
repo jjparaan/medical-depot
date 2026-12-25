@@ -14,6 +14,8 @@ import { SortableHeader } from '@/shared/components/SortableHeader'
 import { SortSelect } from '@/shared/components/SortSelect'
 import { formatDateTime, formatMoney } from '@/shared/lib/format'
 import { sortRows, type Sort, type SortColumn } from '@/shared/lib/sorting'
+import { Loading } from '@/shared/components/Loading'
+import { useReveal } from '@/shared/lib/useSlow'
 
 type LineSortKey = 'product' | 'quantity' | 'unitPrice' | 'lineTotal'
 
@@ -45,8 +47,15 @@ function SaleView({ id }: { id: string }) {
   const { can } = useAuth()
   const sale = useQuery({ queryKey: ['admin', 'sales', 'sale', id], queryFn: () => salesApi.get(id) })
 
-  if (sale.data) return <SaleContent sale={sale.data} />
-  if (!sale.isError) return <p role="status">Loading sale…</p>
+  const reveal = useReveal(!sale.data && !sale.isError)
+  if (sale.data) {
+    return (
+      <div className={reveal}>
+        <SaleContent sale={sale.data} />
+      </div>
+    )
+  }
+  if (!sale.isError) return <Loading label="Loading sale…" shape="form" />
 
   const missing = sale.error instanceof ApiError && sale.error.status === 404
   // Without the `sales` permission an older sale is a 404 as well.

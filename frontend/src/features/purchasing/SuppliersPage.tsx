@@ -8,6 +8,8 @@ import { SortableHeader } from '@/shared/components/SortableHeader'
 import { SortSelect } from '@/shared/components/SortSelect'
 import { notify } from '@/shared/lib/notify'
 import { sortRows, type Sort, type SortColumn } from '@/shared/lib/sorting'
+import { Loading } from '@/shared/components/Loading'
+import { useReveal } from '@/shared/lib/useSlow'
 
 type SortKey = 'name' | 'contact' | 'phone' | 'email'
 
@@ -38,6 +40,8 @@ export function SuppliersPage() {
     setDialog({ supplier })
   }
 
+  const reveal = useReveal(suppliers.isPending)
+
   return (
     <div className="stack">
       <div className="row row--between">
@@ -48,7 +52,7 @@ export function SuppliersPage() {
       </div>
       <PurchasingTabs />
 
-      {suppliers.isPending && <p role="status">Loading suppliers…</p>}
+      {suppliers.isPending && <Loading label="Loading suppliers…" shape="table" />}
       {suppliers.isError && (
         <div role="alert" className="alert alert--error">
           Could not load suppliers. Please try again.
@@ -56,7 +60,7 @@ export function SuppliersPage() {
       )}
       {suppliers.data && suppliers.data.length === 0 && <p>No suppliers yet.</p>}
       {suppliers.data && suppliers.data.length > 0 && (
-        <>
+        <div className={reveal ? 'stack reveal' : 'stack'}>
           <SortSelect id="suppliers-sort" columns={columns} sort={sort} onSort={setSort} phoneOnly />
           <table className="users-table suppliers-table" aria-label="Suppliers">
             <thead>
@@ -92,7 +96,7 @@ export function SuppliersPage() {
               ))}
             </tbody>
           </table>
-        </>
+        </div>
       )}
 
       {dialog && (

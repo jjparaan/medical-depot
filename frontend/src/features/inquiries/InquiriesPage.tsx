@@ -12,6 +12,8 @@ import { Pagination } from '@/shared/components/Pagination'
 import { notify } from '@/shared/lib/notify'
 import { useDebouncedSearch } from '@/shared/lib/useDebouncedSearch'
 import { useGlide } from '@/shared/lib/useGlide'
+import { Loading } from '@/shared/components/Loading'
+import { useReveal } from '@/shared/lib/useSlow'
 
 const filters: { label: string; value: InquiryStatus | '' }[] = [
   { label: 'All', value: '' },
@@ -112,6 +114,8 @@ export function InquiriesPage() {
   const busy = update.isPending || bulk.isPending
   const changeStatus = (id: string, to: InquiryStatus) => update.mutate({ id, to })
 
+  const reveal = useReveal(current.isPending)
+
   return (
     <div className="stack">
       <h1>Inquiries</h1>
@@ -163,7 +167,7 @@ export function InquiriesPage() {
         />
       </FilterBar>
 
-      {current.isPending && <p role="status">Loading inquiries…</p>}
+      {current.isPending && <Loading label="Loading inquiries…" shape="list" />}
       {current.isError && (
         <div role="alert" className="alert alert--error">
           Could not load inquiries. Please try again.
@@ -171,7 +175,7 @@ export function InquiriesPage() {
       )}
       {data && data.items.length === 0 && <p>No inquiries in this view.</p>}
       {data && data.items.length > 0 && (
-        <>
+        <div className={reveal ? 'stack reveal' : 'stack'}>
           {grouped && customers.data && (
             <ul className="stack" aria-label="Customers">
               {customers.data.items.map((customer) => {
@@ -203,7 +207,7 @@ export function InquiriesPage() {
             </ul>
           )}
           <Pagination page={page} pageSize={data.pageSize} total={data.total} onChange={setPage} />
-        </>
+        </div>
       )}
     </div>
   )

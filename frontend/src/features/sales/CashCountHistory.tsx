@@ -11,6 +11,8 @@ import { SortableHeader } from '@/shared/components/SortableHeader'
 import { SortSelect } from '@/shared/components/SortSelect'
 import { formatExpiryDate, formatMoney, todayInManila } from '@/shared/lib/format'
 import { sortParams, type Sort, type SortColumn } from '@/shared/lib/sorting'
+import { Loading } from '@/shared/components/Loading'
+import { useReveal } from '@/shared/lib/useSlow'
 
 /** The keys are the names the API sorts by. */
 type SortKey = 'date' | 'expected' | 'counted' | 'difference' | 'countedBy'
@@ -120,6 +122,8 @@ export function CashCountHistory() {
     </div>
   )
 
+  const reveal = useReveal(list.isPending)
+
   return (
     <section className="stack" aria-labelledby="earlier-counts">
       <h2 id="earlier-counts">Earlier counts</h2>
@@ -129,7 +133,7 @@ export function CashCountHistory() {
         <SortSelect id="counts-sort" columns={columns} sort={sort} onSort={changeSort} phoneOnly />
       </FilterBar>
 
-      {list.isPending && <p role="status">Loading…</p>}
+      {list.isPending && <Loading label="Loading…" shape="table" />}
       {list.isError && (
         <div role="alert" className="alert alert--error row row--between">
           <span>Could not load the earlier counts.</span>
@@ -140,7 +144,7 @@ export function CashCountHistory() {
       )}
       {data && data.items.length === 0 && <p>No counts found.</p>}
       {data && data.items.length > 0 && (
-        <>
+        <div className={reveal ? 'stack reveal' : 'stack'}>
           {/* The roles restate the table semantics, which the phone's card layout would otherwise drop. */}
           <table className="report-table" role="table" aria-label="Earlier counts">
             <thead role="rowgroup">
@@ -156,7 +160,7 @@ export function CashCountHistory() {
             ))}
           </table>
           <Pagination page={page} pageSize={data.pageSize} total={data.total} onChange={setPage} />
-        </>
+        </div>
       )}
     </section>
   )

@@ -12,6 +12,8 @@ import { ProductPicker } from '@/shared/components/ProductPicker'
 import { splitErrors } from '@/shared/lib/formErrors'
 import { formatMoney, todayInManila } from '@/shared/lib/format'
 import { notify } from '@/shared/lib/notify'
+import { Loading } from '@/shared/components/Loading'
+import { useReveal } from '@/shared/lib/useSlow'
 
 const MAX_QUANTITY = 1_000_000
 const MAX_LINES = 100
@@ -91,6 +93,7 @@ function EditOrder({ id }: { id: string }) {
   const [initial, setInitial] = useState<Order | null>(null)
   if (!initial && order.data) setInitial(order.data)
 
+  const reveal = useReveal(!initial && !order.isError)
   if (!initial) {
     if (order.isError) {
       const missing = order.error instanceof ApiError && order.error.status === 404
@@ -100,11 +103,15 @@ function EditOrder({ id }: { id: string }) {
         </div>
       )
     }
-    return <p role="status">Loading order…</p>
+    return <Loading label="Loading order…" shape="form" />
   }
   // Only a draft has lines to edit.
   if (initial.status !== 'Draft') return <Navigate to={`/admin/purchasing/orders/${id}`} replace />
-  return <OrderForm order={initial} />
+  return (
+    <div className={reveal}>
+      <OrderForm order={initial} />
+    </div>
+  )
 }
 
 function OrderForm({ order }: { order?: Order }) {

@@ -11,6 +11,8 @@ import { splitErrors } from '@/shared/lib/formErrors'
 import { PhotoSection } from './PhotoSection'
 import { StockPanel } from './StockPanel'
 import { notify } from '@/shared/lib/notify'
+import { Loading } from '@/shared/components/Loading'
+import { useReveal } from '@/shared/lib/useSlow'
 
 interface FormValues {
   sku: string
@@ -131,6 +133,7 @@ function EditProduct({ id }: { id: string }) {
   const [initial, setInitial] = useState<AdminProduct | null>(null)
   if (!initial && product.isFetchedAfterMount && product.isSuccess) setInitial(product.data)
 
+  const reveal = useReveal(!initial && !(product.isError && !product.isFetching))
   if (!initial) {
     if (product.isError && !product.isFetching) {
       return (
@@ -141,11 +144,11 @@ function EditProduct({ id }: { id: string }) {
         </div>
       )
     }
-    return <p role="status">Loading product…</p>
+    return <Loading label="Loading product…" shape="form" />
   }
 
   return (
-    <div className="stack">
+    <div className={reveal ? 'stack reveal' : 'stack'}>
       <h1>Edit product</h1>
       {/* The latest read, so a new photo shows while the form below keeps what has been typed. */}
       <PhotoSection product={product.data ?? initial} />

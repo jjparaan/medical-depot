@@ -14,6 +14,8 @@ import { useAuth } from '@/features/auth'
 import { firstError } from '@/shared/components/Field'
 import { splitErrors } from '@/shared/lib/formErrors'
 import { notify } from '@/shared/lib/notify'
+import { Loading } from '@/shared/components/Loading'
+import { useReveal } from '@/shared/lib/useSlow'
 
 const ROLES_KEY = ['admin', 'roles']
 
@@ -139,6 +141,8 @@ export function RolesPage() {
     void queryClient.invalidateQueries({ queryKey: ['admin', 'users'] })
   }
 
+  const reveal = useReveal(matrix.isPending)
+
   return (
     <div className="stack">
       <div className="row row--between">
@@ -160,7 +164,7 @@ export function RolesPage() {
         changed.
       </p>
 
-      {matrix.isPending && <p role="status">Loading roles…</p>}
+      {matrix.isPending && <Loading label="Loading roles…" shape="form" />}
       {matrix.isError && (
         <div role="alert" className="alert alert--error">
           Could not load roles. Please try again.
@@ -168,7 +172,7 @@ export function RolesPage() {
       )}
 
       {data && (
-        <form className="stack" onSubmit={onSubmit} noValidate>
+        <form className={reveal ? 'stack reveal' : 'stack'} onSubmit={onSubmit} noValidate>
           <div className="row row--actions">
             <button type="button" className="btn" onClick={discard} disabled={!dirty || saving}>
               Discard

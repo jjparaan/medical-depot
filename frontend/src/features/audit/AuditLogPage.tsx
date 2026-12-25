@@ -8,6 +8,8 @@ import { SortableHeader } from '@/shared/components/SortableHeader'
 import { SortSelect } from '@/shared/components/SortSelect'
 import { sortParams, type Sort, type SortColumn } from '@/shared/lib/sorting'
 import { useDebouncedSearch } from '@/shared/lib/useDebouncedSearch'
+import { Loading } from '@/shared/components/Loading'
+import { useReveal } from '@/shared/lib/useSlow'
 
 /** The keys are the names the API sorts by. */
 type SortKey = 'at' | 'area' | 'details' | 'by'
@@ -51,6 +53,8 @@ export function AuditLogPage() {
   })
   const data = list.data
 
+  const reveal = useReveal(list.isPending)
+
   return (
     <div className="stack">
       <h1>Audit log</h1>
@@ -68,7 +72,7 @@ export function AuditLogPage() {
         <SortSelect id="audit-sort" columns={columns} sort={sort} onSort={changeSort} phoneOnly />
       </AuditFilters>
 
-      {list.isPending && <p role="status">Loading the audit log…</p>}
+      {list.isPending && <Loading label="Loading the audit log…" shape="table" />}
       {list.isError && (
         <div role="alert" className="alert alert--error">
           Could not load the audit log. Please try again.
@@ -76,7 +80,7 @@ export function AuditLogPage() {
       )}
       {data && data.items.length === 0 && <p>No entries match.</p>}
       {data && data.items.length > 0 && (
-        <>
+        <div className={reveal ? 'stack reveal' : 'stack'}>
           <table className="audit-grid" role="table" aria-label="Audit entries">
             <thead role="rowgroup">
               <tr role="row">
@@ -91,7 +95,7 @@ export function AuditLogPage() {
             ))}
           </table>
           <Pagination page={page} pageSize={data.pageSize} total={data.total} onChange={setPage} />
-        </>
+        </div>
       )}
     </div>
   )
