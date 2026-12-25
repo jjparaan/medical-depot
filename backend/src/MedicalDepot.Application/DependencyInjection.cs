@@ -85,6 +85,9 @@ public static class DependencyInjection
         services.AddScoped<GetSalesSummary>();
         services.AddScoped<GetStoreInfo>();
         services.AddScoped<SaleIdVisibility>();
+        services.AddScoped<GetTodaysCashCount>();
+        services.AddScoped<SaveCashCount>();
+        services.AddScoped<ListCashCounts>();
 
         // Dashboard
         services.AddScoped<GetDashboardSummary>();

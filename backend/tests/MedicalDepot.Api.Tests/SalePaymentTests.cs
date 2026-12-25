@@ -145,6 +145,34 @@ public class SalePaymentTests(ApiFactory factory) : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task Changing_the_payment_of_a_sale_from_an_inquiry_names_the_inquirys_customer()
+    {
+        var owner = await factory.ClientAsync(Roles.Owner);
+        var (inquiryId, lines) = await SalesSupport.ArrangeAsync(factory, new SaleLineSpec(Asked: 1, Stock: 1));
+        var recorded = await owner.PostJsonAsync($"/api/admin/inquiries/{inquiryId}/sale",
+            new RecordSaleRequest([new SaleLineRequest(lines[0].ItemId, 1, 6m)], PaymentMethod: "Cash"));
+        recorded.EnsureSuccessStatusCode();
+        var sale = await recorded.ReadAsAsync<SaleDto>();
+
+        (await owner.PutJsonAsync(PaymentUrl(sale.Id), new SalePaymentRequest("Maya", null))).EnsureSuccessStatusCode();
+
+        var entry = Assert.Single(await ChangesAsync(sale.Id));
+        Assert.Equal(("Changed the payment of the sale to Maria Santos from Cash to Maya", "Maria Santos"),
+            (entry.Summary, entry.TargetLabel));
+    }
+
+    [Fact]
+    public async Task A_reference_of_exactly_60_characters_is_accepted()
+    {
+        var owner = await factory.ClientAsync(Roles.Owner);
+        var reference = new string('7', 60);
+
+        var sale = await WalkInAsync(owner, "GCash", reference);
+
+        Assert.Equal(reference, sale.PaymentReference);
+    }
+
+    [Fact]
     public async Task A_payment_change_is_refused_when_it_should_be()
     {
         var owner = await factory.ClientAsync(Roles.Owner);

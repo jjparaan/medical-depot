@@ -29,6 +29,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public DbSet<Sale> Sales => Set<Sale>();
     public DbSet<SaleLine> SaleLines => Set<SaleLine>();
     public DbSet<SaleLineAllocation> SaleLineAllocations => Set<SaleLineAllocation>();
+    public DbSet<CashCount> CashCounts => Set<CashCount>();
     public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();
     public DbSet<RolePermission> RolePermissions => Set<RolePermission>();
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
@@ -273,6 +274,20 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             e.HasIndex(s => s.InquiryId).IsUnique().HasFilter("\"Status\" = 'Completed'");
             e.HasOne<Inquiry>().WithMany(i => i.Sales).HasForeignKey(s => s.InquiryId).OnDelete(DeleteBehavior.Restrict);
             e.HasMany(s => s.Lines).WithOne().HasForeignKey(l => l.SaleId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<CashCount>(e =>
+        {
+            e.Property(c => c.Date).HasColumnType("date");
+            e.HasIndex(c => c.Date).IsUnique();
+            e.Property(c => c.Attempt).IsConcurrencyToken();
+            e.Property(c => c.Coins).HasPrecision(18, 2);
+            e.Property(c => c.StartingCash).HasPrecision(18, 2);
+            e.Property(c => c.CashOut).HasPrecision(18, 2);
+            e.Property(c => c.CashOutReason).HasMaxLength(200);
+            e.Property(c => c.CashSales).HasPrecision(18, 2);
+            e.Property(c => c.Refunds).HasPrecision(18, 2);
+            e.Property(c => c.CountedBy).HasMaxLength(200).IsRequired();
         });
 
         builder.Entity<SaleLine>(e =>

@@ -33,6 +33,7 @@ public class SortingTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [InlineData("/api/admin/purchase-orders")]
     [InlineData("/api/admin/audit")]
     [InlineData("/api/admin/sales")]
+    [InlineData("/api/admin/cash-counts")]
     public async Task An_unknown_column_or_direction_is_refused(string url)
     {
         var owner = await factory.ClientAsync(Roles.Owner);

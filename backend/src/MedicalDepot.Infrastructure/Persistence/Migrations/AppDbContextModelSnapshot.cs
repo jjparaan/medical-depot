@@ -585,6 +585,77 @@ namespace MedicalDepot.Infrastructure.Persistence.Migrations
                     b.ToTable("Suppliers");
                 });
 
+            modelBuilder.Entity("MedicalDepot.Domain.Sales.CashCount", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Attempt")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Bills100")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Bills1000")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Bills20")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Bills200")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Bills50")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Bills500")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("CashOut")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("CashOutReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<decimal>("CashSales")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal>("Coins")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<DateTimeOffset>("CountedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CountedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<decimal>("Refunds")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal>("StartingCash")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Date")
+                        .IsUnique();
+
+                    b.ToTable("CashCounts");
+                });
+
             modelBuilder.Entity("MedicalDepot.Domain.Sales.Sale", b =>
                 {
                     b.Property<Guid>("Id")

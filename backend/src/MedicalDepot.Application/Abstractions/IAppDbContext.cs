@@ -29,6 +29,7 @@ public interface IAppDbContext
     DbSet<Sale> Sales { get; }
     DbSet<SaleLine> SaleLines { get; }
     DbSet<SaleLineAllocation> SaleLineAllocations { get; }
+    DbSet<CashCount> CashCounts { get; }
     DbSet<SystemSetting> SystemSettings { get; }
     DbSet<RolePermission> RolePermissions { get; }
     DbSet<AuditEntry> AuditEntries { get; }

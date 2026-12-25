@@ -20,6 +20,7 @@ public static class SettingNames
     public const string StoreName = "store_name";
     public const string StoreAddress = "store_address";
     public const string StoreTin = "store_tin";
+    public const string CashCountStartingCash = "cash_count_starting_cash";
 }
 
 public enum SettingKind
@@ -147,6 +148,8 @@ public static class SettingDefinitions
         new(SettingNames.StoreName, "", SettingKind.Text, 0, 200, "Printed on the sales slip."),
         new(SettingNames.StoreAddress, "", SettingKind.Text, 0, 200, "Printed on the sales slip."),
         new(SettingNames.StoreTin, "", SettingKind.Text, 0, 200, "Printed on the sales slip."),
+        new(SettingNames.CashCountStartingCash, "0", SettingKind.Decimal, 0, 1_000_000,
+            "Cash in the drawer at the start of the day. Prefills the cash count."),
     ];
 
     private static readonly Dictionary<string, SettingDefinition> ByName =
