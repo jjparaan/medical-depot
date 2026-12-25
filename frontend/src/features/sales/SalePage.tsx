@@ -2,7 +2,8 @@ import { useQuery } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { salesApi } from './api'
-import { customerLabel, sourceLabels } from './labels'
+import { ChangePaymentModal } from './ChangePaymentModal'
+import { customerLabel, paymentLabel, sourceLabels } from './labels'
 import { PrintSlipButton } from './PrintSlipButton'
 import { SaleClaim } from './SaleClaim'
 import type { Sale, SaleLine } from './types'
@@ -63,6 +64,7 @@ function SaleView({ id }: { id: string }) {
 function SaleContent({ sale }: { sale: Sale }) {
   const { can } = useAuth()
   const [voiding, setVoiding] = useState(false)
+  const [changing, setChanging] = useState(false)
   // Null until a column is chosen: the lines are then as they were entered.
   const [lineSort, setLineSort] = useState<Sort<LineSortKey> | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
@@ -124,6 +126,25 @@ function SaleContent({ sale }: { sale: Sale }) {
           </div>
           <SaleClaim sale={sale} />
           <div>
+            <dt>Paid by</dt>
+            <dd>{paymentLabel(sale.paymentMethod)}</dd>
+            {sale.paymentReference && <dd>Reference no. {sale.paymentReference}</dd>}
+            {can('sales') && !voided && (
+              <dd>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={(event) => {
+                    returnFocusTo.current = event.currentTarget
+                    setChanging(true)
+                  }}
+                >
+                  Change payment
+                </button>
+              </dd>
+            )}
+          </div>
+          <div>
             <dt>Sold by</dt>
             <dd>{sale.soldBy}</dd>
           </div>
@@ -179,6 +200,18 @@ function SaleContent({ sale }: { sale: Sale }) {
           ))}
         </tbody>
       </table>
+
+      {changing && (
+        <ChangePaymentModal
+          sale={sale}
+          returnFocusTo={returnFocusTo}
+          onClose={() => {
+            // The button goes when the sale turned out to be voided.
+            if (!returnFocusTo.current?.isConnected) returnFocusTo.current = heading.current
+            setChanging(false)
+          }}
+        />
+      )}
 
       {voiding && (
         <VoidSaleModal

@@ -497,7 +497,8 @@ describe('InquiriesPage sales', () => {
 
       await user.click(await screen.findByRole('button', { name: 'Mark as sold for Maria Santos' }))
       expect(await screen.findByRole('dialog', { name: 'Mark as sold: Maria Santos' })).toBeInTheDocument()
-      await user.click(await screen.findByRole('button', { name: 'Record sale' }))
+      await user.click(await screen.findByRole('radio', { name: 'Cash' }))
+      await user.click(screen.getByRole('button', { name: 'Record sale' }))
 
       expect(await screen.findByText('Sold')).toBeInTheDocument()
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())

@@ -5,6 +5,15 @@ export type WalkInSource = Exclude<SaleSource, 'Inquiry'>
 
 export type DiscountType = 'Senior' | 'Pwd'
 
+/** How a sale was paid. */
+export type PaymentMethod = 'Cash' | 'GCash' | 'Maya' | 'Card' | 'BankTransfer' | 'Other'
+
+/** The payment sent with a sale; cash has no reference. */
+export interface PaymentClaim {
+  paymentMethod: PaymentMethod
+  paymentReference?: string
+}
+
 /** The claim sent with a sale. */
 export interface Discount {
   type: DiscountType
@@ -53,6 +62,9 @@ export interface Sale {
   invoiceNumber: string | null
   vatRemoved: number
   discountAmount: number
+  /** Null on a sale recorded before the method was asked for. */
+  paymentMethod: PaymentMethod | null
+  paymentReference: string | null
 }
 
 /** One row of the Sales list. */
@@ -67,6 +79,7 @@ export interface SaleSummary {
   soldAt: string
   soldBy: string
   discountType: DiscountType | null
+  paymentMethod: PaymentMethod | null
 }
 
 /** A product as the New sale form offers it; `available` leaves out expired stock. */
@@ -80,7 +93,7 @@ export interface SaleProductOption {
 }
 
 /** A sale without an inquiry. The client creates the id, so sending it again cannot sell twice. */
-export interface RecordWalkInSale {
+export interface RecordWalkInSale extends PaymentClaim {
   id: string
   source: WalkInSource
   customerName: string | null

@@ -2,7 +2,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { salesApi } from './api'
-import { customerLabel, sourceLabels } from './labels'
+import { customerLabel, paymentLabel, paymentLabels, sourceLabels } from './labels'
 import { PeriodChips } from './PeriodChips'
 import type { SalesPeriod } from './types'
 import { useAuth } from '@/features/auth'
@@ -26,13 +26,20 @@ const discountOptions = [
   { value: 'any', label: 'Any discount' },
 ]
 
+const paymentOptions = [
+  { value: '', label: 'All payments' },
+  ...Object.entries(paymentLabels).map(([value, label]) => ({ value, label })),
+  { value: 'none', label: 'Not recorded' },
+]
+
 /** The keys are the names the API sorts by. */
-type SortKey = 'soldAt' | 'customer' | 'source' | 'total' | 'soldBy'
+type SortKey = 'soldAt' | 'customer' | 'source' | 'payment' | 'total' | 'soldBy'
 
 const columns: SortColumn<SortKey>[] = [
   { key: 'soldAt', label: 'Time' },
   { key: 'customer', label: 'Customer' },
   { key: 'source', label: 'Source' },
+  { key: 'payment', label: 'Paid by' },
   { key: 'total', label: 'Total', className: 'num' },
   { key: 'soldBy', label: 'Sold by' },
 ]
@@ -45,6 +52,7 @@ export function SalesPage() {
   const [period, setPeriod] = useState<SalesPeriod>('today')
   const [source, setSource] = useState('')
   const [discount, setDiscount] = useState('')
+  const [payment, setPayment] = useState('')
   const [page, setPage] = useState(1)
   const [sort, setSort] = useState(newestFirst)
   const { input, setInput, term } = useDebouncedSearch(() => setPage(1))
@@ -53,7 +61,7 @@ export function SalesPage() {
     setPage(1)
   }
 
-  const params = { period: everyDay ? period : undefined, source, discount, search: term, page, ...sortParams(sort, newestFirst) }
+  const params = { period: everyDay ? period : undefined, source, discount, payment, search: term, page, ...sortParams(sort, newestFirst) }
   const sales = useQuery({
     queryKey: ['admin', 'sales', 'list', params],
     queryFn: () => salesApi.list(params),
@@ -102,6 +110,16 @@ export function SalesPage() {
           }}
           options={discountOptions}
         />
+        <SelectFilter
+          id="sales-payment"
+          label="Paid by"
+          value={payment}
+          onChange={(next) => {
+            setPayment(next)
+            setPage(1)
+          }}
+          options={paymentOptions}
+        />
         <SortSelect id="sales-sort" columns={columns} sort={sort} onSort={changeSort} phoneOnly />
       </FilterBar>
 
@@ -137,6 +155,7 @@ export function SalesPage() {
                     {sale.discountType && <span className="badge">{sale.discountType === 'Pwd' ? 'PWD' : 'Senior'}</span>}
                   </td>
                   <td role="cell" data-label="Source">{sourceLabels[sale.source]}</td>
+                  <td role="cell" data-label="Paid by">{paymentLabel(sale.paymentMethod)}</td>
                   <td role="cell" data-label="Total" className="num">{formatMoney(sale.total)}</td>
                   <td role="cell" data-label="Sold by">{sale.soldBy}</td>
                 </tr>

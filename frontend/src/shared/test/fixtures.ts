@@ -136,6 +136,8 @@ export function sale(overrides: Partial<Sale> = {}): Sale {
     invoiceNumber: null,
     vatRemoved: 0,
     discountAmount: 0,
+    paymentMethod: 'Cash',
+    paymentReference: null,
     ...overrides,
   }
 }
@@ -153,6 +155,7 @@ export function saleSummary(overrides: Partial<SaleSummary> = {}): SaleSummary {
     soldAt: '2026-12-23T02:00:00Z',
     soldBy: 'Test Staff',
     discountType: null,
+    paymentMethod: 'Cash',
     ...overrides,
   }
 }

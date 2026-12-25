@@ -21,6 +21,9 @@ import type { DiscountForm } from './discount'
 import { DiscountFields, LineDiscount } from './DiscountFields'
 import { DiscountTotals } from './DiscountTotals'
 import { sourceLabels } from './labels'
+import { checkPayment, emptyPaymentForm, paymentClaim, paymentErrorKeys } from './payment'
+import type { PaymentForm } from './payment'
+import { PaymentFields } from './PaymentFields'
 import type { RecordWalkInSale, Sale, SaleProductOption, WalkInSource } from './types'
 import { ApiError } from '@/shared/api/client'
 import { Field, firstError } from '@/shared/components/Field'
@@ -91,7 +94,7 @@ function serverErrors(error: unknown, sent: RecordWalkInSale): Errors {
 
   const fallback = isRefusal(error) ? REFUSED_MESSAGE : UNCONFIRMED_MESSAGE
   const rowKeys = sent.lines.flatMap((_, i) => ['productId', 'quantity', 'unitPrice'].map((field) => `lines[${i}].${field}`))
-  const { fieldErrors, formMessage } = splitErrors(error, ['source', 'customerName', 'lines', ...discountErrorKeys, ...rowKeys], fallback)
+  const { fieldErrors, formMessage } = splitErrors(error, ['source', 'customerName', 'lines', ...discountErrorKeys, ...paymentErrorKeys, ...rowKeys], fallback)
   const rows: Record<string, RowErrors> = {}
   sent.lines.forEach((line, i) => {
     rows[line.productId] = {
@@ -110,6 +113,8 @@ const matches = (sale: Sale, sent: RecordWalkInSale) =>
   sale.discountType === (sent.discount?.type ?? null) &&
   (!sent.discount || (sale.discountName === sent.discount.name && sale.discountIdNumber === sent.discount.idNumber)) &&
   sale.invoiceNumber === (sent.invoiceNumber ?? null) &&
+  sale.paymentMethod === sent.paymentMethod &&
+  sale.paymentReference === (sent.paymentReference ?? null) &&
   sale.lines.length === sent.lines.length &&
   sent.lines.every((line) =>
     sale.lines.some((l) => l.productId === line.productId && l.quantity === line.quantity && l.unitPrice === line.unitPrice),
@@ -133,6 +138,7 @@ export function NewSalePage() {
   const [customerName, setCustomerName] = useState('')
   const [rows, setRows] = useState<Row[]>([])
   const [discount, setDiscount] = useState<DiscountForm>(emptyDiscountForm)
+  const [payment, setPayment] = useState<PaymentForm>(emptyPaymentForm)
   const vatRegistered = useStoreInfo().data?.vatRegistered
   const [errors, setErrors] = useState<Errors>(noErrors)
   const form = useRef<HTMLFormElement>(null)
@@ -176,7 +182,7 @@ export function NewSalePage() {
   function onSubmit(event: FormEvent) {
     event.preventDefault()
     if (record.isPending) return
-    const problems = check(rows, checkDiscount(discount, customerName))
+    const problems = check(rows, { ...checkDiscount(discount, customerName), ...checkPayment(payment) })
     if (problems) {
       showErrors(problems)
       return
@@ -193,6 +199,7 @@ export function NewSalePage() {
           unitPrice: Number(row.unitPrice),
         })),
         ...discountClaim(discount, customerName),
+        ...paymentClaim(payment),
       },
       // Given here rather than to useMutation: it is not called once the form is gone, so someone who left is not pulled back.
       { onSuccess: (sale) => navigate(`/admin/sales/${sale.id}`) },
@@ -363,6 +370,21 @@ export function NewSalePage() {
           }}
         />
         {chosen && <DiscountTotals amounts={totals} />}
+      </div>
+
+      <div className="card stack">
+        <h2>Payment</h2>
+        <PaymentFields
+          idPrefix="sale"
+          form={payment}
+          total={totals.net}
+          errors={errors.fields}
+          readOnly={record.isPending}
+          onChange={(patch, key) => {
+            setPayment((current) => ({ ...current, ...patch }))
+            clearField(key)
+          }}
+        />
       </div>
 
       {/* Beside the button that was pressed: the form can be longer than the screen. */}
