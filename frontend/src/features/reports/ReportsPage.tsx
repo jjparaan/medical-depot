@@ -42,11 +42,14 @@ export function ReportsPage() {
 
   if (options.isError) {
     return (
-      <div role="alert" className="alert alert--error stack">
-        <p>Could not load the reports.</p>
-        <button type="button" className="btn" onClick={() => void options.refetch()}>
-          Retry
-        </button>
+      <div className="stack">
+        <h1 className="page-intro">Reports</h1>
+        <div role="alert" className="alert alert--error stack">
+          <p>Could not load the reports.</p>
+          <button type="button" className="btn" onClick={() => void options.refetch()}>
+            Retry
+          </button>
+        </div>
       </div>
     )
   }

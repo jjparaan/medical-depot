@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { useGlide } from './useGlide'
 
@@ -95,6 +95,21 @@ describe('useGlide', () => {
     rerender(<Pills value="two" places={row} />)
     rerender(<Pills value="two" places={{ ...row, two: { left: 200, width: 90 } }} />)
     expect(pill('two')).not.toHaveAttribute('data-glide')
+  })
+
+  it('forgets the glide when it ends, so showing the group again does not play it again', () => {
+    const { rerender } = render(<Pills value="one" places={row} />)
+    rerender(<Pills value="two" places={row} />)
+    fireEvent.animationEnd(pill('two'))
+    expect(pill('two')).not.toHaveAttribute('data-glide')
+  })
+
+  it('keeps a new glide when the one before it ends late', () => {
+    const { rerender } = render(<Pills value="one" places={row} />)
+    rerender(<Pills value="two" places={row} />)
+    rerender(<Pills value="one" places={row} />)
+    fireEvent.animationEnd(pill('two'))
+    expect(pill('one')).toHaveAttribute('data-glide', 'move')
   })
 
   it('can start from a link that was left on the page before', () => {

@@ -33,7 +33,7 @@ describe('Daily sales, one day', () => {
 
     answer(salesDay())
 
-    const table = await screen.findByRole('table', { name: 'Sales' })
-    expect(table.closest('.daily-report .reveal')).not.toBeNull()
+    // The class goes 500 ms after the data came, so wait for it directly: a search by role can be slower than that.
+    await waitFor(() => expect(document.querySelector('.daily-report .reveal table')).not.toBeNull())
   })
 })

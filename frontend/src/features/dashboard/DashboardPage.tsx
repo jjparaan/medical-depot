@@ -35,8 +35,11 @@ export function DashboardPage() {
 
   if (summary.isError) {
     return (
-      <div role="alert" className="alert alert--error">
-        Could not load the dashboard. Please try again.
+      <div className="stack">
+        <h1>Dashboard</h1>
+        <div role="alert" className="alert alert--error">
+          Could not load the dashboard. Please try again.
+        </div>
       </div>
     )
   }

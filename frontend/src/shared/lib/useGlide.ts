@@ -5,6 +5,12 @@ import type { RefObject } from 'react'
 const chosenItem = (group: HTMLElement | null) =>
   group?.querySelector("[aria-pressed='true'], [aria-current='page'], input:checked")?.closest<HTMLElement>('button, a, label') ?? null
 
+/** Done once: left on, the attribute would play the glide again when the group is hidden and shown, as printing does. */
+const glideEnded = (event: Event) => {
+  // The end of the ::after is told to the item itself; what ends inside the item is not the glide.
+  if (event.target === event.currentTarget) (event.currentTarget as HTMLElement).removeAttribute('data-glide')
+}
+
 /**
  * Lets the highlight of a group with one choice glide from the old choice to the new one. Give the group this ref and the
  * class `glide`. The highlight rests in the chosen item by CSS alone; here the new item is only told where to start from,
@@ -38,6 +44,8 @@ export function useGlide<T extends HTMLElement>(value: string | number | null, s
       item.style.setProperty('--glide-scale', String(from.width / to.width))
     }
     item.dataset.glide = sameLine ? 'move' : 'fade'
+    // The same function each time, so an item never holds more than one of these.
+    item.addEventListener('animationend', glideEnded)
   })
 
   return group

@@ -116,6 +116,23 @@ describe('ReportsPage', () => {
     // The heading is there while loading too: the tabs show that the reports came.
     expect(await screen.findByRole('navigation', { name: 'Reports' })).toBeInTheDocument()
   })
+
+  it('keeps its title while loading and when loading fails', async () => {
+    let answer: (response: unknown) => void = () => {}
+    const pending = new Promise((resolve) => (answer = resolve))
+    mockApi({ ...signedIn('Owner'), ...reportsServer({ [ROUTES.options]: () => pending }) })
+
+    renderApp('/admin/reports')
+
+    expect(await screen.findByText('Loading reports…')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Reports' })).toBeInTheDocument()
+
+    answer(jsonResponse(500, { title: 'boom' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load the reports.')
+    expect(screen.getByRole('heading', { name: 'Reports' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
+  })
 })
 
 describe('Reports access', () => {

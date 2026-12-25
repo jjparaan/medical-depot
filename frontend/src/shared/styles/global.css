@@ -123,7 +123,9 @@ ul { margin: 0; padding: 0; list-style: none; }
 .glide { isolation: isolate; }
 .glide > .chip, .glide > .btn { position: relative; background: none; }
 .glide > .chip::before, .glide > .btn::before { content: ''; position: absolute; inset: 0; z-index: -2; border-radius: inherit; background: var(--color-surface); }
-.glide > .chip[aria-pressed='true']::after, .glide > .btn[aria-pressed='true']::after, .glide > .chip--choice:has(input:checked)::after { content: ''; position: absolute; inset: -1px; z-index: -1; border-radius: inherit; background: var(--color-primary); }
+.glide > .chip[aria-pressed='true']::after, .glide > .btn[aria-pressed='true']::after { content: ''; position: absolute; inset: -1px; z-index: -1; border-radius: inherit; background: var(--color-primary); }
+/* On its own: a browser without :has() would drop the whole rule, and a chosen pill would be white on white. */
+.glide > .chip--choice:has(input:checked)::after { content: ''; position: absolute; inset: -1px; z-index: -1; border-radius: inherit; background: var(--color-primary); }
 .glide > .btn[aria-pressed='true'] { border-color: var(--color-primary); color: #fff; }
 .glide > .btn[aria-pressed='true']:hover::after { background: var(--color-primary-dark); }
 /* A border, not a background: high-contrast mode keeps it. */
@@ -199,7 +201,7 @@ input[type='checkbox'].toggle:checked, .field input[type='checkbox'].toggle:chec
   .toggle:checked::before { background: HighlightText; }
 }
 
-/* A toggle or checkbox with its label beside it, in a 44px-high touch row (the label is the click target, so it is the same colour and weight as other labels). */
+/* A toggle with its label beside it, in a 44px-high touch row (the label is the click target, so it is the same colour and weight as other labels). */
 .toggle-row { display: flex; flex-direction: row; align-items: center; gap: 0.625rem; min-height: 44px; }
 .toggle-row label { display: flex; flex: 1; align-items: center; min-height: 44px; margin: 0; font-weight: 600; cursor: pointer; }
 .field-error { color: var(--color-danger); font-size: 0.875rem; }
@@ -416,6 +418,8 @@ input[type='checkbox'].toggle:checked, .field input[type='checkbox'].toggle:chec
 @media (forced-colors: active) { .skeleton__line { border: 1px solid GrayText; } }
 /* A form inside a window is not a second box in it. */
 .modal .skeleton.card { padding: 0; border: 0; }
+/* Nor does the last shape touch the buttons under it. */
+.modal .skeleton { margin-bottom: 0.75rem; }
 /* Dialog buttons: Cancel then the main action, at the right. */
 .row--actions { justify-content: flex-end; }
 
