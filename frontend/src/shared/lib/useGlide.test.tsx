@@ -24,6 +24,30 @@ function Pills({ value, places, startFrom }: { value: string | null; places: Rec
   )
 }
 
+/** Pills as buttons with aria-pressed, or as labels around radios; the second stands 60px right of the first. */
+function Choices({ value, radios }: { value: string; radios?: boolean }) {
+  const group = useGlide<HTMLDivElement>(value)
+  const place = (index: number) => (item: HTMLElement | null) => {
+    if (item) item.getBoundingClientRect = () => new DOMRect(index * 60, 0, 50, 44)
+  }
+  return (
+    <div ref={group} className="glide">
+      {['one', 'two'].map((name, index) =>
+        radios ? (
+          <label key={name} ref={place(index)}>
+            <input type="radio" name="choice" checked={name === value} readOnly />
+            {name}
+          </label>
+        ) : (
+          <button key={name} type="button" ref={place(index)} aria-pressed={name === value}>
+            {name}
+          </button>
+        ),
+      )}
+    </div>
+  )
+}
+
 const row = { one: { left: 0, width: 50 }, two: { left: 60, width: 100 }, below: { left: 0, top: 52, width: 80 } }
 const pill = (name: string) => screen.getByText(name)
 
@@ -44,6 +68,16 @@ describe('useGlide', () => {
     expect(pill('one')).toHaveAttribute('data-glide', 'move')
     expect(pill('one').style.getPropertyValue('--glide-x')).toBe('60px')
     expect(pill('two')).not.toHaveAttribute('data-glide')
+  })
+
+  it.each([
+    ['pressed buttons', false],
+    ['checked radios, on their labels', true],
+  ])('follows %s', (_kind, radios) => {
+    const { rerender } = render(<Choices value="one" radios={radios} />)
+    rerender(<Choices value="two" radios={radios} />)
+    expect(pill('two')).toHaveAttribute('data-glide', 'move')
+    expect(pill('two').style.getPropertyValue('--glide-x')).toBe('-60px')
   })
 
   it('fades in on another line, and when nothing was chosen before', () => {

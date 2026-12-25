@@ -122,7 +122,7 @@ ul { margin: 0; padding: 0; list-style: none; }
    words: a highlight on its way (see "motion") passes over the surfaces and under the words of the pills in between. */
 .glide { isolation: isolate; }
 .glide > .chip, .glide > .btn { position: relative; background: none; }
-.glide > .chip::before, .glide > .btn::before { content: ''; position: absolute; inset: -1px; z-index: -2; border-radius: inherit; background: var(--color-surface); }
+.glide > .chip::before, .glide > .btn::before { content: ''; position: absolute; inset: 0; z-index: -2; border-radius: inherit; background: var(--color-surface); }
 .glide > .chip[aria-pressed='true']::after, .glide > .btn[aria-pressed='true']::after, .glide > .chip--choice:has(input:checked)::after { content: ''; position: absolute; inset: -1px; z-index: -1; border-radius: inherit; background: var(--color-primary); }
 .glide > .btn[aria-pressed='true'] { border-color: var(--color-primary); color: #fff; }
 .glide > .btn[aria-pressed='true']:hover::after { background: var(--color-primary-dark); }
@@ -188,7 +188,7 @@ input[type='checkbox'].toggle, .field input[type='checkbox'].toggle {
 }
 input[type='checkbox'].toggle:checked, .field input[type='checkbox'].toggle:checked { border-color: var(--color-primary); background: var(--color-primary); }
 .toggle:checked::before { background: #fff; transform: translateX(1.25rem); }
-.field input[type='checkbox'].toggle:hover:not(:disabled) { border-color: var(--color-primary); }
+.field input[type='checkbox'].toggle:hover:not(:disabled):not(:checked) { border-color: var(--color-primary); }
 /* The squash: the knob is pressed wider, away from the edge it rests on. Always measured from its left side, which when on
    starts 4px further in: a side that changed with the state would make the knob jump on release. */
 .toggle:active:not(:disabled)::before { transform: scaleX(1.25); }
