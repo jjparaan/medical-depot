@@ -150,7 +150,7 @@ describe('PhotoSection', () => {
     show(adminProduct({ imageUrl: PHOTO }))
 
     await user.click(screen.getByRole('button', { name: 'Remove' }))
-    const dialog = screen.getByRole('dialog', { name: 'Remove photo' })
+    const dialog = screen.getByRole('dialog', { name: `Remove the photo of ${adminProduct().name}?` })
     expect(api.calls).toHaveLength(0)
 
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))

@@ -114,8 +114,8 @@ function Photo({ product }: { product: AdminProduct }) {
           returnFocusTo={afterDialog}
         >
           <div className="stack">
-            <h2 id={REMOVE_TITLE_ID}>Remove photo</h2>
-            <p>The shop will show the drawing for {product.name} instead.</p>
+            <h2 id={REMOVE_TITLE_ID}>Remove the photo of {product.name}?</h2>
+            <p>The shop will show the drawing instead. To bring the photo back, you would have to upload it again.</p>
             <div className="row row--actions">
               <button type="button" className="btn" disabled={remove.isPending} onClick={() => setConfirming(false)}>
                 Cancel
