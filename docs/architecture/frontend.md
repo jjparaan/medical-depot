@@ -41,8 +41,8 @@ frontend/src/
     audit/                  AuditLogPage (filters, paging, states), AuditFilters, AuditEntryRow (the Details table), areas.ts (the area names as shown), api (GET only), types
   shared/
     api/                    client.ts (fetch wrapper, ApiError, token store; a `Blob` body is sent as it is, anything else as JSON), types.ts (Paged, ProductType)
-    components/             Field, FilterBar (with TextFilter and SelectFilter), Modal, Pagination, ProductPicker, SortableHeader, SortSelect
-    lib/                    format, formErrors, matches, newId, scrollLock, sorting, useDebouncedSearch, useMediaQuery
+    components/             Field (with ToggleField), FilterBar (with TextFilter and SelectFilter), Loading, Modal, Pagination, ProductPicker, SortableHeader, SortSelect
+    lib/                    format, formErrors, matches, newId, openFrom, scrollLock, sorting, useDebouncedSearch, useGlide, useMediaQuery, useSlow
     test/                   mockApi, render helpers, auth helpers, fixtures, vitest setup
     styles/                 global.css (imported once, from main.tsx)
 ```
@@ -144,9 +144,32 @@ it. If it is domain-specific, prefer exposing it from the owning slice's `index.
 
 **Toasts** (Sonner) report the result of an action: call `notify.success`, `notify.warning` or `notify.error` from `shared/lib/notify.ts`; do not import `sonner` in a feature. `AppToaster` (`shared/components`) is mounted once in `AppProviders`, bottom right, in a region named "Messages"; colours are in `global.css`. Success fades, warning stays 8 seconds with a close button, error stays until closed. Form and page errors stay inline (`alert alert--error`), next to what needs fixing; an error is a toast only where the message would sit away from the click (the status buttons on Inquiries). Tests look the text up with `findByText`; `shared/test/setup.ts` dismisses leftover toasts.
 
-**Filter rows.** The filters above an admin list are one `FilterBar` (`shared/components`): a `role="search"` row that takes `TextFilter`, `SelectFilter`, `CheckField`, a `chips` group or a `Field` with a `filters__*` width class. Search boxes and dropdowns share one width (13rem to 16rem), a `chips` group takes its own row above them; the row wraps on a narrower screen and gives each field its own line on a phone. Pills filter one list; moving between pages or views uses underlined `tabs` (Purchasing, and Reports, which shows one report at a time named by `?report=`). There is no Search button: a server-side search uses `useDebouncedSearch(onTerm)` (`input` for the box, `term` for the query, `onTerm` to go back to page 1); a fully loaded list (Users, System Config) filters in the browser with `matches`. System Config filters on the saved text and always keeps a row that has a draft, so nothing unsaved is hidden; a draft put back to the saved text is dropped when focus leaves its row, and adding a setting clears the filters so the new row shows.
+**Filter rows.** The filters above an admin list are one `FilterBar` (`shared/components`): a `role="search"` row that takes `TextFilter`, `SelectFilter`, `ToggleField`, a `chips` group or a `Field` with a `filters__*` width class. Search boxes and dropdowns share one width (13rem to 16rem), a `chips` group takes its own row above them; the row wraps on a narrower screen and gives each field its own line on a phone. Pills filter one list; moving between pages or views uses underlined `tabs` (Purchasing, and Reports, which shows one report at a time named by `?report=`). There is no Search button: a server-side search uses `useDebouncedSearch(onTerm)` (`input` for the box, `term` for the query, `onTerm` to go back to page 1); a fully loaded list (Users, System Config) filters in the browser with `matches`. System Config filters on the saved text and always keeps a row that has a draft, so nothing unsaved is hidden; a draft put back to the saved text is dropped when focus leaves its row, and adding a setting clears the filters so the new row shows.
 
 **Column sorting.** A page keeps a `Sort` (`shared/lib/sorting`: `{ by, dir }`) in state and declares its columns once (`SortColumn[]`: key, label, class). `SortableHeader` renders one `<th>` with `aria-sort`, a real button and an arrow; action columns stay plain `<th>`s. Below 720px the tables become cards with a hidden header row, so the header is plain text there and `SortSelect` with `phoneOnly` takes over; a list of cards (Products, Orders) uses `SortSelect` alone. A server-paged list uses the API's sort names as keys, spreads `...sortParams(sort, initial)` into the request (nothing is sent for the initial order), keeps the sort in the query key and goes back to page 1 on a change. A fully loaded list calls `sortRows(rows, sort, values)`: text ignores case, blanks come last, equal rows keep the server's order, and a column whose order is the server's own sorts by row index. System Config sorts by the saved text, so a row does not move while it is edited.
+
+## Motion
+
+Four small effects, each built once in `shared`: toggles, a gliding highlight, loading shapes, and panels and windows that open from their button.
+
+- **Times.** The durations and the one curve are CSS variables on `:root` in `global.css` (`--motion-toggle`, `--motion-glide`, `--motion-reveal`, `--motion-panel`, `--motion-window`, `--motion-ease`); the animations are in its "motion" section. The 200 ms before loading shapes show is in `useSlow.ts`.
+- **What moves.** Only `transform` and `opacity`, plus the text colour of pills and tabs. Nothing waits for an animation, and the resting look never depends on a measured position.
+- **Reduced motion** is handled in CSS, by the `prefers-reduced-motion: reduce` block at the end of the "motion" section. Keep it last, and add to it when you add an animation. The dropdown's selector sits in its own `@supports` there, so a browser that does not know it keeps the rest of the rule.
+
+| Piece | What it does | How a screen uses it |
+|-------|--------------|----------------------|
+| `useGlide(value, startFrom?)` | The highlight of pills, period buttons or underlined tabs slides from the old choice to the new one. On another line, or with no choice before, it fades in. Nothing moves on first show | Give the group the returned ref and the class `glide`. The chosen item is found by `aria-pressed`, `aria-current="page"` or a checked radio. `startFrom` is for tabs that are two pages (`PurchasingTabs`) |
+| `Loading` | The status words for screen readers at once; grey shapes (hidden from them) after 200 ms. Shapes: `table`, `cards`, `list`, `products`, `stats`, `form` | `<Loading label="Loading users…" shape="table" />` while the query is pending; `items` changes the number of shapes |
+| `useReveal(pending)` (in `useSlow.ts`) | The class `reveal`, a fade for content that takes the place of shapes that were on screen. Sooner than 200 ms there is no fade | Call it where it stays mounted while loading ends, and put the class on the content. `useSlow(active)` is the delay underneath |
+| `Modal` with `openFrom.ts` | The backdrop and window fade in. From 720 px wide the window also starts slightly small and at most 24 px towards its button; without a visible button, and on a phone, it only fades | Pass `returnFocusTo`, the button that opened it (also where focus goes on closing) |
+| Panels (CSS only) | The date calendar, the notification panel and, where the browser lets us style it, the dropdown list grow from their button | Nothing to do. A calendar aligned right uses `filters__date--end` |
+| `ToggleField` (in `Field.tsx`) | A real checkbox drawn as a switch (`role="switch"`) | `<ToggleField id label checked onChange />` |
+
+**Closing is immediate** for panels and windows. A closing animation would keep a window alive after it is done, with a risk of flicker and of a second click landing on it.
+
+**Toggle or checkbox?** "Is this on or off?" is a toggle. Ticking several items from a list is a checkbox (the modules on the Roles page). A toggle in a filter bar works at once; in a form it takes effect on **Save**.
+
+**Loading shapes are for a first load.** Lists that filter, sort or page keep the present rows meanwhile (`keepPreviousData`).
 
 ## Adding a slice
 
