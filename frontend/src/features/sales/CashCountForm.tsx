@@ -11,6 +11,7 @@ import {
   MAX_REASON_LENGTH,
   readAmount,
   readBills,
+  typedNumber,
 } from './cashCount'
 import type { CashCountFields } from './cashCount'
 import type { CashCount } from './types'
@@ -72,17 +73,20 @@ export function CashCountForm({ date, replaces, initial, message, onSaved, onCon
     setFormMessage(null)
   }
 
-  const input = (key: keyof CashCountFields, inputMode?: 'numeric' | 'decimal') => (
+  const input = (key: keyof CashCountFields, inputMode: 'numeric' | 'decimal') => (
     <input
       id={`cash-${key}`}
       inputMode={inputMode}
       autoComplete="off"
       readOnly={record.isPending}
       value={fields[key]}
-      onChange={(event) => set(key, event.target.value)}
+      onChange={(event) => {
+        const typed = typedNumber(inputMode, event.target.value)
+        if (typed !== null) set(key, typed)
+      }}
     />
   )
-  const field = (key: keyof CashCountFields, label: string, inputMode?: 'numeric' | 'decimal', className?: string) => (
+  const field = (key: keyof CashCountFields, label: string, inputMode: 'numeric' | 'decimal', className?: string) => (
     <Field id={`cash-${key}`} label={label} error={firstError(errors, key)} className={className}>
       {input(key, inputMode)}
     </Field>

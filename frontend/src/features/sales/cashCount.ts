@@ -26,6 +26,18 @@ const MAX_AMOUNT = 9_999_999.99
 const BILLS_MESSAGE = 'Enter a whole number from 0 to 9,999.'
 const AMOUNT_MESSAGE = 'Enter an amount of 0 or more, with at most two decimals.'
 
+/** What a box may hold while it is being typed in: digits for a number of bills, an amount possibly half-written for money. */
+const typing = { numeric: /^\d*$/, decimal: /^₱?[\d,]*(\.\d{0,2})?$/ }
+
+/**
+ * The text a number box takes over, or null when it has a character that does not belong there. Refused as a whole, not
+ * cleaned: a pasted "1.5" without its dot would be 15 bills.
+ */
+export function typedNumber(kind: keyof typeof typing, text: string): string | null {
+  const typed = text.trim()
+  return typing[kind].test(typed) ? typed : null
+}
+
 /** Blank is 0; null when what was typed cannot be read. */
 export function readBills(text: string): number | null {
   const typed = text.trim()

@@ -73,14 +73,45 @@ describe('CashCountPage, counting', () => {
     expect(countedLine()).toHaveTextContent('₱2,060.50')
     expect(screen.getByText('₱2,000.00')).toBeInTheDocument()
     expect(screen.queryByText(/expected/i)).not.toBeInTheDocument()
-    await user.type(box('₱500'), '1.5')
+    await user.type(box('₱500'), '12345')
     expect(countedLine()).toHaveTextContent('—')
+  })
+
+  it('takes only digits for the bills, and only an amount for the money', async () => {
+    const { user } = open()
+    await formShown()
+
+    await user.type(box('₱500'), 'a-1e2 .')
+    expect(box('₱500')).toHaveValue('12')
+    for (const label of ['Coins', 'Cash taken out today']) {
+      await user.type(box(label), 'x₱1,2b50.7-55')
+      expect(box(label)).toHaveValue('₱1,250.75')
+    }
+    await user.type(box('Starting cash'), 'abc')
+    expect(box('Starting cash')).toHaveValue('1000.00')
+    // The reason is words.
+    await user.type(box('What it was for'), 'Ice, 2 bags')
+    expect(box('What it was for')).toHaveValue('Ice, 2 bags')
+  })
+
+  it('refuses a paste that does not fit as a whole, so that 1.5 never becomes 15', async () => {
+    const { user } = open()
+    await formShown()
+
+    await user.click(box('₱500'))
+    await user.paste('1.5')
+    expect(box('₱500')).toHaveValue('')
+    await user.paste(' 12 ')
+    expect(box('₱500')).toHaveValue('12')
+    await user.click(box('Coins'))
+    await user.paste('12.345')
+    expect(box('Coins')).toHaveValue('')
   })
 
   it('puts each message beside its field and focus on the first, sending nothing', async () => {
     const { user, api } = open({ [SAVE]: () => counted() })
     await formShown()
-    await user.type(box('₱500'), 'x')
+    await user.type(box('₱500'), '12345')
     await user.clear(box('Starting cash'))
     await user.type(box('Cash taken out today'), '50')
 
