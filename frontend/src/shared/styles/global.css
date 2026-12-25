@@ -716,7 +716,7 @@ input[type='checkbox']:disabled { opacity: 0.55; cursor: not-allowed; }
   .daily-report .report-table td { overflow-wrap: anywhere; }
   /* An amount broken in two reads as two numbers; the note under one may still wrap. */
   .daily-report .report-table td.num { white-space: nowrap; }
-  .daily-report .report-table__note { white-space: normal; }
+  .daily-report .report-table__note { white-space: normal; overflow-wrap: normal; }
   .daily-report .cash-sum > div { break-inside: avoid; }
 }
 

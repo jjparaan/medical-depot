@@ -209,6 +209,30 @@ describe('Daily sales range', () => {
   })
 })
 
+describe('Daily sales range refetch', () => {
+  afterEach(() => vi.useRealTimers())
+
+  it('says once, with one Retry, when reading the range again fails', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-25T01:00:00Z'))
+    let calls = 0
+    serve({ [ROUTES.dailySales]: () => (++calls === 1 ? dailySales() : jsonResponse(500, { title: 'boom' })) })
+    const user = userEvent.setup()
+    renderApp(RANGE)
+    await user.click(await screen.findByRole('link', { name: formatExpiryDate('2026-12-24') }))
+    await screen.findByRole('region', { name: 'Totals' })
+
+    // Old enough to be read again on the way back.
+    vi.setSystemTime(new Date('2026-12-25T01:05:00Z'))
+    await user.click(screen.getByRole('link', { name: 'Back to all days' }))
+
+    await screen.findByText('Could not load this report.')
+    expect(calls).toBe(2)
+    expect(screen.getAllByRole('alert')).toHaveLength(1)
+    expect(screen.getAllByRole('button', { name: 'Retry' })).toHaveLength(1)
+  })
+})
+
 describe('Daily sales day', () => {
   it('opens from the range and goes back to the same one', async () => {
     const server = serve()

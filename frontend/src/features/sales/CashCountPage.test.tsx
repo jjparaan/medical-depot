@@ -266,6 +266,7 @@ describe('CashCountPage, counting', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent("The day has changed. Count today's cash.")
     expect(screen.getByText('Dec 26, 2026')).toBeInTheDocument()
     for (const label of ['₱1000', '₱100', 'Coins', 'Cash taken out today', 'What it was for']) expect(box(label)).toHaveValue('')
+    expect(box('₱1000')).toHaveFocus()
     expect(box('Starting cash')).toHaveValue('1500.00')
     expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument()
     await user.click(save())

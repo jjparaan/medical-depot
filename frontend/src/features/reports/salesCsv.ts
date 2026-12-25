@@ -1,4 +1,4 @@
-import type { CsvCell } from './csv'
+import { csvText, type CsvCell } from './csv'
 import type { DailySales, PaymentRow, SalesDay, SalesTotals } from './types'
 import { customerLabel, discountLabels, paymentLabel, sourceLabels } from '@/features/sales'
 import { formatDateTime } from '@/shared/lib/format'
@@ -24,7 +24,7 @@ export const saleRows = (day: SalesDay): CsvCell[][] => [
     sale.total,
     sale.soldBy,
     paymentLabel(sale.paymentMethod),
-    sale.paymentReference ?? '',
+    csvText(sale.paymentReference ?? ''),
   ]),
 ]
 

@@ -175,8 +175,8 @@ export function DailySalesRange() {
           )}
         </ReportSection>
       )}
-      {/* The section above says when the report is loading or could not be read. */}
-      {!error && query.data && (
+      {/* The section above says when the report is loading or could not be read, also when older figures are still held. */}
+      {!error && query.isSuccess && (
         <ReportSection
           id="range-payments"
           title="Payments"

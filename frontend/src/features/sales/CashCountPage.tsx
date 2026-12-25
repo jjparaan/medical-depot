@@ -104,12 +104,11 @@ export function CashCountPage() {
       focusResult.current = true
       setResultDate(fresh.date)
       setForm(null)
-    } else
-      setForm((current) => {
-        if (!current) return current
-        if (current.replaces !== null && current.date !== fresh.date) return firstCount(fresh)
-        return { ...current, date: fresh.date, replaces: null }
-      })
+    } else if (form && form.replaces !== null && form.date !== fresh.date) {
+      // A new form takes the old one's place, and the focus that was in it has to go somewhere.
+      flushSync(() => setForm(firstCount(fresh)))
+      document.getElementById('cash-bills1000')?.focus()
+    } else setForm((current) => current && { ...current, date: fresh.date, replaces: null })
   }
 
   const count = data?.count
