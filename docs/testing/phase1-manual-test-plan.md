@@ -633,7 +633,7 @@ Open the browser dev tools → Network tab, then use the shop signed out.
 | MO15 | **Toggles, keyboard and form.** **Tab** to a toggle and press **Space**. In Edit supplier turn **Active** off, **Cancel**, open again; turn it off and **Save** | The focused toggle has a visible ring and Space switches it (a screen reader says "switch", on or off). After **Cancel** it is still on; only **Save** stores the change. Turn it on again afterwards | |
 | MO16 | **Toggles, phone** (375 px, or a real phone): tap the toggles and their labels | Each switches with one tap; its row is at least 44 px tall | |
 | MO17 | **Reduced motion.** Turn it on (Windows: Settings → Accessibility → Visual effects → **Animation effects** off) and repeat MO1, MO2, MO5, MO10, MO11 and MO14 | Nothing slides, grows, fades or squashes: highlights, content, panels, windows and toggle knobs are simply in their final state. Loading shapes still show on a slow connection | |
-| MO18 | **Print.** Print preview of a sales slip and of the Daily sales report | Both look as before: no toggles, grey shapes or highlights added | |
+| MO18 | **Print.** Print preview of a sales slip and of the Daily sales report; also a day with more sales than fit on one page (about 25) | Both look as before: no toggles, grey shapes or highlights added. On the long day the next page starts with the column headings (Time, Customer, Source…), words included | |
 | MO19 | **Refresh.** On any admin page press **Ctrl + Shift + R**, first on a fast connection, then on **Slow 4G**; also at 375 px | No plain "Loading…" text. The dark top bar and the empty side menu area (desktop) are there at once and do not move when the page comes. On the slow connection grey lines stand for the menu and the title | |
 
 ---
