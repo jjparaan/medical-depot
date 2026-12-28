@@ -2,6 +2,7 @@
 
 Mobile-first web app for a pharmacy and medical-equipment business: a public catalogue with inquiries for consumers, and permission-based tools (products, stock, suppliers and purchase orders, inquiries, sales with their payment method and an end-of-day cash count, dashboard, reports, users, system settings, roles, audit log) for staff, the owner, investors and a superadmin.
 
+- Where the project stands and what is left: `docs/HANDOFF.md`
 - Design: `docs/superpowers/specs/2026-12-04-medical-depot-design.md`
 - Phase 1 plan: `docs/superpowers/plans/2026-12-04-phase1-foundation-catalog-inventory.md`
 
@@ -63,7 +64,7 @@ Notes:
 - **Product photos.** A photo is uploaded on the product's edit page, stored in the database and served to anyone at `GET /api/catalog/products/{id}/photo?v=…` (cached for a year; without `v` the answer is `no-cache`). Do not upload anything private. **Upgrading:** one migration (`AddProductPhotos`) creates the `ProductPhotos` table and `Products.PhotoUpdatedAt`; existing image links keep showing until a photo replaces or removes them.
 - **Inquiry statuses** can be moved freely (New, Contacted, Closed, and back), so a closed inquiry can be reopened, except an inquiry with a completed sale, which stays closed until the sale is voided (see [Sales](#sales)).
 - **Inquiries by customer.** Visitors have no accounts, so the admin inbox groups inquiries into one customer when they share a phone number (compared by digits, so spaces, dashes and a `+63` prefix do not matter) or an email (case-insensitive); a chain of shared details links all of them. `GET /api/admin/inquiries/customers` returns one page of customers (most recently active first) with their whole-history counts and the inquiries matching the `status`/`search` filter; `PUT /api/admin/inquiries/status` moves several inquiries at once (up to 200). `GET /api/admin/inquiries` also takes `search` (name, phone or email). Grouping is a heuristic: someone who always uses different details appears as separate customers.
-- **After first boot** remove `Seed__OwnerPassword` and `Seed__SuperAdminPassword` from the environment: they are only used to create the first accounts. (This phase has no screen for changing a password or disabling a user.)
+- **After first boot** remove `Seed__OwnerPassword` and `Seed__SuperAdminPassword` from the environment: they are only used to create the first accounts. (Nobody can change their own password in the app yet; other people's passwords are reset under [Managing users](#managing-users).)
 - Never enable `Seed__DemoData` in production.
 
 ## System Config

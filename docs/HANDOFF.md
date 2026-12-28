@@ -138,7 +138,7 @@ Two candidates have been put to the owner, who has not chosen yet:
 ## 9. How work is done here
 
 1. Agree the design with the owner, then write it in `docs/superpowers/specs/` and the plan in `docs/superpowers/plans/`. Small fixes skip both.
-2. Build on a `feature/…` or `fix/…` branch, with tests, and update the README, the architecture guides and the manual test plan in the same branch.
+2. Build on a `feature/…` or `fix/…` branch, with tests, and update the README, the architecture guides, the manual test plan and this page in the same branch wherever the change affects them.
 3. Run every check in section 5. The owner then tries it in the app.
 4. Merge into `master` with a merge commit and push, **only when the owner says so, each time**.
 
